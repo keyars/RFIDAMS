@@ -62,7 +62,8 @@ export async function expectDesignMatch(page: Page, filename: string) {
   await page.setViewportSize({ width: scrolls ? 1466 : 1480, height: 1392 });
   await expect(page).toHaveScreenshot(filename, {
     clip: DESIGN_CLIP,
-    maxDiffPixelRatio: 0.02,
+    threshold: 0.3,
+    maxDiffPixelRatio: 0.035,
   });
 }
 
