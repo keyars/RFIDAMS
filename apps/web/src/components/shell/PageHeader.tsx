@@ -22,6 +22,7 @@ interface PageHeaderProps {
   customTile?: React.ReactNode;
   actions?: React.ReactNode;
   hideSampleLabel?: boolean;
+  sampleLabel?: string;
 }
 
 export function PageHeader({
@@ -33,6 +34,7 @@ export function PageHeader({
   customTile,
   actions,
   hideSampleLabel = false,
+  sampleLabel = 'Sample data',
 }: PageHeaderProps) {
   const mod = MODULES[module];
 
@@ -63,7 +65,7 @@ export function PageHeader({
             {SHOW_SAMPLE_DATA_BADGE && !hideSampleLabel && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className={styles.sampleText}>Sample data</span>
+                <span className={styles.sampleText}>{sampleLabel}</span>
               </>
             )}
           </nav>
