@@ -8,6 +8,7 @@ import { LoginPage } from './pages/auth/LoginPage';
 import { LoginMfaSetupPage } from './pages/auth/LoginMfaSetupPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { AssetsPage } from './pages/assets/AssetsPage';
+import { AssetDetailPage } from './pages/assets/AssetDetailPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -32,7 +33,7 @@ export function App() {
                 <Route path="/assets/new" element={<ModulePlaceholderPage module="assets" title="Add asset" />} />
                 <Route path="/assets/import" element={<ModulePlaceholderPage module="assets" title="Import assets" />} />
                 <Route path="/assets/:id/edit" element={<ModulePlaceholderPage module="assets" title="Edit asset" />} />
-                <Route path="/assets/:id/:tab?" element={<ModulePlaceholderPage module="assets" title="Asset record" />} />
+                <Route path="/assets/:id/:tab?" element={<AssetDetailPage />} />
 
                 <Route path="/locations/:locationId?" element={<ModulePlaceholderPage module="locations" title="Locations" />} />
                 <Route path="/masters/:list?" element={<ModulePlaceholderPage module="masters" title="Masters" />} />
