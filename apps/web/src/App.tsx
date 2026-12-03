@@ -23,7 +23,7 @@ import { ReportsPage } from './pages/reports/ReportsPage';
 import { DevicesPage } from './pages/devices/DevicesPage';
 import { UsersPage } from './pages/users/UsersPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
-import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
+import { ActivityPage } from './pages/activity/ActivityPage';
 
 export function App() {
   return (
@@ -90,7 +90,7 @@ export function App() {
                 <Route path="/settings" element={<Navigate to="/settings/company" replace />} />
                 <Route path="/settings/:section" element={<SettingsPage />} />
 
-                <Route path="/activity" element={<ModulePlaceholderPage module="activity" title="Activity log" />} />
+                <Route path="/activity" element={<ActivityPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </BrowserRouter>
