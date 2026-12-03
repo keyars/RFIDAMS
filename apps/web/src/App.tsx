@@ -18,6 +18,7 @@ import { TagsTemplatesPage } from './pages/tags/TagsTemplatesPage';
 import { AuditsPage } from './pages/audits/AuditsPage';
 import { AuditResultPage } from './pages/audits/AuditResultPage';
 import { MissingPage } from './pages/missing/MissingPage';
+import { OperationsPage } from './pages/operations/OperationsPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -63,8 +64,8 @@ export function App() {
 
                 {/* Operations */}
                 <Route path="/operations" element={<Navigate to="/operations/transfers" replace />} />
-                <Route path="/operations/transfers/:id" element={<ModulePlaceholderPage module="operations" title="Transfer detail" />} />
-                <Route path="/operations/:tab" element={<ModulePlaceholderPage module="operations" title="Operations" />} />
+                <Route path="/operations/transfers/:id" element={<OperationsPage />} />
+                <Route path="/operations/:tab" element={<OperationsPage />} />
 
                 <Route path="/reports" element={<ModulePlaceholderPage module="reports" title="Reports" />} />
                 <Route path="/reports/saved" element={<ModulePlaceholderPage module="reports" title="Saved and scheduled" />} />
