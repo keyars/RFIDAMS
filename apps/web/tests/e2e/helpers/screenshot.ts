@@ -52,6 +52,12 @@ export async function assertNoSeriousA11yViolations(page: Page) {
   ).toEqual([]);
 }
 
+export const DESIGN_CLIP = { x: 0, y: 0, width: 1466, height: 1392 } as const;
+
+export async function expectDesignMatch(page: Page, filename: string) {
+  await expect(page).toHaveScreenshot(filename, { clip: DESIGN_CLIP });
+}
+
 export async function assertNoHorizontalOverflow(page: Page) {
   const overflow = await page.evaluate(() => {
     return document.documentElement.scrollWidth > window.innerWidth;

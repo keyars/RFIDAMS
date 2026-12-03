@@ -4,6 +4,7 @@ import { BranchProvider } from './context/BranchContext';
 import { JobsProvider } from './context/JobsContext';
 import { ActivityProvider } from './context/ActivityContext';
 import { ComponentsShowcasePage } from './pages/dev/ComponentsShowcasePage';
+import { LoginPage } from './pages/auth/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -17,7 +18,7 @@ export function App() {
                 <Route path="/dev/components" element={<ComponentsShowcasePage />} />
 
                 {/* Sign-in */}
-                <Route path="/login" element={<ModulePlaceholderPage module="dashboard" title="Sign in" />} />
+                <Route path="/login" element={<LoginPage />} />
                 <Route path="/login/setup-2fa" element={<ModulePlaceholderPage module="dashboard" title="First-time two-step setup" />} />
 
                 {/* Dashboard */}

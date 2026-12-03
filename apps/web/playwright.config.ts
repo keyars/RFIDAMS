@@ -21,10 +21,10 @@ export default defineConfig({
   projects: [
     {
       name: 'design-parity',
-      snapshotPathTemplate: '{testDir}/../../../docs/design/screenshots/{arg}.png',
+      snapshotPathTemplate: '{testDir}/../../../../docs/design/screenshots/{arg}{ext}',
       use: {
         ...devices['Desktop Chrome'],
-        viewport: { width: 1466, height: 1392 },
+        viewport: { width: 1480, height: 1392 },
         deviceScaleFactor: 1,
       },
     },
