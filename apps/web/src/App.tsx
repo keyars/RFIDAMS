@@ -21,6 +21,7 @@ import { MissingPage } from './pages/missing/MissingPage';
 import { OperationsPage } from './pages/operations/OperationsPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { DevicesPage } from './pages/devices/DevicesPage';
+import { UsersPage } from './pages/users/UsersPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -79,11 +80,11 @@ export function App() {
                 <Route path="/devices/handhelds/:id" element={<DevicesPage />} />
                 <Route path="/devices/:tab" element={<DevicesPage />} />
 
-                <Route path="/users" element={<ModulePlaceholderPage module="users" title="Users & Roles" />} />
-                <Route path="/users/invites" element={<ModulePlaceholderPage module="users" title="Invites" />} />
-                <Route path="/users/:id" element={<ModulePlaceholderPage module="users" title="User detail" />} />
-                <Route path="/roles" element={<ModulePlaceholderPage module="users" title="Roles and permissions" />} />
-                <Route path="/roles/:id" element={<ModulePlaceholderPage module="users" title="Role editor" />} />
+                <Route path="/users" element={<UsersPage />} />
+                <Route path="/users/invites" element={<UsersPage />} />
+                <Route path="/users/:id" element={<UsersPage />} />
+                <Route path="/roles" element={<UsersPage />} />
+                <Route path="/roles/:id" element={<UsersPage />} />
 
                 <Route path="/settings" element={<Navigate to="/settings/company" replace />} />
                 <Route path="/settings/:section" element={<ModulePlaceholderPage module="settings" title="Settings" />} />
