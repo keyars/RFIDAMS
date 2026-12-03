@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Import assets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #F5F7FB; font-family: Inter, system-ui, sans-serif; color: #0B1B3F">
+
+<nav aria-label="Main" style="flex: 1 1 248px; background: #0B1B3F; color: #C9D3E6; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px">
+<span style="width: 36px; height: 36px; border-radius: 10px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8"></path></svg></span>
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 15px; color: #FFFFFF">RFID Asset Management</span><span style="font-size: 12px; color: #8E9BB8">Admin control panel</span></div>
+</div>
+<sc-for list="{{nav}}" as="g" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #6F7FA0; padding: 0 10px 6px">{{g.label}}</div>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="3">
+<a href="{{it.href}}" style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: {{it.bg}}; color: {{it.fg}}; font-size: 14px; font-weight: 500">
+<span style="width: 28px; height: 28px; border-radius: 8px; background: {{it.hex}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{it.d}}"></path></svg></span>
+<span style="flex: 1">{{it.name}}</span>
+<sc-if value="{{it.badge}}" hint-placeholder-val="{{false}}"><span style="padding: 2px 8px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700">{{it.badge}}</span></sc-if>
+</a>
+</sc-for>
+</div>
+</sc-for>
+<div style="margin-top: auto; padding: 14px; border-radius: 12px; background: #13285A; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #FFFFFF"><span style="width: 8px; height: 8px; border-radius: 50%; background: #22C55E"></span>3 handhelds scanning now</div>
+<div style="font-size: 12px; color: #8E9BB8">Last sync 40 s ago · 14 of 18 online</div>
+</div>
+</nav>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 32px; background: #FFFFFF; border-bottom: 1px solid #E3E8F0">
+<label style="flex: 1 1 280px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 10px; color: #4A5A78">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Search</span>
+<input type="search" placeholder="Search assets by code, name, serial or EPC" style="flex: 1; border: 0; outline: 0; font: 400 14px Inter, sans-serif; color: #0B1B3F; background: transparent">
+</label>
+<button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">All branches ▾</button>
+<button type="button" aria-label="Background jobs" style="width: 40px; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"></path></svg></button>
+<button type="button" aria-label="Notifications, 4 unread" style="width: 40px; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"></path></svg></button>
+<button type="button" style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 4px; border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: #0B1B3F"><span style="width: 32px; height: 32px; border-radius: 50%; background: #E8EFFF; color: #1747C7; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">CA</span>Company Admin</button>
+</header>
+
+<main style="padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px; max-width: 1440px; box-sizing: border-box; width: 100%">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="width: 44px; height: 44px; border-radius: 12px; background: #0284C7; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"></path></svg></span>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #4A5A78"><a href="Assets.dc.html">Assets</a> / Import · <span style="color: #8A4B00; font-weight: 600">Sample data</span></span><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800">Import assets</h1></div>
+</div>
+<button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 14px Inter, sans-serif; color: #0B1B3F">Download Excel template</button>
+</div>
+
+<ol aria-label="Import steps" style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{steps}}" as="st" hint-placeholder-count="4">
+<li style="display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; background: {{st.bg}}; border: 1px solid {{st.border}}">
+<span style="width: 26px; height: 26px; border-radius: 50%; background: {{st.dot}}; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none">{{st.mark}}</span>
+<div style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 13px; font-weight: 700; color: {{st.fg}}">{{st.name}}</span><span style="font-size: 12px; color: #6B7A95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{st.sub}}</span></div>
+</li>
+</sc-for>
+</ol>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 18px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 600; color: #6B7A95">Dry run finished · nothing saved yet</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">assets_dubai_floor3.xlsx</span><span style="font-size: 13px; color: #4A5A78">12,400 rows · 14 columns mapped · 2.1 MB</span></div>
+<div style="flex: 2 1 420px; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px">
+<div style="padding: 12px; border-radius: 12px; background: #EAF7EF"><span style="display: block; font-size: 12px; font-weight: 600; color: #126B34">Ready to import</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800">12,289</span></div>
+<div style="padding: 12px; border-radius: 12px; background: #FFF4E0"><span style="display: block; font-size: 12px; font-weight: 600; color: #8A4B00">With warnings (included)</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800">16</span></div>
+<div style="padding: 12px; border-radius: 12px; background: #FDEEEE"><span style="display: block; font-size: 12px; font-weight: 600; color: #A61B1B">Errors (skipped)</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800">88</span></div>
+<div style="padding: 12px; border-radius: 12px; background: #F7F9FC"><span style="display: block; font-size: 12px; font-weight: 600; color: #4A5A78">Duplicates (your choice)</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800">23</span></div>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<section aria-label="Problems found" style="flex: 999 1 600px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px"><h2 style="margin: 0; flex: 1; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Rows that need attention</h2><button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 9px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">Download error file (.xlsx)</button></div>
+<div style="overflow-x: auto">
+<table style="width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px">
+<thead><tr style="background: #F7F9FC; text-align: left; color: #4A5A78"><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Row</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Column</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Value in file</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Problem</th><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Result</th></tr></thead>
+<tbody>
+<sc-for list="{{problems}}" as="p" hint-placeholder-count="7">
+<tr style="border-top: 1px solid #EEF1F6">
+<td style="padding: 10px 16px; font-variant-numeric: tabular-nums; color: #4A5A78">{{p.row}}</td>
+<td style="padding: 10px 12px; font-weight: 600">{{p.col}}</td>
+<td style="padding: 10px 12px; font-family: ui-monospace, monospace; font-size: 12px; color: #33415C">{{p.val}}</td>
+<td style="padding: 10px 12px">{{p.msg}}</td>
+<td style="padding: 10px 16px"><span style="padding: 3px 8px; border-radius: 999px; background: {{p.bg}}; color: {{p.fg}}; font-size: 12px; font-weight: 600; white-space: nowrap">{{p.res}}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+
+<aside style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section aria-label="Column mapping" style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Column mapping</h2><button type="button" style="border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #1F5EFF">Edit</button></div>
+<sc-for list="{{mapping}}" as="m" hint-placeholder-count="6"><div style="display: flex; align-items: center; gap: 8px; font-size: 13px"><span style="flex: 1; font-family: ui-monospace, monospace; font-size: 12px; color: #4A5A78">{{m.from}}</span><span style="color: #8E9BB8">→</span><span style="flex: 1; font-weight: 600">{{m.to}}</span></div></sc-for>
+<span style="font-size: 12px; color: #6B7A95">+ 8 more columns · saved as mapping "Dubai format"</span>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Import options</h2>
+<label style="display: flex; gap: 10px; font-size: 13px"><input type="checkbox" defaultChecked="{{true}}">Skip rows with errors and import the rest</label>
+<label style="display: flex; gap: 10px; font-size: 13px"><input type="checkbox">Update existing assets when the asset code matches</label>
+<label style="display: flex; gap: 10px; font-size: 13px"><input type="checkbox" defaultChecked="{{true}}">Queue imported assets for tagging</label>
+<button type="button" style="height: 46px; border: 0; border-radius: 12px; background: #1F5EFF; font: 600 15px Inter, sans-serif; color: #FFFFFF">Import 12,289 assets</button>
+<p style="margin: 0; font-size: 12px; color: #6B7A95">Runs in the background; you'll see progress in the job tray and get a notification when it's done. Formulas in the file are never run.</p>
+</section>
+</aside>
+</div>
+</main>
+
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var M = {
+      dash: { hex: '#1F5EFF', tint: '#EEF3FF', text: '#1747C7', d: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+      assets: { hex: '#0284C7', tint: '#EAF5FC', text: '#035C8F', d: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10' },
+      loc: { hex: '#0D9488', tint: '#E8F6F4', text: '#0B6E66', d: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z' },
+      masters: { hex: '#CA8A04', tint: '#FCF6E6', text: '#855A02', d: 'M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5' },
+      tags: { hex: '#7C3AED', tint: '#F3EEFE', text: '#5B21B6', d: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01' },
+      audits: { hex: '#16A34A', tint: '#EAF7EF', text: '#126B34', d: 'M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4' },
+      missing: { hex: '#DC2626', tint: '#FDEEEE', text: '#A61B1B', d: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM21 21l-5.2-5.2M10.5 7.5v4M10.5 14h.01' },
+      ops: { hex: '#EA580C', tint: '#FEF1E9', text: '#9A3A06', d: 'M7 7h13l-3-3M17 17H4l3 3' },
+      reports: { hex: '#DB2777', tint: '#FDEDF4', text: '#A01A56', d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
+      devices: { hex: '#4338CA', tint: '#EEEDFB', text: '#3730A3', d: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4' },
+      users: { hex: '#A21CAF', tint: '#F8EBFA', text: '#7E1690', d: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.6' },
+      activity: { hex: '#334155', tint: '#EEF1F6', text: '#1E293B', d: 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
+      settings: { hex: '#475569', tint: '#EFF2F6', text: '#334155', d: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4' }
+    };
+    var LINKS = { 'Dashboard': 'Dashboard-A.dc.html', 'Assets': 'Assets.dc.html', 'Locations': 'Locations.dc.html', 'Masters': 'Masters.dc.html', 'Tags & Printing': 'Tags-Print.dc.html', 'Audits': 'Audits.dc.html', 'Missing': 'Missing.dc.html', 'Operations': 'Operations.dc.html', 'Reports': 'Reports.dc.html', 'Devices': 'Devices.dc.html', 'Users & Roles': 'Users.dc.html', 'Settings': 'Settings.dc.html', 'Activity log': 'Activity.dc.html' };
+    function item(key, name, active, badge) {
+      var m = M[key];
+      return { name: name, href: LINKS[name] || '#', hex: m.hex, d: m.d, badge: badge || '', bg: active ? 'rgba(255,255,255,0.09)' : 'transparent', fg: active ? '#FFFFFF' : '#C9D3E6' };
+    }
+    var nav = [
+      { label: 'Overview', items: [item('dash', 'Dashboard')] },
+      { label: 'Register', items: [item('assets', 'Assets', true), item('loc', 'Locations'), item('masters', 'Masters')] },
+      { label: 'RFID', items: [item('tags', 'Tags & Printing'), item('audits', 'Audits'), item('missing', 'Missing', false, '1,284')] },
+      { label: 'Operations', items: [item('ops', 'Operations'), item('reports', 'Reports')] },
+      { label: 'Administration', items: [item('devices', 'Devices'), item('users', 'Users & Roles'), item('settings', 'Settings'), item('activity', 'Activity log')] }
+    ];
+    function spark(arr) {
+      var mn = Math.min.apply(null, arr), mx = Math.max.apply(null, arr), r = (mx - mn) || 1;
+      return arr.map(function (v, i) { return (i ? 'L' : 'M') + (4 + i * (112 / (arr.length - 1))).toFixed(1) + ' ' + (32 - ((v - mn) / r) * 28).toFixed(1); }).join(' ');
+    }
+    function kpi(key, label, value, delta, good, arr) {
+      var m = M[key];
+      return { label: label, value: value, delta: delta, hex: m.hex, d: m.d, spark: spark(arr), chipBg: good ? '#E7F6EC' : '#FDECEC', chipFg: good ? '#126B34' : '#A61B1B' };
+    }
+    var kpis = [
+      kpi('assets', 'Total assets', '1,248,560', '+2,140 this week', true, [3, 4, 4, 5, 6, 6, 7, 8, 8, 9]),
+      kpi('tags', 'Tagged', '79.4%', '+3.1 pts', true, [60, 63, 65, 68, 70, 72, 74, 76, 78, 79]),
+      kpi('audits', 'Audited today', '18,420', '22 locations', true, [12, 15, 9, 4, 16, 18, 17, 8, 17, 18]),
+      kpi('loc', 'Audit coverage · 30 d', '86%', '+4 pts', true, [70, 72, 75, 77, 78, 80, 82, 83, 85, 86]),
+      kpi('missing', 'Missing assets', '1,284', '−8.2% vs last wk', true, [16, 15, 15, 14, 14, 13.5, 13.4, 13.1, 13, 12.8]),
+      kpi('devices', 'Handhelds online', '14 / 18', '4 offline', false, [12, 13, 15, 14, 16, 15, 14, 15, 14, 14])
+    ];
+    function segs(vals, colors, r) {
+      var C = 2 * Math.PI * r, tot = vals.reduce(function (a, b) { return a + b; }, 0), cum = 0;
+      return vals.map(function (v, i) {
+        var len = C * v / tot, s = { color: colors[i], dash: len.toFixed(2) + ' ' + (C - len).toFixed(2), offset: (-cum).toFixed(2) };
+        cum += len; return s;
+      });
+    }
+    var tagColors = ['#16A34A', '#0284C7', '#7C3AED', '#D5DCE8'];
+    var tagSegs = segs([52, 27.4, 6.2, 14.4], tagColors, 54);
+    var tagLegend = [
+      { name: 'Verified', value: '649,251', color: tagColors[0] },
+      { name: 'Tagged', value: '342,105', color: tagColors[1] },
+      { name: 'Tag printed', value: '77,410', color: tagColors[2] },
+      { name: 'Not tagged', value: '179,794', color: tagColors[3] }
+    ];
+    var days = ['20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '1', '2', '3'];
+    var found = [14.2, 16.8, 15.1, 9.4, 4.2, 17.9, 18.6, 19.2, 16.4, 17.1, 8.8, 3.9, 18.1, 18.4];
+    var miss = [0.4, 0.3, 0.5, 0.2, 0.1, 0.4, 0.3, 0.3, 0.2, 0.3, 0.1, 0.1, 0.3, 0.2];
+    var base = 180, top = 20, H = base - top, slot = 512 / 14, bw = slot * 0.56;
+    var bars = found.map(function (v, i) {
+      var h = (v / 20) * H, mh = Math.max(3, (miss[i] / 20) * H);
+      var x = 40 + i * slot + (slot - bw) / 2;
+      return { x: x.toFixed(1), w: bw.toFixed(1), y: (base - h).toFixed(1), h: h.toFixed(1), my: (base - h - mh - 2).toFixed(1), mh: mh.toFixed(1), cx: (x + bw / 2).toFixed(1), label: days[i] };
+    });
+    var grid = [0, 5, 10, 15, 20].map(function (v) { var y = base - (v / 20) * H; return { y: y.toFixed(1), ty: (y + 3).toFixed(1), label: v + 'k' }; });
+    var catColors = ['#0284C7', '#CA8A04', '#EA580C', '#0D9488', '#DB2777', '#94A3B8'];
+    var catVals = [31, 24, 18, 11, 9, 7];
+    var catNames = ['IT equipment', 'Furniture', 'Machinery', 'Medical', 'Vehicles', 'Other'];
+    var catSegs = segs(catVals, catColors, 46);
+    var catLegend = catNames.map(function (n, i) { return { name: n, value: catVals[i] + '%', color: catColors[i] }; });
+    var aging = [
+      { name: '0–7 days', value: '412', pct: '100%', color: '#FCA5A5' },
+      { name: '8–30 days', value: '386', pct: '94%', color: '#F87171' },
+      { name: '31–90 days', value: '291', pct: '71%', color: '#DC2626' },
+      { name: 'Over 90 days', value: '195', pct: '47%', color: '#991B1B' }
+    ];
+    function ring(p, key, place, meta, kind) {
+      var C = 2 * Math.PI * 18, m = M[key];
+      return { pct: p + '%', dash: (C * p / 100).toFixed(1) + ' ' + C.toFixed(1), hex: m.hex, tint: m.tint, text: m.text, place: place, meta: meta, kind: kind };
+    }
+    var live = [
+      ring(74, 'audits', 'Dubai HQ · Floor 3 · IT Store', 'HH-07 · 742 of 1,000 · 12 min', 'Audit'),
+      ring(41, 'tags', 'Sharjah DC · Rack Zone B', 'HH-12 · 168 of 412 · batch PB-2041', 'Tagging'),
+      ring(92, 'audits', 'Abu Dhabi · Admin Floor 1', 'HH-03 · 315 of 342 · 6 min', 'Audit')
+    ];
+    var heatColors = ['#EEF1F6', '#B9E5C8', '#6CC48D', '#2E9E58', '#146C37'];
+    var branches = ['Dubai HQ', 'Abu Dhabi', 'Al Ain', 'Sharjah DC', 'Jebel Ali Yard', 'Fujairah Site'];
+    var heat = branches.map(function (b, bi) {
+      var sum = 0, cells = [];
+      for (var w = 0; w < 12; w++) {
+        var v = (bi * 37 + w * 53 + (bi + 1) * (w + 2) * 11) % 100;
+        v = Math.min(100, Math.round(40 + v * 0.6 - bi * 4));
+        sum += v;
+        cells.push({ color: heatColors[Math.min(4, Math.floor(v / 20))], t: 'Week ' + (w + 1) + ': ' + v + '%' });
+      }
+      return { name: b, cells: cells, avg: Math.round(sum / 12) + '%' };
+    });
+    var due = [
+      { n: '22', name: 'Audits due today', tint: M.audits.tint, text: M.audits.text },
+      { n: '38', name: 'Maintenance due this week', tint: M.ops.tint, text: M.ops.text },
+      { n: '214', name: 'Warranties expiring in 30 days', tint: M.masters.tint, text: M.masters.text },
+      { n: '17', name: 'Overdue check-outs', tint: M.missing.tint, text: M.missing.text }
+    ];
+    var activity = [
+      { hex: M.tags.hex, text: 'Print batch PB-2041 · 412 labels downloaded', when: '8 min ago · Sharjah DC' },
+      { hex: M.audits.hex, text: 'Audit submitted · Floor 2 Finance · 3 missing', when: '21 min ago · Dubai HQ' },
+      { hex: M.ops.hex, text: 'Transfer TR-118 received · 48 assets', when: '1 h ago · Abu Dhabi' },
+      { hex: M.devices.hex, text: 'Handheld HH-18 enrolled', when: '2 h ago · Al Ain' },
+      { hex: M.assets.hex, text: 'Import completed · 12,400 assets', when: 'Today 09:12 · Company Admin' }
+    ];
+    var actions = [
+      { name: 'Add asset', hex: M.assets.hex, tint: M.assets.tint, d: 'M12 5v14M5 12h14' },
+      { name: 'Import assets', hex: M.assets.hex, tint: M.assets.tint, d: 'M12 3v12M7 10l5 5 5-5M4 20h16' },
+      { name: 'Download ZPL tags', hex: M.tags.hex, tint: M.tags.tint, d: M.tags.d },
+      { name: 'Plan an audit', hex: M.audits.hex, tint: M.audits.tint, d: M.audits.d },
+      { name: 'New watchlist', hex: M.missing.hex, tint: M.missing.tint, d: M.missing.d },
+      { name: 'Enrol handheld', hex: M.devices.hex, tint: M.devices.tint, d: M.devices.d }
+    ];
+
+    function step(name, sub, st) { return { name: name, sub: sub, mark: st === 'done' ? '✓' : (st === 'cur' ? '3' : '4'), dot: st === 'done' ? '#16A34A' : (st === 'cur' ? '#0284C7' : '#B4BED0'), bg: st === 'cur' ? '#EAF5FC' : '#FFFFFF', border: st === 'cur' ? '#9CCDEB' : '#E3E8F0', fg: st === 'todo' ? '#6B7A95' : '#0B1B3F' }; }
+    var steps = [step('Upload file', 'assets_dubai_floor3.xlsx', 'done'), step('Map columns', '14 of 14 mapped', 'done'), step('Check rows', 'Dry run · review below', 'cur'), step('Import', 'Background job', 'todo')];
+    var R = { skip: ['Skipped', '#FDECEC', '#A61B1B'], warn: ['Imported with warning', '#FFF4E0', '#8A4B00'], dup: ['Needs your choice', '#F1ECFE', '#5B21B6'] };
+    function pr(row, col, val, msg, r) { var x = R[r]; return { row: row, col: col, val: val, msg: msg, res: x[0], bg: x[1], fg: x[2] }; }
+    var problems = [
+      pr('214', 'Category', 'IT Equipments', 'No category with this name. Did you mean "IT equipment"?', 'skip'),
+      pr('1,077', 'Location code', 'DXB-TA-F3-ITS', 'Location code not found', 'skip'),
+      pr('1,078', 'Location code', 'DXB-TA-F3-ITS', 'Location code not found', 'skip'),
+      pr('2,340', 'Serial number', 'DL7450-8KQ2', 'Serial already used by AST-000412', 'dup'),
+      pr('4,812', 'Cost', '5,850 AED', 'Text in a number column; read as 5850.00', 'warn'),
+      pr('6,005', 'RAM (GB)', '(blank)', 'Required field for IT equipment is empty', 'skip'),
+      pr('9,931', 'Asset name', '=HYPERLINK("http…")', 'Starts with = ; stored as plain text, never run', 'warn')
+    ];
+    var mapping = [{ from: 'Asset Description', to: 'Asset name' }, { from: 'Cat', to: 'Category' }, { from: 'Sub Cat', to: 'Sub-category' }, { from: 'Loc Code', to: 'Location (by code)' }, { from: 'Serial No', to: 'Serial number' }, { from: 'Purchase Value', to: 'Cost' }];
+    return { steps: steps, problems: problems, mapping: mapping, nav: nav, kpis: kpis, tagSegs: tagSegs, tagLegend: tagLegend, bars: bars, grid: grid, catSegs: catSegs, catLegend: catLegend, aging: aging, live: live, heat: heat, due: due, activity: activity, actions: actions };
+  }
+}
+</script>
+</body>
+</html>

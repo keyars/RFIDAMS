@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+input:focus{outline:2px solid #1F5EFF;outline-offset:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; font-family: Inter, system-ui, sans-serif; color: #0B1B3F; background: #FFFFFF">
+
+<section aria-label="About the system" style="flex: 1 1 420px; background: #0B1B3F; color: #C9D3E6; padding: 48px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; min-height: 360px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="width: 40px; height: 40px; border-radius: 11px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8"></path></svg></span>
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 17px; color: #FFFFFF">RFID Asset Management</span><span style="font-size: 13px; color: #8E9BB8">Admin control panel</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 28px; max-width: 460px">
+<svg width="220" height="120" viewBox="0 0 220 120" aria-hidden="true">
+<circle cx="60" cy="60" r="18" fill="#1F5EFF"></circle>
+<path d="M60 52v16M54 60h12" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"></path>
+<path d="M92 36a34 34 0 0 1 0 48M106 24a52 52 0 0 1 0 72M120 12a70 70 0 0 1 0 96" fill="none" stroke="#3A63C9" stroke-width="3" stroke-linecap="round"></path>
+<rect x="150" y="30" width="24" height="16" rx="4" fill="#0284C7"></rect><rect x="180" y="52" width="24" height="16" rx="4" fill="#16A34A"></rect><rect x="156" y="74" width="24" height="16" rx="4" fill="#7C3AED"></rect><rect x="186" y="94" width="24" height="16" rx="4" fill="#EA580C"></rect>
+</svg>
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; color: #FFFFFF">Every asset, every location, one register.</h1>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; font-size: 15px">
+<li style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 24px; height: 24px; border-radius: 7px; background: #16A34A; flex: none; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>Live audit progress from every handheld</li>
+<li style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 24px; height: 24px; border-radius: 7px; background: #7C3AED; flex: none; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>Tag printing in bulk, ready for your printers</li>
+<li style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 24px; height: 24px; border-radius: 7px; background: #DC2626; flex: none; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>Missing assets tracked until they are found</li>
+</ul>
+</div>
+
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #8E9BB8"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8E9BB8" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"></path></svg>Protected by two-step verification · all activity is logged</div>
+</section>
+
+<section aria-label="Sign in" style="flex: 1 1 420px; padding: 48px 32px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #F5F7FB">
+<div style="width: 100%; max-width: 420px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 18px; padding: 36px; box-sizing: border-box; display: flex; flex-direction: column; gap: 22px">
+
+<sc-if value="{{isLogin}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 26px; font-weight: 800">Sign in</h2>
+<p style="margin: 0; font-size: 14px; color: #4A5A78">Use your work email and password.</p>
+</div>
+<sc-if value="{{showError}}" hint-placeholder-val="{{false}}">
+<div role="alert" style="padding: 12px 14px; border-radius: 10px; background: #FDECEC; color: #A61B1B; font-size: 13px; font-weight: 500">Email or password is incorrect. 3 attempts left before the account is locked for 15 minutes.</div>
+</sc-if>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Work email
+<input type="email" autocomplete="username" placeholder="name@company.com" style="height: 46px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 15px Inter, sans-serif; color: #0B1B3F">
+</label>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><label for="pw" style="font-size: 13px; font-weight: 600">Password</label><button type="button" onClick="{{toForgot}}" style="border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #1F5EFF">Forgot password?</button></div>
+<div style="display: flex; align-items: center; height: 46px; border: 1px solid #D5DCE8; border-radius: 10px; padding: 0 6px 0 14px">
+<input id="pw" type="{{pwType}}" autocomplete="current-password" placeholder="At least 12 characters" style="flex: 1; min-width: 0; height: 40px; border: 0; font: 400 15px Inter, sans-serif; color: #0B1B3F">
+<button type="button" onClick="{{togglePw}}" style="height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: #F3F5F9; font: 600 12px Inter, sans-serif; color: #33415C">{{pwLabel}}</button>
+</div>
+</div>
+<button type="button" onClick="{{toMfa}}" style="height: 48px; border: 0; border-radius: 12px; background: #1F5EFF; font: 600 15px Inter, sans-serif; color: #FFFFFF">Continue</button>
+<div style="display: flex; justify-content: space-between; gap: 10px; font-size: 12px">
+<button type="button" onClick="{{toggleError}}" style="border: 0; background: transparent; padding: 0; font: 500 12px Inter, sans-serif; color: #6B7A95">Preview error state</button>
+<a href="Login-MFA-Setup.dc.html" style="font-weight: 600">First sign-in? Preview setup</a>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isMfa}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 22px">
+<button type="button" onClick="{{toLogin}}" style="align-self: flex-start; border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #1F5EFF">← Back</button>
+<span style="width: 52px; height: 52px; border-radius: 14px; background: #EEF3FF; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1F5EFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 9h4M10 12h4"></path></svg></span>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 26px; font-weight: 800">Two-step verification</h2>
+<p style="margin: 0; font-size: 14px; color: #4A5A78">Enter the 6-digit code from your authenticator app.</p>
+</div>
+<sc-if value="{{useRecovery}}" hint-placeholder-val="{{false}}">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Recovery code
+<input type="text" autocomplete="off" placeholder="xxxx-xxxx-xxxx" style="height: 50px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; font: 500 17px ui-monospace, monospace; letter-spacing: 0.08em; color: #0B1B3F">
+</label>
+</sc-if>
+<sc-if value="{{useCode}}" hint-placeholder-val="{{true}}">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Verification code
+<input type="text" inputMode="numeric" autocomplete="one-time-code" maxLength="6" placeholder="000000" style="height: 56px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; font: 700 26px 'Plus Jakarta Sans', sans-serif; letter-spacing: 0.5em; text-align: center; color: #0B1B3F">
+</label>
+</sc-if>
+<a href="Dashboard-A.dc.html" style="height: 48px; border-radius: 12px; background: #1F5EFF; font: 600 15px Inter, sans-serif; color: #FFFFFF; display: flex; align-items: center; justify-content: center">Verify and sign in</a>
+<button type="button" onClick="{{toggleRecovery}}" style="align-self: center; border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #1F5EFF">{{recoveryLabel}}</button>
+<p style="margin: 0; padding: 12px; border-radius: 10px; background: #F5F7FB; font-size: 12px; color: #4A5A78">Lost your phone? Ask your Company Admin to reset two-step verification. Resets are approved and logged.</p>
+</div>
+</sc-if>
+
+<sc-if value="{{isForgot}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 20px">
+<button type="button" onClick="{{toLogin}}" style="align-self: flex-start; border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #1F5EFF">← Back to sign in</button>
+<span style="width: 52px; height: 52px; border-radius: 14px; background: #EEF3FF; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1F5EFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2"></path></svg></span>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 26px; font-weight: 800">Reset your password</h2>
+<p style="margin: 0; font-size: 14px; color: #4A5A78">For security, passwords are reset by your Company Admin. Enter your work email and we'll send them a reset request.</p>
+</div>
+<sc-if value="{{forgotSent}}" hint-placeholder-val="{{false}}">
+<div role="status" style="padding: 14px; border-radius: 10px; background: #E7F6EC; color: #126B34; font-size: 13px; font-weight: 500">Request sent. If the email belongs to an account, your admin will contact you with a temporary password. You'll set a new one when you sign in.</div>
+</sc-if>
+<sc-if value="{{forgotForm}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Work email
+<input type="email" autocomplete="username" placeholder="name@company.com" style="height: 46px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 15px Inter, sans-serif; color: #0B1B3F">
+</label>
+<button type="button" onClick="{{sendForgot}}" style="height: 48px; border: 0; border-radius: 12px; background: #1F5EFF; font: 600 15px Inter, sans-serif; color: #FFFFFF">Send reset request</button>
+</div>
+</sc-if>
+<p style="margin: 0; font-size: 12px; color: #6B7A95">The message is the same whether or not the email exists, so nobody can use this page to find out who has an account.</p>
+</div>
+</sc-if>
+
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { step: 'login', showPw: false, error: false, recovery: false, sent: false };
+  }
+  renderVals() {
+    var s = this.state;
+    var self = this;
+    return {
+      isLogin: s.step === 'login',
+      isMfa: s.step === 'mfa',
+      isForgot: s.step === 'forgot',
+      forgotSent: s.sent,
+      forgotForm: !s.sent,
+      toForgot: function () { self.setState({ step: 'forgot', sent: false, error: false }); },
+      sendForgot: function () { self.setState({ sent: true }); },
+      showError: s.error,
+      pwType: s.showPw ? 'text' : 'password',
+      pwLabel: s.showPw ? 'Hide' : 'Show',
+      useRecovery: s.recovery,
+      useCode: !s.recovery,
+      recoveryLabel: s.recovery ? 'Use authenticator code instead' : 'Use a recovery code',
+      togglePw: function () { self.setState({ showPw: !s.showPw }); },
+      toggleError: function () { self.setState({ error: !s.error }); },
+      toMfa: function () { self.setState({ step: 'mfa', error: false }); },
+      toLogin: function () { self.setState({ step: 'login', recovery: false, sent: false }); },
+      toggleRecovery: function () { self.setState({ recovery: !s.recovery }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

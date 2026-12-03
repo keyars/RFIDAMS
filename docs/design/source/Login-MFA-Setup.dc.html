@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Set up two-step verification</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+input:focus{outline:2px solid #1F5EFF;outline-offset:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; font-family: Inter, system-ui, sans-serif; color: #0B1B3F; background: #FFFFFF">
+
+<section aria-label="About the system" style="flex: 1 1 420px; background: #0B1B3F; color: #C9D3E6; padding: 48px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; min-height: 360px">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="width: 40px; height: 40px; border-radius: 11px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8"></path></svg></span>
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 17px; color: #FFFFFF">RFID Asset Management</span><span style="font-size: 13px; color: #8E9BB8">Admin control panel</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 28px; max-width: 460px">
+<svg width="220" height="120" viewBox="0 0 220 120" aria-hidden="true">
+<circle cx="60" cy="60" r="18" fill="#1F5EFF"></circle>
+<path d="M60 52v16M54 60h12" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"></path>
+<path d="M92 36a34 34 0 0 1 0 48M106 24a52 52 0 0 1 0 72M120 12a70 70 0 0 1 0 96" fill="none" stroke="#3A63C9" stroke-width="3" stroke-linecap="round"></path>
+<rect x="150" y="30" width="24" height="16" rx="4" fill="#0284C7"></rect><rect x="180" y="52" width="24" height="16" rx="4" fill="#16A34A"></rect><rect x="156" y="74" width="24" height="16" rx="4" fill="#7C3AED"></rect><rect x="186" y="94" width="24" height="16" rx="4" fill="#EA580C"></rect>
+</svg>
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; color: #FFFFFF">Every asset, every location, one register.</h1>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; font-size: 15px">
+<li style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 24px; height: 24px; border-radius: 7px; background: #16A34A; flex: none; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>Live audit progress from every handheld</li>
+<li style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 24px; height: 24px; border-radius: 7px; background: #7C3AED; flex: none; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>Tag printing in bulk, ready for your printers</li>
+<li style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 24px; height: 24px; border-radius: 7px; background: #DC2626; flex: none; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></span>Missing assets tracked until they are found</li>
+</ul>
+</div>
+
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #8E9BB8"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8E9BB8" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"></path></svg>Protected by two-step verification · all activity is logged</div>
+</section>
+
+<section aria-label="Set up two-step verification" style="flex: 1 1 420px; padding: 48px 32px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #F5F7FB">
+<div style="width: 100%; max-width: 460px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 18px; padding: 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; gap: 6px" aria-label="Step {{stepNo}} of 2"><span style="flex: 1; height: 4px; border-radius: 999px; background: #1F5EFF"></span><span style="flex: 1; height: 4px; border-radius: 999px; background: {{bar2}}"></span></div>
+
+<sc-if value="{{isScan}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; color: #1747C7">First sign-in · Step 1 of 2</span>
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800">Set up two-step verification</h2>
+<p style="margin: 0; font-size: 14px; color: #4A5A78">Your role requires it. Scan this code with an authenticator app such as Google Authenticator or Microsoft Authenticator.</p>
+</div>
+<div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap">
+<div style="width: 148px; height: 148px; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="124" height="124" viewBox="0 0 25 25" role="img" aria-label="Setup QR code" shape-rendering="crispEdges"><path d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM18 0h7v7h-7zM19 1v5h5V1zM20 2h3v3h-3zM0 18h7v7H0zM1 19v5h5v-5zM2 20h3v3H2zM9 0h2v1H9zM12 1h3v2h-3zM8 3h2v3H8zM11 4h1v2h-1zM14 4h2v3h-2zM9 8h3v1H9zM13 9h2v2h-2zM16 8h1v3h-1zM18 9h3v1h-3zM22 8h3v2h-3zM0 9h2v2H0zM3 8h2v1H3zM5 10h2v2H5zM8 11h2v2H8zM11 12h2v1h-2zM18 12h2v2h-2zM21 11h2v3h-2zM1 13h3v1H1zM9 14h3v2H9zM14 13h3v1h-3zM16 15h2v2h-2zM20 16h3v1h-3zM8 17h2v1H8zM12 17h3v2h-3zM18 18h2v3h-2zM22 19h3v2h-3zM9 20h2v3H9zM13 21h3v1h-3zM16 22h2v3h-2zM20 23h3v2h-3zM11 23h2v2h-2z" fill="#0B1B3F"></path></svg></div>
+<div style="flex: 1 1 160px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; font-weight: 600; color: #6B7A95">Can't scan? Enter this key</span>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px; background: #F5F7FB; font: 600 13px ui-monospace, monospace; letter-spacing: 0.06em"><span style="flex: 1">{{keyText}}</span><button type="button" onClick="{{toggleKey}}" style="height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: #FFFFFF; font: 600 12px Inter, sans-serif; color: #1747C7">{{keyLabel}}</button></div>
+</div>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Enter the 6-digit code the app shows
+<input type="text" inputMode="numeric" autocomplete="one-time-code" maxLength="6" placeholder="000000" style="height: 54px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; font: 700 24px 'Plus Jakarta Sans', sans-serif; letter-spacing: 0.5em; text-align: center; color: #0B1B3F">
+</label>
+<button type="button" onClick="{{toCodes}}" style="height: 48px; border: 0; border-radius: 12px; background: #1F5EFF; font: 600 15px Inter, sans-serif; color: #FFFFFF">Verify and continue</button>
+</div>
+</sc-if>
+
+<sc-if value="{{isCodes}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; font-weight: 600; color: #1747C7">Step 2 of 2</span>
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800">Save your recovery codes</h2>
+<p style="margin: 0; font-size: 14px; color: #4A5A78">Each code works once if you lose your phone. They are shown only now; we store them encrypted and can't show them again.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px; border-radius: 12px; background: #F5F7FB; font: 600 14px ui-monospace, monospace; letter-spacing: 0.04em">
+<sc-for list="{{codes}}" as="c" hint-placeholder-count="10"><span>{{c}}</span></sc-for>
+</div>
+<div style="display: flex; gap: 8px"><button type="button" style="flex: 1; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">Download .txt</button><button type="button" style="flex: 1; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">Copy</button><button type="button" style="flex: 1; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">Print</button></div>
+<label style="display: flex; align-items: center; gap: 10px; font-size: 14px"><input type="checkbox" onChange="{{toggleSaved}}" style="width: 18px; height: 18px">I've saved these codes somewhere safe</label>
+<sc-if value="{{notSaved}}" hint-placeholder-val="{{true}}"><button type="button" disabled="{{true}}" style="height: 48px; border: 0; border-radius: 12px; background: #A9BCF5; font: 600 15px Inter, sans-serif; color: #FFFFFF; width: 100%">Finish and open the dashboard</button></sc-if><sc-if value="{{isSaved}}" hint-placeholder-val="{{false}}"><a href="Dashboard-A.dc.html" style="height: 48px; border-radius: 12px; background: #1F5EFF; font: 600 15px Inter, sans-serif; color: #FFFFFF; display: flex; align-items: center; justify-content: center">Finish and open the dashboard</a></sc-if>
+<button type="button" onClick="{{toScan}}" style="align-self: center; border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #1F5EFF">← Back</button>
+</div>
+</sc-if>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { step: 'scan', showKey: false, saved: false };
+  }
+  renderVals() {
+    var s = this.state, self = this;
+    return {
+      isScan: s.step === 'scan', isCodes: s.step === 'codes',
+      stepNo: s.step === 'scan' ? '1' : '2', bar2: s.step === 'scan' ? '#E3E8F0' : '#1F5EFF',
+      keyText: s.showKey ? 'JBSW Y3DP EHPK 3PXP' : '•••• •••• •••• ••••', keyLabel: s.showKey ? 'Hide' : 'Show',
+      codes: ['4F7K-92QX', 'M2PD-7HCW', 'X9RT-4LBN', 'Q6ZA-8VME', 'T3GJ-5YKU', 'B8NC-1WFP', 'H5ES-6QDR', 'K7VL-3ZAX', 'P2MW-9TGB', 'R4YH-0CJN'],
+      notSaved: !s.saved, isSaved: s.saved,
+      toggleKey: function () { self.setState({ showKey: !s.showKey }); },
+      toCodes: function () { self.setState({ step: 'codes' }); },
+      toScan: function () { self.setState({ step: 'scan' }); },
+      toggleSaved: function () { self.setState({ saved: !s.saved }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

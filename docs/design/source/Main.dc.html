@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Theme foundations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 1440px; min-height: 1360px; box-sizing: border-box; padding: 56px 64px; background: #F5F7FB; font-family: Inter, system-ui, sans-serif; color: #0B1B3F; display: flex; flex-direction: column; gap: 36px">
+
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #1F5EFF">Admin theme · v1</div>
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 44px; font-weight: 800; letter-spacing: -0.02em">Cobalt Signal</h1>
+<p style="margin: 0; font-size: 16px; color: #4A5A78; max-width: 760px">One cobalt base for actions and navigation, a deep navy for structure, and a dedicated colour for every module so users always know where they are.</p>
+</div>
+<div style="display: flex; gap: 8px; align-items: center; padding: 10px 14px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 12px; font-size: 13px; color: #4A5A78">
+<span style="width: 10px; height: 10px; border-radius: 50%; background: #1F5EFF"></span>Plus Jakarta Sans + Inter · 8 px grid · 12 px radius
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px">
+<div style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700">Base palette</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{base}}" as="c" hint-placeholder-count="8">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="height: 64px; border-radius: 10px; background: {{c.hex}}; border: 1px solid #E3E8F0"></div>
+<div style="font-size: 13px; font-weight: 600">{{c.name}}</div>
+<div style="font-size: 12px; color: #4A5A78; font-family: ui-monospace, monospace">{{c.hex}}</div>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<span style="padding: 6px 12px; border-radius: 999px; background: #E7F6EC; color: #126B34; font-size: 12px; font-weight: 600">Success #16A34A</span>
+<span style="padding: 6px 12px; border-radius: 999px; background: #FFF4E0; color: #8A4B00; font-size: 12px; font-weight: 600">Warning #F59E0B</span>
+<span style="padding: 6px 12px; border-radius: 999px; background: #FDECEC; color: #A61B1B; font-size: 12px; font-weight: 600">Danger #DC2626</span>
+<span style="padding: 6px 12px; border-radius: 999px; background: #E8EFFF; color: #1747C7; font-size: 12px; font-weight: 600">Info #1F5EFF</span>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700">Typography</h2>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 96px; font-size: 12px; color: #4A5A78">Display 32</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 32px; font-weight: 800; letter-spacing: -0.02em">1,248,560 assets</span></div>
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 96px; font-size: 12px; color: #4A5A78">Page title 24</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 700">Asset register</span></div>
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 96px; font-size: 12px; color: #4A5A78">Card title 16</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Tagging progress</span></div>
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 96px; font-size: 12px; color: #4A5A78">Body 14</span><span style="font-size: 14px">Laptops on Floor 3 were last audited 2 days ago.</span></div>
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 96px; font-size: 12px; color: #4A5A78">Label 12</span><span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #4A5A78">Last audited</span></div>
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="width: 96px; font-size: 12px; color: #4A5A78">Numbers</span><span style="font-size: 14px; font-variant-numeric: tabular-nums">AST-000412 · E2801160 6000 0207 · 12.04%</span></div>
+</div>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700">Module colours</h2>
+<span style="font-size: 13px; color: #4A5A78">Each module owns a hue: sidebar icon tile, page header, chart series and tags. Actions stay cobalt everywhere.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{modules}}" as="m" hint-placeholder-count="12">
+<div style="border: 1px solid #E3E8F0; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; background: {{m.tint}}">
+<div style="width: 40px; height: 40px; border-radius: 10px; background: {{m.hex}}; display: flex; align-items: center; justify-content: center">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{m.d}}"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 14px; font-weight: 600; color: {{m.text}}">{{m.name}}</div>
+<div style="font-size: 12px; color: #4A5A78; font-family: ui-monospace, monospace">{{m.hex}}</div>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px">
+<div style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700">Buttons</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button type="button" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #1F5EFF; color: #FFFFFF; font: 600 14px Inter, sans-serif">Download ZPL</button>
+<button type="button" style="height: 40px; padding: 0 16px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; color: #0B1B3F; font: 600 14px Inter, sans-serif">Export</button>
+<button type="button" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #E8EFFF; color: #1747C7; font: 600 14px Inter, sans-serif">Filters</button>
+<button type="button" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #DC2626; color: #FFFFFF; font: 600 14px Inter, sans-serif">Write off</button>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Search assets
+<input type="text" placeholder="Code, name, serial or EPC" style="height: 40px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; color: #0B1B3F">
+</label>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700">Status chips</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<span style="padding: 5px 10px; border-radius: 999px; background: #E7F6EC; color: #126B34; font-size: 12px; font-weight: 600">Verified</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #E6F3FB; color: #035C8F; font-size: 12px; font-weight: 600">Tagged</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #F1ECFE; color: #5B21B6; font-size: 12px; font-weight: 600">Tag printed</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #EEF1F6; color: #3B4A63; font-size: 12px; font-weight: 600">Not tagged</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #FFF4E0; color: #8A4B00; font-size: 12px; font-weight: 600">Misplaced</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #FDECEC; color: #A61B1B; font-size: 12px; font-weight: 600">Missing</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #F5E8FB; color: #7E1690; font-size: 12px; font-weight: 600">Unknown tag</span>
+<span style="padding: 5px 10px; border-radius: 999px; background: #FFF0E6; color: #9A3A06; font-size: 12px; font-weight: 600">In transit</span>
+</div>
+<p style="margin: 0; font-size: 13px; color: #4A5A78">Same colour language as the handheld app: green found, amber misplaced, red missing, purple unknown.</p>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 700">Data card</h2>
+<div style="border: 1px solid #E3E8F0; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<span style="font-size: 13px; font-weight: 600; color: #4A5A78">Missing assets</span>
+<span style="width: 32px; height: 32px; border-radius: 9px; background: #DC2626; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM21 21l-5.2-5.2M10.5 7.5v4M10.5 14h.01"></path></svg></span>
+</div>
+<div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 30px; font-weight: 800; letter-spacing: -0.02em">1,284</div>
+<div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px">
+<span style="padding: 3px 8px; border-radius: 999px; background: #E7F6EC; color: #126B34; font-weight: 600">−8.2% vs last week</span>
+<span style="color: #4A5A78">AED 2.1M value</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1360}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      base: [
+        { name: 'Cobalt 600 · primary', hex: '#1F5EFF' },
+        { name: 'Cobalt 700 · hover', hex: '#1747C7' },
+        { name: 'Navy 950 · sidebar', hex: '#0B1B3F' },
+        { name: 'Ink · text', hex: '#0B1B3F' },
+        { name: 'Slate · muted text', hex: '#4A5A78' },
+        { name: 'Border', hex: '#E3E8F0' },
+        { name: 'Surface · page', hex: '#F5F7FB' },
+        { name: 'Card', hex: '#FFFFFF' }
+      ],
+      modules: [
+        { name: 'Dashboard', hex: '#1F5EFF', tint: '#EEF3FF', text: '#1747C7', d: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+        { name: 'Assets', hex: '#0284C7', tint: '#EAF5FC', text: '#035C8F', d: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10' },
+        { name: 'Locations', hex: '#0D9488', tint: '#E8F6F4', text: '#0B6E66', d: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z' },
+        { name: 'Masters', hex: '#CA8A04', tint: '#FCF6E6', text: '#855A02', d: 'M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5' },
+        { name: 'Tags & Printing', hex: '#7C3AED', tint: '#F3EEFE', text: '#5B21B6', d: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01' },
+        { name: 'Audits', hex: '#16A34A', tint: '#EAF7EF', text: '#126B34', d: 'M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4' },
+        { name: 'Missing', hex: '#DC2626', tint: '#FDEEEE', text: '#A61B1B', d: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM21 21l-5.2-5.2M10.5 7.5v4M10.5 14h.01' },
+        { name: 'Operations', hex: '#EA580C', tint: '#FEF1E9', text: '#9A3A06', d: 'M7 7h13l-3-3M17 17H4l3 3' },
+        { name: 'Reports', hex: '#DB2777', tint: '#FDEDF4', text: '#A01A56', d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
+        { name: 'Devices', hex: '#4338CA', tint: '#EEEDFB', text: '#3730A3', d: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4' },
+        { name: 'Users & Roles', hex: '#A21CAF', tint: '#F8EBFA', text: '#7E1690', d: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.6' },
+        { name: 'Settings', hex: '#475569', tint: '#EFF2F6', text: '#334155', d: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

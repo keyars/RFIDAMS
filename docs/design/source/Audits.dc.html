@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audits</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; display: flex; flex-wrap: wrap; background: #F5F7FB; font-family: Inter, system-ui, sans-serif; color: #0B1B3F">
+
+<nav aria-label="Main" style="flex: 1 1 248px; background: #0B1B3F; color: #C9D3E6; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px">
+<span style="width: 36px; height: 36px; border-radius: 10px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8"></path></svg></span>
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 15px; color: #FFFFFF">RFID Asset Management</span><span style="font-size: 12px; color: #8E9BB8">Admin control panel</span></div>
+</div>
+<sc-for list="{{nav}}" as="g" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #6F7FA0; padding: 0 10px 6px">{{g.label}}</div>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="3">
+<a href="{{it.href}}" style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: {{it.bg}}; color: {{it.fg}}; font-size: 14px; font-weight: 500">
+<span style="width: 28px; height: 28px; border-radius: 8px; background: {{it.hex}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{it.d}}"></path></svg></span>
+<span style="flex: 1">{{it.name}}</span>
+<sc-if value="{{it.badge}}" hint-placeholder-val="{{false}}"><span style="padding: 2px 8px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700">{{it.badge}}</span></sc-if>
+</a>
+</sc-for>
+</div>
+</sc-for>
+<div style="margin-top: auto; padding: 14px; border-radius: 12px; background: #13285A; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #FFFFFF"><span style="width: 8px; height: 8px; border-radius: 50%; background: #22C55E"></span>3 handhelds scanning now</div>
+<div style="font-size: 12px; color: #8E9BB8">Last sync 40 s ago · 14 of 18 online</div>
+</div>
+</nav>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 32px; background: #FFFFFF; border-bottom: 1px solid #E3E8F0">
+<label style="flex: 1 1 280px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 10px; color: #4A5A78">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Search</span>
+<input type="search" placeholder="Search assets by code, name, serial or EPC" style="flex: 1; border: 0; outline: 0; font: 400 14px Inter, sans-serif; color: #0B1B3F; background: transparent">
+</label>
+<button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">All branches ▾</button>
+<button type="button" aria-label="Background jobs" style="width: 40px; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"></path></svg></button>
+<button type="button" aria-label="Notifications, 4 unread" style="width: 40px; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"></path></svg></button>
+<button type="button" style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 4px; border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: #0B1B3F"><span style="width: 32px; height: 32px; border-radius: 50%; background: #E8EFFF; color: #1747C7; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">CA</span>Company Admin</button>
+</header>
+
+<main style="padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px; max-width: 1440px; box-sizing: border-box; width: 100%">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="width: 44px; height: 44px; border-radius: 12px; background: #16A34A; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4"></path></svg></span>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; color: #4A5A78">RFID / Audits · <span style="color: #8A4B00; font-weight: 600">Sample data</span></span>
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800">Audits</h1>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button type="button" onClick="{{oAssign}}" style="height: 40px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 14px Inter, sans-serif; color: #0B1B3F">Assign tasks</button>
+<button type="button" onClick="{{oPlan}}" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #1F5EFF; font: 600 14px Inter, sans-serif; color: #FFFFFF">+ New audit plan</button>
+</div>
+</div>
+<div role="tablist" aria-label="Audits" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E8F0">
+<sc-for list="{{atabs}}" as="t" hint-placeholder-count="5"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="height: 40px; padding: 0 14px; border: 0; border-bottom: 2px solid {{t.line}}; background: transparent; font: 600 14px Inter, sans-serif; color: {{t.fg}}; display: flex; align-items: center; gap: 8px">{{t.name}}<sc-if value="{{t.badge}}" hint-placeholder-val="{{false}}"><span style="padding: 2px 7px; border-radius: 999px; background: #FFF4E0; color: #8A4B00; font-size: 11px">{{t.badge}}</span></sc-if></button></sc-for>
+</div>
+
+<sc-if value="{{vToday}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px">
+<sc-for list="{{tiles}}" as="t" hint-placeholder-count="5">
+<div style="padding: 14px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E8F0; display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; font-weight: 600; color: #4A5A78">{{t.label}}</span>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800; color: {{t.color}}; font-variant-numeric: tabular-nums">{{t.value}}</span>
+<span style="font-size: 12px; color: #6B7A95">{{t.sub}}</span>
+</div>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<section aria-label="Today's audit tasks" style="flex: 999 1 620px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px">
+<h2 style="margin: 0; flex: 1; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Today's tasks <span style="font-size: 13px; font-weight: 500; color: #6B7A95">· Thu 3 Dec</span></h2>
+<button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 9px; background: #FFFFFF; font: 500 13px Inter, sans-serif; color: #33415C">All branches ▾</button>
+<button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 9px; background: #FFFFFF; font: 500 13px Inter, sans-serif; color: #33415C">All statuses ▾</button>
+</div>
+<div style="overflow-x: auto">
+<table style="width: 100%; min-width: 700px; border-collapse: collapse; font-size: 13px">
+<thead><tr style="background: #F7F9FC; text-align: left; color: #4A5A78"><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Location</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Plan</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Assigned</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Progress</th><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Status</th></tr></thead>
+<tbody>
+<sc-for list="{{tasks}}" as="k" hint-placeholder-count="8">
+<tr style="border-top: 1px solid #EEF1F6">
+<td style="padding: 10px 16px"><div style="display: flex; flex-direction: column; gap: 2px"><a href="{{k.href}}" style="font-weight: 600; color: #0B1B3F">{{k.loc}}</a><span style="font-size: 12px; color: #6B7A95">{{k.branch}} · {{k.expected}} assets</span></div></td>
+<td style="padding: 10px 12px; color: #33415C">{{k.plan}}</td>
+<td style="padding: 10px 12px; color: #33415C">{{k.who}}</td>
+<td style="padding: 10px 12px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 90px; height: 8px; border-radius: 999px; background: #EEF1F6"><div style="height: 8px; border-radius: 999px; width: {{k.pct}}; background: {{k.bar}}"></div></div><span style="font-size: 12px; font-variant-numeric: tabular-nums">{{k.pct}}</span></div></td>
+<td style="padding: 10px 16px"><span style="padding: 3px 8px; border-radius: 999px; background: {{k.sBg}}; color: {{k.sFg}}; font-size: 12px; font-weight: 600; white-space: nowrap">{{k.status}}</span></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+
+<aside style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section aria-label="Active audit plans" style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Active plans</h2><button type="button" onClick="{{toPlans}}" style="border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #1F5EFF">All plans</button></div>
+<sc-for list="{{plans}}" as="p" hint-placeholder-count="3">
+<div style="padding: 12px; border: 1px solid #EEF1F6; border-radius: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span style="font-size: 14px; font-weight: 700">{{p.name}}</span><span style="padding: 2px 8px; border-radius: 999px; background: {{p.tBg}}; color: {{p.tFg}}; font-size: 11px; font-weight: 600">{{p.type}}</span></div>
+<span style="font-size: 12px; color: #4A5A78">{{p.rule}}</span>
+<div style="height: 6px; border-radius: 999px; background: #EEF1F6"><div style="height: 6px; border-radius: 999px; width: {{p.pct}}; background: #16A34A"></div></div>
+<span style="font-size: 12px; color: #6B7A95">{{p.meta}}</span>
+</div>
+</sc-for>
+</section>
+
+<section aria-label="Next 7 days" style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Next 7 days</h2>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{week}}" as="w" hint-placeholder-count="7">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px; border-radius: 10px; background: {{w.bg}}">
+<span style="font-size: 11px; font-weight: 600; color: #6B7A95">{{w.d}}</span>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 800; color: {{w.fg}}">{{w.n}}</span>
+<span style="font-size: 10px; color: #6B7A95">tasks</span>
+</div>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 12px; color: #6B7A95">The rotating plan spreads locations evenly; weekends are lighter because two branches are closed.</p>
+</section>
+</aside>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{vPlans}}" hint-placeholder-val="{{false}}">
+<section aria-label="Audit plans" style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<div style="overflow-x: auto"><table style="width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13px">
+<thead><tr style="background: #F7F9FC; text-align: left; color: #4A5A78"><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Plan</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Type</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Scope</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Rule</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Progress</th><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Status</th></tr></thead>
+<tbody><sc-for list="{{planRows}}" as="p" hint-placeholder-count="5"><tr style="border-top: 1px solid #EEF1F6">
+<td style="padding: 12px 16px"><button type="button" onClick="{{openPlan}}" style="border: 0; background: transparent; padding: 0; font: 700 13px Inter, sans-serif; color: #1F5EFF; text-align: left">{{p.name}}</button></td>
+<td style="padding: 12px"><span style="padding: 3px 8px; border-radius: 999px; background: {{p.tBg}}; color: {{p.tFg}}; font-size: 12px; font-weight: 600">{{p.type}}</span></td>
+<td style="padding: 12px; color: #33415C">{{p.scope}}</td>
+<td style="padding: 12px; color: #33415C">{{p.rule}}</td>
+<td style="padding: 12px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 90px; height: 8px; border-radius: 999px; background: #EEF1F6"><div style="height: 8px; border-radius: 999px; width: {{p.pct}}; background: #16A34A"></div></div><span style="font-size: 12px">{{p.pct}}</span></div></td>
+<td style="padding: 12px 16px"><span style="padding: 3px 8px; border-radius: 999px; background: {{p.sBg}}; color: {{p.sFg}}; font-size: 12px; font-weight: 600">{{p.status}}</span></td>
+</tr></sc-for></tbody>
+</table></div>
+</section>
+</sc-if>
+
+<sc-if value="{{vCal}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<section aria-label="December 2026" style="flex: 999 1 600px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 10px"><button type="button" aria-label="Previous month" style="width: 34px; height: 34px; border: 1px solid #D5DCE8; border-radius: 9px; background: #FFFFFF">‹</button><h2 style="margin: 0; flex: 1; text-align: center; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 700">December 2026</h2><button type="button" aria-label="Next month" style="width: 34px; height: 34px; border: 1px solid #D5DCE8; border-radius: 9px; background: #FFFFFF">›</button></div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{dows}}" as="d" hint-placeholder-count="7"><span style="text-align: center; font-size: 12px; font-weight: 600; color: #6B7A95">{{d}}</span></sc-for>
+<sc-for list="{{calDays}}" as="c" hint-placeholder-count="35"><div style="min-height: 74px; padding: 6px; border-radius: 10px; border: {{c.border}}; background: {{c.bg}}; display: flex; flex-direction: column; gap: 4px; opacity: {{c.op}}"><span style="font-size: 12px; font-weight: 700; color: {{c.fg}}">{{c.n}}</span><sc-if value="{{c.has}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; color: #33415C">{{c.tasks}} tasks</span><div style="display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: #EEF1F6"><span style="width: {{c.done}}; background: #16A34A"></span><span style="width: {{c.late}}; background: #DC2626"></span></div></sc-if></div></sc-for>
+</div>
+<div style="display: flex; gap: 14px; font-size: 12px; color: #4A5A78"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #16A34A"></span>Done</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #DC2626"></span>Overdue</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #EEF1F6"></span>Planned</span></div>
+</section>
+<aside style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Thu 3 Dec · 22 tasks</h2>
+<sc-for list="{{dayList}}" as="t" hint-placeholder-count="5"><div style="display: flex; justify-content: space-between; gap: 8px; padding: 10px; border-radius: 10px; background: #F7F9FC; font-size: 13px"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">{{t.loc}}</span><span style="font-size: 12px; color: #6B7A95">{{t.branch}}</span></div><span style="padding: 3px 8px; height: fit-content; border-radius: 999px; background: {{t.sBg}}; color: {{t.sFg}}; font-size: 11px; font-weight: 600">{{t.status}}</span></div></sc-for>
+<span style="font-size: 12px; color: #6B7A95">+ 14 more · drag a task to another day to reschedule</span>
+</aside>
+</div>
+</sc-if>
+
+<sc-if value="{{vReview}}" hint-placeholder-val="{{false}}">
+<section aria-label="Audits to review" style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<div style="overflow-x: auto"><table style="width: 100%; min-width: 760px; border-collapse: collapse; font-size: 13px">
+<thead><tr style="background: #F7F9FC; text-align: left; color: #4A5A78"><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Location</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Found</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600; text-align: right">Missing</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600; text-align: right">Value missing</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Submitted</th><th style="padding: 10px 16px"></th></tr></thead>
+<tbody><sc-for list="{{reviews}}" as="v" hint-placeholder-count="5"><tr style="border-top: 1px solid #EEF1F6">
+<td style="padding: 12px 16px"><div style="display: flex; flex-direction: column"><span style="font-weight: 600">{{v.loc}}</span><span style="font-size: 12px; color: #6B7A95">{{v.branch}}</span></div></td>
+<td style="padding: 12px; font-variant-numeric: tabular-nums">{{v.found}}</td>
+<td style="padding: 12px; text-align: right; color: {{v.mFg}}; font-weight: 600">{{v.missing}}</td>
+<td style="padding: 12px; text-align: right; font-variant-numeric: tabular-nums">{{v.value}}</td>
+<td style="padding: 12px; color: #33415C">{{v.when}}</td>
+<td style="padding: 12px 16px; text-align: right"><a href="Audit-Result.dc.html" style="display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 9px; background: #1F5EFF; color: #FFFFFF; font-size: 13px; font-weight: 600">Review</a></td>
+</tr></sc-for></tbody>
+</table></div>
+</section>
+</sc-if>
+
+<sc-if value="{{vBoard}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<section style="background: #0B1B3F; color: #FFFFFF; border-radius: 16px; padding: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px">
+<svg width="120" height="120" viewBox="0 0 140 140" role="img" aria-label="Full audit 63 percent complete"><g transform="rotate(-90 70 70)"><circle cx="70" cy="70" r="56" fill="none" stroke="#1E3466" stroke-width="14"></circle><circle cx="70" cy="70" r="56" fill="none" stroke="#22C55E" stroke-width="14" stroke-linecap="round" stroke-dasharray="{{boardDash}}"></circle></g><text x="70" y="76" text-anchor="middle" style="font: 800 26px 'Plus Jakarta Sans', sans-serif; fill: #FFFFFF">63%</text></svg>
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 6px"><span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #86EFAC"><span style="width: 8px; height: 8px; border-radius: 50%; background: #22C55E"></span>Live · updated 12 s ago</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800">Year-end full audit 2026</span><span style="font-size: 13px; color: #C9D3E6">Started 1 Dec · all 6 branches · moves frozen in audited locations</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: 1 1 360px">
+<div style="padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.08)"><span style="display: block; font-size: 12px; color: #C9D3E6">Assets found</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">786,240</span></div>
+<div style="padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.08)"><span style="display: block; font-size: 12px; color: #C9D3E6">Locations done</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">3,062 / 4,862</span></div>
+<div style="padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.08)"><span style="display: block; font-size: 12px; color: #C9D3E6">Handhelds active</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">14</span></div>
+</div>
+</section>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px">
+<sc-for list="{{branchCards}}" as="b" hint-placeholder-count="6">
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h3 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">{{b.name}}</h3><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; color: {{b.fg}}">{{b.pct}}</span></div>
+<div style="height: 10px; border-radius: 999px; background: #EEF1F6"><div style="height: 10px; border-radius: 999px; width: {{b.pct}}; background: {{b.bar}}"></div></div>
+<div style="display: flex; justify-content: space-between; font-size: 12px; color: #4A5A78"><span>{{b.locs}} locations</span><span>{{b.dev}}</span><span style="color: #A61B1B; font-weight: 600">{{b.missing}} missing</span></div>
+</section>
+</sc-for>
+</div>
+</div>
+</sc-if>
+</main>
+
+
+
+
+
+</div>
+
+<sc-if value="{{anyModal}}" hint-placeholder-val="{{false}}">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(11,27,63,0.5)"></div>
+<div role="dialog" aria-modal="true" aria-label="{{mTitle}}" style="position: absolute; top: 90px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 32px)); background: #FFFFFF; border-radius: 18px; box-shadow: 0 24px 60px rgba(11,27,63,0.3); display: flex; flex-direction: column">
+<div style="padding: 20px 22px 14px; display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid #EEF1F6">
+<span style="width: 40px; height: 40px; border-radius: 11px; background: #EAF7EF; flex: none; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4"></path></svg></span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">{{mTitle}}</h2><span style="font-size: 13px; color: #4A5A78">{{mSub}}</span></div>
+<button type="button" aria-label="Close" onClick="{{closeModal}}" style="width: 34px; height: 34px; border: 0; border-radius: 9px; background: #F3F5F9; font-size: 17px; color: #4A5A78">×</button>
+</div>
+<div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px">
+
+<sc-if value="{{mPlan}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Plan name<input type="text" defaultValue="{{planName}}" placeholder="e.g. Daily cycle count" style="height: 40px; padding: 0 10px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif"></label>
+<fieldset style="margin: 0; padding: 0; border: 0"><legend style="font-size: 13px; font-weight: 600; margin-bottom: 8px">Type</legend>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px">
+<sc-for list="{{ptypes}}" as="t" hint-placeholder-count="5"><button type="button" aria-pressed="{{t.pressed}}" onClick="{{t.pick}}" style="text-align: left; padding: 10px 12px; border: {{t.border}}; border-radius: 10px; background: {{t.bg}}; display: flex; flex-direction: column; gap: 3px; font-family: Inter, sans-serif"><span style="font-size: 13px; font-weight: 700; color: {{t.fg}}">{{t.name}}</span><span style="font-size: 12px; color: #6B7A95">{{t.sub}}</span></button></sc-for>
+</div></fieldset>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Locations<button type="button" style="height: 40px; padding: 0 10px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 400 14px Inter, sans-serif; text-align: left; color: #0B1B3F">All branches (4,862) ▾</button></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Categories<button type="button" style="height: 40px; padding: 0 10px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 400 14px Inter, sans-serif; text-align: left; color: #0B1B3F">All categories ▾</button></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Cover every location every<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>30 days</option><option>14 days</option><option>7 days</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Weighting<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>By asset value (high value more often)</option><option>Even</option><option>By category risk</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Assign to<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Branch auditor teams</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Working days<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Mon–Fri (lighter on weekends)</option></select></label>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{rules}}" as="t" hint-placeholder-count="4"><div style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #EEF1F6; border-radius: 10px"><div style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 600">{{t.name}}</span><span style="font-size: 12px; color: #6B7A95">{{t.sub}}</span></div><button type="button" role="switch" aria-checked="{{t.on}}" aria-label="{{t.name}}" onClick="{{t.flip}}" style="width: 44px; height: 26px; border: 0; border-radius: 999px; background: {{t.track}}; padding: 3px; display: flex; justify-content: {{t.pos}}"><span style="width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF"></span></button></div></sc-for>
+</div>
+<div style="padding: 12px; border-radius: 10px; background: #EAF7EF; color: #126B34; font-size: 13px">About <strong>162 locations a day</strong> (≈ 41,600 assets) across 6 branches. Tasks for tomorrow are created at 02:00.</div>
+</div>
+</sc-if>
+
+<sc-if value="{{mAssign}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div style="padding: 10px 12px; border-radius: 10px; background: #F7F9FC; font-size: 13px">3 tasks selected: Clinic Store (Al Ain), Yard Section 4 (Jebel Ali Yard), Records Store (Dubai HQ)</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Team or person<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Auditor team B</option><option>Auditor team D</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Handheld (optional)<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Any in the branch</option><option>HH-09</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Due<input type="date" defaultValue="2026-12-04" style="height: 40px; padding: 0 10px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Split large locations<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Allow several handhelds (merged live)</option><option>One handheld only</option></select></label>
+</div>
+<p style="margin: 0; font-size: 12px; color: #A61B1B">Note: Auditor team B can't approve these audits later, because approvers can't review their own counts.</p>
+</div>
+</sc-if>
+
+</div>
+<div style="padding: 14px 22px 20px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #EEF1F6">
+<button type="button" onClick="{{closeModal}}" style="height: 42px; padding: 0 16px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 14px Inter, sans-serif; color: #0B1B3F">Cancel</button>
+<button type="button" onClick="{{closeModal}}" style="height: 42px; padding: 0 18px; border: 0; border-radius: 10px; background: #1F5EFF; font: 600 14px Inter, sans-serif; color: #FFFFFF">{{mBtn}}</button>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { view: 'today', modal: null, ptype: 'Cycle count', approve: true, freeze: false, blind: false, photo: true }; }
+  renderVals() {
+    var M = {
+      dash: { hex: '#1F5EFF', tint: '#EEF3FF', text: '#1747C7', d: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+      assets: { hex: '#0284C7', tint: '#EAF5FC', text: '#035C8F', d: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10' },
+      loc: { hex: '#0D9488', tint: '#E8F6F4', text: '#0B6E66', d: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z' },
+      masters: { hex: '#CA8A04', tint: '#FCF6E6', text: '#855A02', d: 'M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5' },
+      tags: { hex: '#7C3AED', tint: '#F3EEFE', text: '#5B21B6', d: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01' },
+      audits: { hex: '#16A34A', tint: '#EAF7EF', text: '#126B34', d: 'M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4' },
+      missing: { hex: '#DC2626', tint: '#FDEEEE', text: '#A61B1B', d: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM21 21l-5.2-5.2M10.5 7.5v4M10.5 14h.01' },
+      ops: { hex: '#EA580C', tint: '#FEF1E9', text: '#9A3A06', d: 'M7 7h13l-3-3M17 17H4l3 3' },
+      reports: { hex: '#DB2777', tint: '#FDEDF4', text: '#A01A56', d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
+      devices: { hex: '#4338CA', tint: '#EEEDFB', text: '#3730A3', d: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4' },
+      users: { hex: '#A21CAF', tint: '#F8EBFA', text: '#7E1690', d: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.6' },
+      activity: { hex: '#334155', tint: '#EEF1F6', text: '#1E293B', d: 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
+      settings: { hex: '#475569', tint: '#EFF2F6', text: '#334155', d: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4' }
+    };
+    var LINKS = { 'Dashboard': 'Dashboard-A.dc.html', 'Assets': 'Assets.dc.html', 'Locations': 'Locations.dc.html', 'Masters': 'Masters.dc.html', 'Tags & Printing': 'Tags-Print.dc.html', 'Audits': 'Audits.dc.html', 'Missing': 'Missing.dc.html', 'Operations': 'Operations.dc.html', 'Reports': 'Reports.dc.html', 'Devices': 'Devices.dc.html', 'Users & Roles': 'Users.dc.html', 'Settings': 'Settings.dc.html', 'Activity log': 'Activity.dc.html' };
+    function item(key, name, active, badge) {
+      var m = M[key];
+      return { name: name, href: LINKS[name] || '#', hex: m.hex, d: m.d, badge: badge || '', bg: active ? 'rgba(255,255,255,0.09)' : 'transparent', fg: active ? '#FFFFFF' : '#C9D3E6' };
+    }
+    var nav = [
+      { label: 'Overview', items: [item('dash', 'Dashboard')] },
+      { label: 'Register', items: [item('assets', 'Assets'), item('loc', 'Locations'), item('masters', 'Masters')] },
+      { label: 'RFID', items: [item('tags', 'Tags & Printing'), item('audits', 'Audits', true), item('missing', 'Missing', false, '1,284')] },
+      { label: 'Operations', items: [item('ops', 'Operations'), item('reports', 'Reports')] },
+      { label: 'Administration', items: [item('devices', 'Devices'), item('users', 'Users & Roles'), item('settings', 'Settings'), item('activity', 'Activity log')] }
+    ];
+    function spark(arr) {
+      var mn = Math.min.apply(null, arr), mx = Math.max.apply(null, arr), r = (mx - mn) || 1;
+      return arr.map(function (v, i) { return (i ? 'L' : 'M') + (4 + i * (112 / (arr.length - 1))).toFixed(1) + ' ' + (32 - ((v - mn) / r) * 28).toFixed(1); }).join(' ');
+    }
+    function kpi(key, label, value, delta, good, arr) {
+      var m = M[key];
+      return { label: label, value: value, delta: delta, hex: m.hex, d: m.d, spark: spark(arr), chipBg: good ? '#E7F6EC' : '#FDECEC', chipFg: good ? '#126B34' : '#A61B1B' };
+    }
+    var kpis = [
+      kpi('assets', 'Total assets', '1,248,560', '+2,140 this week', true, [3, 4, 4, 5, 6, 6, 7, 8, 8, 9]),
+      kpi('tags', 'Tagged', '79.4%', '+3.1 pts', true, [60, 63, 65, 68, 70, 72, 74, 76, 78, 79]),
+      kpi('audits', 'Audited today', '18,420', '22 locations', true, [12, 15, 9, 4, 16, 18, 17, 8, 17, 18]),
+      kpi('loc', 'Audit coverage · 30 d', '86%', '+4 pts', true, [70, 72, 75, 77, 78, 80, 82, 83, 85, 86]),
+      kpi('missing', 'Missing assets', '1,284', '−8.2% vs last wk', true, [16, 15, 15, 14, 14, 13.5, 13.4, 13.1, 13, 12.8]),
+      kpi('devices', 'Handhelds online', '14 / 18', '4 offline', false, [12, 13, 15, 14, 16, 15, 14, 15, 14, 14])
+    ];
+    function segs(vals, colors, r) {
+      var C = 2 * Math.PI * r, tot = vals.reduce(function (a, b) { return a + b; }, 0), cum = 0;
+      return vals.map(function (v, i) {
+        var len = C * v / tot, s = { color: colors[i], dash: len.toFixed(2) + ' ' + (C - len).toFixed(2), offset: (-cum).toFixed(2) };
+        cum += len; return s;
+      });
+    }
+    var tagColors = ['#16A34A', '#0284C7', '#7C3AED', '#D5DCE8'];
+    var tagSegs = segs([52, 27.4, 6.2, 14.4], tagColors, 54);
+    var tagLegend = [
+      { name: 'Verified', value: '649,251', color: tagColors[0] },
+      { name: 'Tagged', value: '342,105', color: tagColors[1] },
+      { name: 'Tag printed', value: '77,410', color: tagColors[2] },
+      { name: 'Not tagged', value: '179,794', color: tagColors[3] }
+    ];
+    var days = ['20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '1', '2', '3'];
+    var found = [14.2, 16.8, 15.1, 9.4, 4.2, 17.9, 18.6, 19.2, 16.4, 17.1, 8.8, 3.9, 18.1, 18.4];
+    var miss = [0.4, 0.3, 0.5, 0.2, 0.1, 0.4, 0.3, 0.3, 0.2, 0.3, 0.1, 0.1, 0.3, 0.2];
+    var base = 180, top = 20, H = base - top, slot = 512 / 14, bw = slot * 0.56;
+    var bars = found.map(function (v, i) {
+      var h = (v / 20) * H, mh = Math.max(3, (miss[i] / 20) * H);
+      var x = 40 + i * slot + (slot - bw) / 2;
+      return { x: x.toFixed(1), w: bw.toFixed(1), y: (base - h).toFixed(1), h: h.toFixed(1), my: (base - h - mh - 2).toFixed(1), mh: mh.toFixed(1), cx: (x + bw / 2).toFixed(1), label: days[i] };
+    });
+    var grid = [0, 5, 10, 15, 20].map(function (v) { var y = base - (v / 20) * H; return { y: y.toFixed(1), ty: (y + 3).toFixed(1), label: v + 'k' }; });
+    var catColors = ['#0284C7', '#CA8A04', '#EA580C', '#0D9488', '#DB2777', '#94A3B8'];
+    var catVals = [31, 24, 18, 11, 9, 7];
+    var catNames = ['IT equipment', 'Furniture', 'Machinery', 'Medical', 'Vehicles', 'Other'];
+    var catSegs = segs(catVals, catColors, 46);
+    var catLegend = catNames.map(function (n, i) { return { name: n, value: catVals[i] + '%', color: catColors[i] }; });
+    var aging = [
+      { name: '0–7 days', value: '412', pct: '100%', color: '#FCA5A5' },
+      { name: '8–30 days', value: '386', pct: '94%', color: '#F87171' },
+      { name: '31–90 days', value: '291', pct: '71%', color: '#DC2626' },
+      { name: 'Over 90 days', value: '195', pct: '47%', color: '#991B1B' }
+    ];
+    function ring(p, key, place, meta, kind) {
+      var C = 2 * Math.PI * 18, m = M[key];
+      return { pct: p + '%', dash: (C * p / 100).toFixed(1) + ' ' + C.toFixed(1), hex: m.hex, tint: m.tint, text: m.text, place: place, meta: meta, kind: kind };
+    }
+    var live = [
+      ring(74, 'audits', 'Dubai HQ · Floor 3 · IT Store', 'HH-07 · 742 of 1,000 · 12 min', 'Audit'),
+      ring(41, 'tags', 'Sharjah DC · Rack Zone B', 'HH-12 · 168 of 412 · batch PB-2041', 'Tagging'),
+      ring(92, 'audits', 'Abu Dhabi · Admin Floor 1', 'HH-03 · 315 of 342 · 6 min', 'Audit')
+    ];
+    var heatColors = ['#EEF1F6', '#B9E5C8', '#6CC48D', '#2E9E58', '#146C37'];
+    var branches = ['Dubai HQ', 'Abu Dhabi', 'Al Ain', 'Sharjah DC', 'Jebel Ali Yard', 'Fujairah Site'];
+    var heat = branches.map(function (b, bi) {
+      var sum = 0, cells = [];
+      for (var w = 0; w < 12; w++) {
+        var v = (bi * 37 + w * 53 + (bi + 1) * (w + 2) * 11) % 100;
+        v = Math.min(100, Math.round(40 + v * 0.6 - bi * 4));
+        sum += v;
+        cells.push({ color: heatColors[Math.min(4, Math.floor(v / 20))], t: 'Week ' + (w + 1) + ': ' + v + '%' });
+      }
+      return { name: b, cells: cells, avg: Math.round(sum / 12) + '%' };
+    });
+    var due = [
+      { n: '22', name: 'Audits due today', tint: M.audits.tint, text: M.audits.text },
+      { n: '38', name: 'Maintenance due this week', tint: M.ops.tint, text: M.ops.text },
+      { n: '214', name: 'Warranties expiring in 30 days', tint: M.masters.tint, text: M.masters.text },
+      { n: '17', name: 'Overdue check-outs', tint: M.missing.tint, text: M.missing.text }
+    ];
+    var activity = [
+      { hex: M.tags.hex, text: 'Print batch PB-2041 · 412 labels downloaded', when: '8 min ago · Sharjah DC' },
+      { hex: M.audits.hex, text: 'Audit submitted · Floor 2 Finance · 3 missing', when: '21 min ago · Dubai HQ' },
+      { hex: M.ops.hex, text: 'Transfer TR-118 received · 48 assets', when: '1 h ago · Abu Dhabi' },
+      { hex: M.devices.hex, text: 'Handheld HH-18 enrolled', when: '2 h ago · Al Ain' },
+      { hex: M.assets.hex, text: 'Import completed · 12,400 assets', when: 'Today 09:12 · Company Admin' }
+    ];
+    var actions = [
+      { name: 'Add asset', hex: M.assets.hex, tint: M.assets.tint, d: 'M12 5v14M5 12h14' },
+      { name: 'Import assets', hex: M.assets.hex, tint: M.assets.tint, d: 'M12 3v12M7 10l5 5 5-5M4 20h16' },
+      { name: 'Download ZPL tags', hex: M.tags.hex, tint: M.tags.tint, d: M.tags.d },
+      { name: 'Plan an audit', hex: M.audits.hex, tint: M.audits.tint, d: M.audits.d },
+      { name: 'New watchlist', hex: M.missing.hex, tint: M.missing.tint, d: M.missing.d },
+      { name: 'Enrol handheld', hex: M.devices.hex, tint: M.devices.tint, d: M.devices.d }
+    ];
+
+    var tiles = [
+      { label: 'Due today', value: '22', sub: '6 branches', color: '#0B1B3F' },
+      { label: 'In progress', value: '3', sub: 'live on handhelds', color: '#126B34' },
+      { label: 'To review', value: '5', sub: 'submitted, need approval', color: '#8A4B00' },
+      { label: 'Overdue', value: '4', sub: 'oldest 3 days', color: '#A61B1B' },
+      { label: 'Coverage · 30 days', value: '86%', sub: 'target 100%', color: '#0B1B3F' }
+    ];
+    var TS = { 'In progress': ['#E7F6EC', '#126B34', '#16A34A'], 'To review': ['#FFF4E0', '#8A4B00', '#F59E0B'], 'Not started': ['#EEF1F6', '#3B4A63', '#94A3B8'], 'Overdue': ['#FDECEC', '#A61B1B', '#DC2626'], 'Approved': ['#E6F3FB', '#035C8F', '#0284C7'] };
+    function task(loc, branch, expected, plan, who, pct, status) { var t = TS[status]; return { href: status === 'To review' || status === 'Approved' ? 'Audit-Result.dc.html' : '#', loc: loc, branch: branch, expected: expected, plan: plan, who: who, pct: pct, status: status, sBg: t[0], sFg: t[1], bar: t[2] }; }
+    var tasks = [
+      task('Floor 3 · IT Store', 'Dubai HQ', '1,000', 'Daily cycle count', 'Auditor team A · HH-07', '74%', 'In progress'),
+      task('Admin Floor 1', 'Abu Dhabi', '342', 'Daily cycle count', 'Store keeper · HH-03', '92%', 'In progress'),
+      task('Rack Zone B', 'Sharjah DC', '1,860', 'High-value weekly', 'Auditor team C · HH-12', '18%', 'In progress'),
+      task('Floor 2 · Finance', 'Dubai HQ', '1,191', 'Daily cycle count', 'Auditor team A · HH-09', '100%', 'To review'),
+      task('Clinic Store', 'Al Ain', '688', 'Blind audit · Medical', 'Auditor team D', '0%', 'Not started'),
+      task('Yard Section 4', 'Jebel Ali Yard', '214', 'Daily cycle count', 'Unassigned', '0%', 'Overdue'),
+      task('Records Store', 'Dubai HQ', '12,980', 'High-value weekly', 'Auditor team B', '0%', 'Not started'),
+      task('Workshop', 'Fujairah Site', '402', 'Daily cycle count', 'Site lead · HH-15', '100%', 'Approved')
+    ];
+    var plans = [
+      { name: 'Daily cycle count', type: 'Cycle count', tBg: '#E7F6EC', tFg: '#126B34', rule: 'Every location every 30 days · weighted by value', pct: '86%', meta: '86% of locations covered this cycle' },
+      { name: 'High-value weekly', type: 'Scheduled', tBg: '#E6F3FB', tFg: '#035C8F', rule: 'IT, Medical, Vehicles · every 7 days', pct: '64%', meta: 'Week 49 · 64% done' },
+      { name: 'Medical blind audit', type: 'Blind', tBg: '#F5E8FB', tFg: '#7E1690', rule: 'Counters don’t see the expected list', pct: '20%', meta: 'Al Ain · 1 of 5 rooms' }
+    ];
+    var wk = [['Fri', 18], ['Sat', 6], ['Sun', 5], ['Mon', 24], ['Tue', 23], ['Wed', 22], ['Thu', 21]];
+    var week = wk.map(function (w, i) { return { d: w[0], n: w[1], bg: i === 0 ? '#EAF7EF' : '#F7F9FC', fg: i === 0 ? '#126B34' : '#0B1B3F' }; });
+    var st = this.state, self = this;
+    var atabs = [['today', 'Today', ''], ['plans', 'Plans', ''], ['cal', 'Calendar', ''], ['review', 'To review', '5'], ['board', 'Full audit board', '']].map(function (x) { var on = st.view === x[0]; return { name: x[1], badge: x[2], sel: on ? 'true' : 'false', line: on ? '#16A34A' : 'transparent', fg: on ? '#126B34' : '#4A5A78', pick: function () { self.setState({ view: x[0] }); } }; });
+    var PT = { 'Cycle count': ['#E7F6EC', '#126B34'], Scheduled: ['#E6F3FB', '#035C8F'], Blind: ['#F5E8FB', '#7E1690'], Full: ['#FFF0E6', '#9A3A06'], Spot: ['#EEF1F6', '#3B4A63'] };
+    var PSt = { Active: ['#E7F6EC', '#126B34'], Paused: ['#FFF4E0', '#8A4B00'], Running: ['#E6F3FB', '#035C8F'], Finished: ['#EEF1F6', '#3B4A63'] };
+    function pl(name, type, scope, rule, pct, status) { return { name: name, type: type, tBg: PT[type][0], tFg: PT[type][1], scope: scope, rule: rule, pct: pct, status: status, sBg: PSt[status][0], sFg: PSt[status][1] }; }
+    var planRows = [
+      pl('Daily cycle count', 'Cycle count', 'All branches', 'Every location every 30 days · by value', '86%', 'Active'),
+      pl('High-value weekly', 'Scheduled', 'IT, Medical, Vehicles', 'Every 7 days', '64%', 'Active'),
+      pl('Medical blind audit', 'Blind', 'Al Ain · Clinic', 'Counters don’t see expected list', '20%', 'Active'),
+      pl('Year-end full audit 2026', 'Full', 'All branches · moves frozen', '1–15 Dec 2026', '63%', 'Running'),
+      pl('Tools spot check', 'Spot', 'Sharjah DC · Tools', 'One-off', '100%', 'Finished'),
+      pl('Fujairah weekend count', 'Cycle count', 'Fujairah Site', 'Every 14 days', '40%', 'Paused')
+    ];
+    var dows = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    var calDays = [];
+    var counts = [0, 21, 22, 22, 18, 6, 5, 24, 23, 22, 21, 18, 6, 5, 24, 23, 22, 21, 18, 6, 5, 24, 23, 22, 21, 18, 6, 5, 24, 23, 22, 21];
+    calDays.push({ n: '30', has: false, op: '0.4', border: '1px solid #EEF1F6', bg: '#FFFFFF', fg: '#6B7A95', tasks: '', done: '0%', late: '0%' });
+    for (var d = 1; d <= 31; d++) {
+      var past = d < 3, today = d === 3, c = counts[d];
+      calDays.push({ n: String(d), has: c > 0, tasks: String(c), done: past ? (d === 1 ? '91%' : '86%') : (today ? '18%' : '0%'), late: past ? (d === 1 ? '9%' : '14%') : '0%', op: '1', border: today ? '2px solid #16A34A' : '1px solid #EEF1F6', bg: today ? '#EAF7EF' : '#FFFFFF', fg: today ? '#126B34' : '#0B1B3F' });
+    }
+    for (var e2 = 1; e2 <= 3; e2++) calDays.push({ n: String(e2), has: false, op: '0.4', border: '1px solid #EEF1F6', bg: '#FFFFFF', fg: '#6B7A95', tasks: '', done: '0%', late: '0%' });
+    var dayList = tasks.slice(0, 5).map(function (t) { return { loc: t.loc, branch: t.branch, status: t.status, sBg: t.sBg, sFg: t.sFg }; });
+    var reviews = [
+      { loc: 'Floor 2 · Finance', branch: 'Dubai HQ', found: '1,188 of 1,191', missing: '3', mFg: '#A61B1B', value: 'AED 14,850', when: 'Today 09:21 · Auditor team A' },
+      { loc: 'Workshop Bay 2', branch: 'Fujairah Site', found: '402 of 402', missing: '0', mFg: '#126B34', value: '—', when: 'Today 08:55 · Site lead' },
+      { loc: 'Records Store B', branch: 'Dubai HQ', found: '6,488 of 6,512', missing: '24', mFg: '#A61B1B', value: 'AED 9,600', when: 'Yesterday 17:40 · Auditor team B' },
+      { loc: 'Clinic Room 3', branch: 'Al Ain', found: '211 of 212', missing: '1', mFg: '#A61B1B', value: 'AED 38,000', when: 'Yesterday 16:10 · Auditor team D' },
+      { loc: 'Rack Zone A', branch: 'Sharjah DC', found: '1,734 of 1,740', missing: '6', mFg: '#A61B1B', value: 'AED 2,310', when: 'Yesterday 15:02 · Auditor team C' }
+    ];
+    var Cb = 2 * Math.PI * 56;
+    var boardDash = (Cb * 0.63).toFixed(1) + ' ' + Cb.toFixed(1);
+    function bc(name, pct, locs, dev, missing) { var p = parseInt(pct, 10); return { name: name, pct: pct, locs: locs, dev: dev, missing: missing, bar: p >= 75 ? '#16A34A' : (p >= 50 ? '#F59E0B' : '#DC2626'), fg: p >= 75 ? '#126B34' : (p >= 50 ? '#8A4B00' : '#A61B1B') }; }
+    var branchCards = [bc('Dubai HQ', '71%', '1,402 / 1,980', '5 handhelds', '412'), bc('Abu Dhabi', '82%', '846 / 1,030', '3 handhelds', '96'), bc('Al Ain', '58%', '231 / 398', '2 handhelds', '41'), bc('Sharjah DC', '44%', '402 / 914', '2 handhelds', '118'), bc('Jebel Ali Yard', '39%', '96 / 246', '1 handheld', '27'), bc('Fujairah Site', '29%', '85 / 294', '1 handheld', '9')];
+    var MA = { plan: { title: 'New audit plan', sub: 'Creates tasks automatically for handhelds', btn: 'Create plan' }, editPlan: { title: 'Edit plan: Daily cycle count', sub: 'Changes apply from tomorrow’s tasks', btn: 'Save plan' }, assign: { title: 'Assign tasks', sub: 'Today · 3 unassigned or overdue tasks', btn: 'Assign 3 tasks' } };
+    var cma = st.modal ? MA[st.modal] : null;
+    var ptypes = [['Cycle count', 'Rotate through all locations'], ['Scheduled', 'Fixed locations on a schedule'], ['Full', 'Everything at once'], ['Spot', 'One-off check'], ['Blind', 'Counters can’t see the expected list']].map(function (x) { var on = st.ptype === x[0]; return { name: x[0], sub: x[1], pressed: on ? 'true' : 'false', border: on ? '2px solid #16A34A' : '1px solid #D5DCE8', bg: on ? '#EAF7EF' : '#FFFFFF', fg: on ? '#126B34' : '#0B1B3F', pick: function () { self.setState({ ptype: x[0] }); } }; });
+    function sw(name, sub, key) { var on = !!st[key]; return { name: name, sub: sub, on: on ? 'true' : 'false', track: on ? '#1F5EFF' : '#D5DCE8', pos: on ? 'flex-end' : 'flex-start', flip: function () { var o = {}; o[key] = !on; self.setState(o); } }; }
+    var rules = [sw('Approval if missing over 1%', 'A supervisor reviews before the result is final', 'approve'), sw('Freeze moves during the audit', 'Transfers in and out of the location wait', 'freeze'), sw('Blind count', 'Hide the expected list on handhelds', 'blind'), sw('Photo for every missing asset decision', 'Required when marking assets missing', 'photo')];
+    function om(k) { return function () { self.setState({ modal: k }); }; }
+    return { atabs: atabs, vToday: st.view === 'today', vPlans: st.view === 'plans', vCal: st.view === 'cal', vReview: st.view === 'review', vBoard: st.view === 'board', toPlans: function () { self.setState({ view: 'plans' }); },
+      planRows: planRows, openPlan: om('editPlan'), dows: dows, calDays: calDays, dayList: dayList, reviews: reviews, boardDash: boardDash, branchCards: branchCards,
+      anyModal: !!cma, mTitle: cma ? cma.title : '', mSub: cma ? cma.sub : '', mBtn: cma ? cma.btn : '', mPlan: st.modal === 'plan' || st.modal === 'editPlan', mAssign: st.modal === 'assign', planName: st.modal === 'editPlan' ? 'Daily cycle count' : '', ptypes: ptypes, rules: rules,
+      closeModal: function () { self.setState({ modal: null }); }, oPlan: om('plan'), oAssign: om('assign'),
+      tiles: tiles, tasks: tasks, plans: plans, week: week, nav: nav, kpis: kpis, tagSegs: tagSegs, tagLegend: tagLegend, bars: bars, grid: grid, catSegs: catSegs, catLegend: catLegend, aging: aging, live: live, heat: heat, due: due, activity: activity, actions: actions };
+  }
+}
+</script>
+</body>
+</html>

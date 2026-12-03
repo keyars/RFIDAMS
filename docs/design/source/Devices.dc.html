@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Devices</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; display: flex; flex-wrap: wrap; background: #F5F7FB; font-family: Inter, system-ui, sans-serif; color: #0B1B3F">
+
+<nav aria-label="Main" style="flex: 1 1 248px; background: #0B1B3F; color: #C9D3E6; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px">
+<span style="width: 36px; height: 36px; border-radius: 10px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8"></path></svg></span>
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 15px; color: #FFFFFF">RFID Asset Management</span><span style="font-size: 12px; color: #8E9BB8">Admin control panel</span></div>
+</div>
+<sc-for list="{{nav}}" as="g" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #6F7FA0; padding: 0 10px 6px">{{g.label}}</div>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="3">
+<a href="{{it.href}}" style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: {{it.bg}}; color: {{it.fg}}; font-size: 14px; font-weight: 500">
+<span style="width: 28px; height: 28px; border-radius: 8px; background: {{it.hex}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{it.d}}"></path></svg></span>
+<span style="flex: 1">{{it.name}}</span>
+<sc-if value="{{it.badge}}" hint-placeholder-val="{{false}}"><span style="padding: 2px 8px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700">{{it.badge}}</span></sc-if>
+</a>
+</sc-for>
+</div>
+</sc-for>
+<div style="margin-top: auto; padding: 14px; border-radius: 12px; background: #13285A; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #FFFFFF"><span style="width: 8px; height: 8px; border-radius: 50%; background: #22C55E"></span>3 handhelds scanning now</div>
+<div style="font-size: 12px; color: #8E9BB8">Last sync 40 s ago · 14 of 18 online</div>
+</div>
+</nav>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 32px; background: #FFFFFF; border-bottom: 1px solid #E3E8F0">
+<label style="flex: 1 1 280px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 10px; color: #4A5A78">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Search</span>
+<input type="search" placeholder="Search assets by code, name, serial or EPC" style="flex: 1; border: 0; outline: 0; font: 400 14px Inter, sans-serif; color: #0B1B3F; background: transparent">
+</label>
+<button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">All branches ▾</button>
+<button type="button" aria-label="Background jobs" style="width: 40px; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"></path></svg></button>
+<button type="button" aria-label="Notifications, 4 unread" style="width: 40px; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"></path></svg></button>
+<button type="button" style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 4px; border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: #0B1B3F"><span style="width: 32px; height: 32px; border-radius: 50%; background: #E8EFFF; color: #1747C7; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">CA</span>Company Admin</button>
+</header>
+
+<main style="padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px; max-width: 1440px; box-sizing: border-box; width: 100%">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="width: 44px; height: 44px; border-radius: 12px; background: #4338CA; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg></span>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #4A5A78">Devices · <span style="color: #8A4B00; font-weight: 600">Sample data</span></span><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800">{{pageTitle}}</h1></div>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" onClick="{{oRelease}}" style="height: 40px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 14px Inter, sans-serif; color: #0B1B3F">Upload APK</button><button type="button" onClick="{{oEnrol}}" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #1F5EFF; font: 600 14px Inter, sans-serif; color: #FFFFFF">+ Enrol handheld</button></div>
+</div>
+<div role="tablist" aria-label="Devices" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E8F0">
+<sc-for list="{{dtabs}}" as="t" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="height: 40px; padding: 0 14px; border: 0; border-bottom: 2px solid {{t.line}}; background: transparent; font: 600 14px Inter, sans-serif; color: {{t.fg}}">{{t.name}}</button></sc-for>
+</div>
+
+<sc-if value="{{vList}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px">
+<sc-for list="{{dkpis}}" as="k" hint-placeholder-count="4"><div style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px"><span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4A5A78"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{k.dot}}"></span>{{k.label}}</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 26px; font-weight: 800">{{k.value}}</span><span style="font-size: 12px; color: #6B7A95">{{k.sub}}</span></div></sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><sc-for list="{{dfilters}}" as="f" hint-placeholder-count="4"><button type="button" style="height: 34px; padding: 0 12px; border: 1px solid #C9C6F2; border-radius: 9px; background: #EEEDFB; font: 600 13px Inter, sans-serif; color: #3730A3">{{f}} ▾</button></sc-for></div>
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<div style="overflow-x: auto"><table style="width: 100%; min-width: 980px; border-collapse: collapse; font-size: 13px">
+<thead><tr style="background: #F7F9FC; text-align: left; color: #4A5A78"><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Handheld</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Status</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Signed in</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Branch</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Battery</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">App</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600; text-align: right">Waiting to sync</th><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">Last seen</th></tr></thead>
+<tbody><sc-for list="{{devs}}" as="d" hint-placeholder-count="8"><tr style="border-top: 1px solid #EEF1F6">
+<td style="padding: 11px 16px"><button type="button" onClick="{{openDetail}}" style="border: 0; background: transparent; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 2px"><span style="font: 700 13px Inter, sans-serif; color: #1F5EFF">{{d.id}}</span><span style="font: 400 12px Inter, sans-serif; color: #6B7A95">{{d.model}}</span></button></td>
+<td style="padding: 11px 12px"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; background: {{d.bg}}; color: {{d.fg}}; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 999px; background: {{d.fg}}"></span>{{d.status}}</span></td>
+<td style="padding: 11px 12px; color: #33415C">{{d.user}}</td>
+<td style="padding: 11px 12px; color: #33415C">{{d.branch}}</td>
+<td style="padding: 11px 12px"><div style="display: flex; align-items: center; gap: 8px"><div style="width: 54px; height: 6px; border-radius: 999px; background: #EEF1F6"><div style="height: 6px; border-radius: 999px; width: {{d.bat}}%; background: {{d.batC}}"></div></div><span style="font-variant-numeric: tabular-nums">{{d.bat}}%</span></div></td>
+<td style="padding: 11px 12px"><span style="color: {{d.appC}}; font-weight: {{d.appW}}">{{d.app}}</span></td>
+<td style="padding: 11px 12px; text-align: right; font-variant-numeric: tabular-nums">{{d.queue}}</td>
+<td style="padding: 11px 16px; color: #33415C">{{d.seen}}</td>
+</tr></sc-for></tbody>
+</table></div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{vDetail}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<button type="button" onClick="{{toList}}" style="align-self: flex-start; border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #1F5EFF">← All handhelds</button>
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 18px; display: flex; flex-wrap: wrap; gap: 18px; align-items: center">
+<span style="width: 56px; height: 56px; border-radius: 14px; background: #EEEDFB; display: flex; align-items: center; justify-content: center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4338CA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg></span>
+<div style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 4px"><div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">CW-C72-014</h2><span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 999px; background: #E7F6EC; color: #126B34; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 999px; background: #126B34"></span>Online · audit running</span></div><span style="font-size: 13px; color: #4A5A78">Chainway C72 · UHF RFID + 2D barcode · Android 11 · Serial C72A2304118 · Enrolled 14 Aug 2026 by Company Admin</span></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap"><button type="button" style="height: 38px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">Sign user out</button><button type="button" onClick="{{oDisable}}" style="height: 38px; padding: 0 12px; border: 1px solid #F3C1C1; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #B42318">Disable or wipe</button></div>
+</section>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px">
+<sc-for list="{{dstats}}" as="k" hint-placeholder-count="4"><div style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; color: #4A5A78">{{k.label}}</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800">{{k.value}}</span><span style="font-size: 12px; color: #6B7A95">{{k.sub}}</span></div></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px">
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Remote settings</h2><span style="font-size: 12px; color: #6B7A95">Applied at next sync</span></div>
+<sc-for list="{{rset}}" as="r" hint-placeholder-count="6"><label style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid #EEF1F6; font-size: 13px"><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">{{r.name}}</span><span style="font-size: 12px; color: #6B7A95">{{r.help}}</span></span><select style="height: 36px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 9px; font: 400 13px Inter, sans-serif; background: #FFFFFF; min-width: 170px"><option>{{r.val}}</option></select></label></sc-for>
+<button type="button" style="align-self: flex-end; height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: #1F5EFF; font: 600 13px Inter, sans-serif; color: #FFFFFF">Save settings</button>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Recent activity on this handheld</h2>
+<sc-for list="{{dact}}" as="a" hint-placeholder-count="6"><div style="display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid #EEF1F6"><span style="width: 8px; height: 8px; margin-top: 6px; border-radius: 999px; background: {{a.c}}; flex: none"></span><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px">{{a.t}}</span><span style="font-size: 12px; color: #6B7A95">{{a.when}}</span></div></div></sc-for>
+</section>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{vEnrol}}" hint-placeholder-val="{{false}}">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px">
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">How enrolment works</h2>
+<sc-for list="{{esteps}}" as="s" hint-placeholder-count="4"><div style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 26px; height: 26px; border-radius: 999px; background: #EEEDFB; color: #3730A3; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none">{{s.n}}</span><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">{{s.t}}</span><span style="font-size: 13px; color: #4A5A78">{{s.d}}</span></div></div></sc-for>
+<button type="button" onClick="{{oEnrol}}" style="align-self: flex-start; height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #1F5EFF; font: 600 14px Inter, sans-serif; color: #FFFFFF">Create enrolment code</button>
+</section>
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<div style="padding: 16px 18px 8px"><h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 700">Enrolment codes</h2></div>
+<table style="width: 100%; border-collapse: collapse; font-size: 13px">
+<thead><tr style="background: #F7F9FC; text-align: left; color: #4A5A78"><th style="padding: 9px 18px; font-size: 12px; font-weight: 600">Code for</th><th style="padding: 9px 12px; font-size: 12px; font-weight: 600">Created by</th><th style="padding: 9px 12px; font-size: 12px; font-weight: 600">Status</th><th style="padding: 9px 18px"></th></tr></thead>
+<tbody><sc-for list="{{codes}}" as="c" hint-placeholder-count="5"><tr style="border-top: 1px solid #EEF1F6"><td style="padding: 11px 18px"><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">{{c.branch}}</span><span style="font-size: 12px; color: #6B7A95">{{c.when}}</span></span></td><td style="padding: 11px 12px; color: #33415C">{{c.by}}</td><td style="padding: 11px 12px"><span style="padding: 3px 8px; border-radius: 999px; background: {{c.bg}}; color: {{c.fg}}; font-size: 12px; font-weight: 600">{{c.status}}</span></td><td style="padding: 11px 18px; text-align: right"><sc-if value="{{c.live}}" hint-placeholder-val="{{false}}"><button type="button" style="border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #B42318">Cancel</button></sc-if></td></tr></sc-for></tbody>
+</table>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{vRel}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div style="padding: 12px 14px; border-radius: 12px; background: #EEEDFB; color: #3730A3; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 18px"><span><strong>Minimum allowed version:</strong> 2.3.0 — older apps must update before they can sign in</span><span><strong>Signing key:</strong> release key · SHA-256 9F:3A…C2:71</span></div>
+<sc-for list="{{rels}}" as="r" hint-placeholder-count="4"><section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 16px 18px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center">
+<div style="flex: 1 1 300px; display: flex; flex-direction: column; gap: 4px"><div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">Version {{r.v}}</span><span style="padding: 3px 8px; border-radius: 999px; background: {{r.bg}}; color: {{r.fg}}; font-size: 12px; font-weight: 600">{{r.status}}</span></div><span style="font-size: 13px; color: #4A5A78">{{r.notes}}</span><span style="font-size: 12px; color: #6B7A95">{{r.meta}}</span></div>
+<div style="flex: 0 1 280px; display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; font-size: 12px; color: #4A5A78"><span>{{r.rollLabel}}</span><span style="font-weight: 600">{{r.installed}}</span></div><div style="height: 8px; border-radius: 999px; background: #EEF1F6"><div style="height: 8px; border-radius: 999px; width: {{r.pct}}; background: #4338CA"></div></div></div>
+<sc-if value="{{r.active}}" hint-placeholder-val="{{false}}"><div style="display: flex; gap: 8px"><button type="button" style="height: 36px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 9px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">Pause</button><button type="button" style="height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: #4338CA; font: 600 13px Inter, sans-serif; color: #FFFFFF">Roll out to all</button></div></sc-if>
+</section></sc-for>
+</div>
+</sc-if>
+</main>
+
+
+</div>
+
+<sc-if value="{{anyModal}}" hint-placeholder-val="{{false}}">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(11,27,63,0.5)"></div>
+<div role="dialog" aria-modal="true" aria-label="{{mTitle}}" style="position: absolute; top: 120px; left: 50%; transform: translateX(-50%); width: min(580px, calc(100% - 32px)); background: #FFFFFF; border-radius: 18px; box-shadow: 0 24px 60px rgba(11,27,63,0.3); display: flex; flex-direction: column">
+<div style="padding: 20px 22px 14px; display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid #EEF1F6">
+<span style="width: 40px; height: 40px; border-radius: 11px; background: {{mTint}}; flex: none; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{mHex}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg></span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">{{mTitle}}</h2><span style="font-size: 13px; color: #4A5A78">{{mSub}}</span></div>
+<button type="button" aria-label="Close" onClick="{{closeModal}}" style="width: 34px; height: 34px; border: 0; border-radius: 9px; background: #F3F5F9; font-size: 17px; color: #4A5A78">×</button>
+</div>
+<div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px">
+<sc-if value="{{mEnrol}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start">
+<div style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Branch<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Dubai HQ</option><option>Abu Dhabi</option><option>Sharjah DC</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Device name<input type="text" defaultValue="CW-C72-019" style="height: 40px; padding: 0 10px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Settings profile<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Standard audit handheld</option><option>Store keeper (check-out only)</option></select></label>
+</div>
+<div style="flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px; border: 1px solid #E3E8F0; border-radius: 14px; background: #F7F9FC">
+<svg width="132" height="132" viewBox="0 0 21 21" role="img" aria-label="Sample enrolment QR code" style="background: #FFFFFF; border-radius: 6px"><sc-for list="{{qr}}" as="q" hint-placeholder-count="40"><rect x="{{q.x}}" y="{{q.y}}" width="1" height="1" fill="#0B1B3F"></rect></sc-for></svg>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800; letter-spacing: 3px">K7Q-49M</span>
+<span style="font-size: 12px; color: #B42318; font-weight: 600">Expires in 14:52 · single use</span>
+</div>
+</div>
+<div style="padding: 10px 12px; border-radius: 10px; background: #F7F9FC; color: #4A5A78; font-size: 13px">Scan this QR or type the code in the app's first screen. The handheld creates its own key pair; the private key never leaves it. An admin approves the device before anyone can sign in.</div>
+</sc-if>
+<sc-if value="{{mDisable}}" hint-placeholder-val="{{false}}">
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px"><legend style="font-size: 13px; font-weight: 600; margin-bottom: 8px">What should happen to CW-C72-014?</legend>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 2px solid #4338CA; border-radius: 10px; background: #F6F5FE; font-size: 14px"><input type="radio" name="dact" defaultChecked="{{true}}" style="margin-top: 3px"><span style="display: flex; flex-direction: column; gap: 2px"><strong>Disable</strong><span style="font-size: 13px; color: #4A5A78">Blocks sign-in at once. Data waiting to sync (312 scans) is kept and can upload when you enable it again.</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid #D5DCE8; border-radius: 10px; font-size: 14px"><input type="radio" name="dact" style="margin-top: 3px"><span style="display: flex; flex-direction: column; gap: 2px"><strong>Wipe app data and remove</strong><span style="font-size: 13px; color: #4A5A78">Use for a lost or stolen handheld. Its key is revoked and the app's encrypted database is erased the next time it goes online. Unsynced scans are lost.</span></span></label>
+</fieldset>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Reason (kept in the activity log)<input type="text" placeholder="For example: reported lost at Jebel Ali Yard" style="height: 40px; padding: 0 10px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif"></label>
+</sc-if>
+<sc-if value="{{mRelease}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px dashed #C9C6F2; border-radius: 12px; background: #F6F5FE"><span style="width: 36px; height: 42px; border-radius: 6px; background: #EEEDFB; color: #3730A3; font-size: 10px; font-weight: 800; display: flex; align-items: center; justify-content: center">APK</span><div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">rfid-assets-2.5.0-release.apk · 38.4 MB</span><span style="font-size: 12px; color: #126B34; font-weight: 600">Signature matches the release key · version 2.5.0 (code 250)</span></div></div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">What's new<textarea rows="3" style="padding: 10px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; resize: vertical" defaultValue="Faster bulk tag assignment. Offline audit resume after battery swap."></textarea></label>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">First roll out to<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Pilot group (4 handhelds)</option><option>10% of handhelds</option><option>All handhelds</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Install<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>When no audit is running</option><option>Required at next sign-in</option></select></label>
+</div>
+<div style="padding: 10px 12px; border-radius: 10px; background: #F7F9FC; color: #4A5A78; font-size: 13px">Only APKs signed with the company's release key are accepted. Handhelds check the file's SHA-256 before installing.</div>
+</sc-if>
+</div>
+<div style="padding: 14px 22px 20px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #EEF1F6">
+<button type="button" onClick="{{closeModal}}" style="height: 42px; padding: 0 16px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 14px Inter, sans-serif; color: #0B1B3F">{{mCancel}}</button>
+<button type="button" onClick="{{closeModal}}" style="height: 42px; padding: 0 18px; border: 0; border-radius: 10px; background: {{mBtnBg}}; font: 600 14px Inter, sans-serif; color: #FFFFFF">{{mBtn}}</button>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { view: 'list', modal: null }; }
+  renderVals() {
+    var M = {
+      dash: { hex: '#1F5EFF', tint: '#EEF3FF', text: '#1747C7', d: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+      assets: { hex: '#0284C7', tint: '#EAF5FC', text: '#035C8F', d: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10' },
+      loc: { hex: '#0D9488', tint: '#E8F6F4', text: '#0B6E66', d: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z' },
+      masters: { hex: '#CA8A04', tint: '#FCF6E6', text: '#855A02', d: 'M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5' },
+      tags: { hex: '#7C3AED', tint: '#F3EEFE', text: '#5B21B6', d: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01' },
+      audits: { hex: '#16A34A', tint: '#EAF7EF', text: '#126B34', d: 'M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4' },
+      missing: { hex: '#DC2626', tint: '#FDEEEE', text: '#A61B1B', d: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM21 21l-5.2-5.2M10.5 7.5v4M10.5 14h.01' },
+      ops: { hex: '#EA580C', tint: '#FEF1E9', text: '#9A3A06', d: 'M7 7h13l-3-3M17 17H4l3 3' },
+      reports: { hex: '#DB2777', tint: '#FDEDF4', text: '#A01A56', d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
+      devices: { hex: '#4338CA', tint: '#EEEDFB', text: '#3730A3', d: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4' },
+      users: { hex: '#A21CAF', tint: '#F8EBFA', text: '#7E1690', d: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.6' },
+      activity: { hex: '#334155', tint: '#EEF1F6', text: '#1E293B', d: 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
+      settings: { hex: '#475569', tint: '#EFF2F6', text: '#334155', d: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4' }
+    };
+    var LINKS = { 'Dashboard': 'Dashboard-A.dc.html', 'Assets': 'Assets.dc.html', 'Locations': 'Locations.dc.html', 'Masters': 'Masters.dc.html', 'Tags & Printing': 'Tags-Print.dc.html', 'Audits': 'Audits.dc.html', 'Missing': 'Missing.dc.html', 'Operations': 'Operations.dc.html', 'Reports': 'Reports.dc.html', 'Devices': 'Devices.dc.html', 'Users & Roles': 'Users.dc.html', 'Settings': 'Settings.dc.html', 'Activity log': 'Activity.dc.html' };
+    function item(key, name, active, badge) {
+      var m = M[key];
+      return { name: name, href: LINKS[name] || '#', hex: m.hex, d: m.d, badge: badge || '', bg: active ? 'rgba(255,255,255,0.09)' : 'transparent', fg: active ? '#FFFFFF' : '#C9D3E6' };
+    }
+    var nav = [
+      { label: 'Overview', items: [item('dash', 'Dashboard')] },
+      { label: 'Register', items: [item('assets', 'Assets'), item('loc', 'Locations'), item('masters', 'Masters')] },
+      { label: 'RFID', items: [item('tags', 'Tags & Printing'), item('audits', 'Audits'), item('missing', 'Missing', false, '1,284')] },
+      { label: 'Operations', items: [item('ops', 'Operations'), item('reports', 'Reports')] },
+      { label: 'Administration', items: [item('devices', 'Devices', true), item('users', 'Users & Roles'), item('settings', 'Settings'), item('activity', 'Activity log')] }
+    ];
+    function spark(arr) {
+      var mn = Math.min.apply(null, arr), mx = Math.max.apply(null, arr), r = (mx - mn) || 1;
+      return arr.map(function (v, i) { return (i ? 'L' : 'M') + (4 + i * (112 / (arr.length - 1))).toFixed(1) + ' ' + (32 - ((v - mn) / r) * 28).toFixed(1); }).join(' ');
+    }
+    function kpi(key, label, value, delta, good, arr) {
+      var m = M[key];
+      return { label: label, value: value, delta: delta, hex: m.hex, d: m.d, spark: spark(arr), chipBg: good ? '#E7F6EC' : '#FDECEC', chipFg: good ? '#126B34' : '#A61B1B' };
+    }
+    var kpis = [
+      kpi('assets', 'Total assets', '1,248,560', '+2,140 this week', true, [3, 4, 4, 5, 6, 6, 7, 8, 8, 9]),
+      kpi('tags', 'Tagged', '79.4%', '+3.1 pts', true, [60, 63, 65, 68, 70, 72, 74, 76, 78, 79]),
+      kpi('audits', 'Audited today', '18,420', '22 locations', true, [12, 15, 9, 4, 16, 18, 17, 8, 17, 18]),
+      kpi('loc', 'Audit coverage · 30 d', '86%', '+4 pts', true, [70, 72, 75, 77, 78, 80, 82, 83, 85, 86]),
+      kpi('missing', 'Missing assets', '1,284', '−8.2% vs last wk', true, [16, 15, 15, 14, 14, 13.5, 13.4, 13.1, 13, 12.8]),
+      kpi('devices', 'Handhelds online', '14 / 18', '4 offline', false, [12, 13, 15, 14, 16, 15, 14, 15, 14, 14])
+    ];
+    function segs(vals, colors, r) {
+      var C = 2 * Math.PI * r, tot = vals.reduce(function (a, b) { return a + b; }, 0), cum = 0;
+      return vals.map(function (v, i) {
+        var len = C * v / tot, s = { color: colors[i], dash: len.toFixed(2) + ' ' + (C - len).toFixed(2), offset: (-cum).toFixed(2) };
+        cum += len; return s;
+      });
+    }
+    var tagColors = ['#16A34A', '#0284C7', '#7C3AED', '#D5DCE8'];
+    var tagSegs = segs([52, 27.4, 6.2, 14.4], tagColors, 54);
+    var tagLegend = [
+      { name: 'Verified', value: '649,251', color: tagColors[0] },
+      { name: 'Tagged', value: '342,105', color: tagColors[1] },
+      { name: 'Tag printed', value: '77,410', color: tagColors[2] },
+      { name: 'Not tagged', value: '179,794', color: tagColors[3] }
+    ];
+    var days = ['20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '1', '2', '3'];
+    var found = [14.2, 16.8, 15.1, 9.4, 4.2, 17.9, 18.6, 19.2, 16.4, 17.1, 8.8, 3.9, 18.1, 18.4];
+    var miss = [0.4, 0.3, 0.5, 0.2, 0.1, 0.4, 0.3, 0.3, 0.2, 0.3, 0.1, 0.1, 0.3, 0.2];
+    var base = 180, top = 20, H = base - top, slot = 512 / 14, bw = slot * 0.56;
+    var bars = found.map(function (v, i) {
+      var h = (v / 20) * H, mh = Math.max(3, (miss[i] / 20) * H);
+      var x = 40 + i * slot + (slot - bw) / 2;
+      return { x: x.toFixed(1), w: bw.toFixed(1), y: (base - h).toFixed(1), h: h.toFixed(1), my: (base - h - mh - 2).toFixed(1), mh: mh.toFixed(1), cx: (x + bw / 2).toFixed(1), label: days[i] };
+    });
+    var grid = [0, 5, 10, 15, 20].map(function (v) { var y = base - (v / 20) * H; return { y: y.toFixed(1), ty: (y + 3).toFixed(1), label: v + 'k' }; });
+    var catColors = ['#0284C7', '#CA8A04', '#EA580C', '#0D9488', '#DB2777', '#94A3B8'];
+    var catVals = [31, 24, 18, 11, 9, 7];
+    var catNames = ['IT equipment', 'Furniture', 'Machinery', 'Medical', 'Vehicles', 'Other'];
+    var catSegs = segs(catVals, catColors, 46);
+    var catLegend = catNames.map(function (n, i) { return { name: n, value: catVals[i] + '%', color: catColors[i] }; });
+    var aging = [
+      { name: '0–7 days', value: '412', pct: '100%', color: '#FCA5A5' },
+      { name: '8–30 days', value: '386', pct: '94%', color: '#F87171' },
+      { name: '31–90 days', value: '291', pct: '71%', color: '#DC2626' },
+      { name: 'Over 90 days', value: '195', pct: '47%', color: '#991B1B' }
+    ];
+    function ring(p, key, place, meta, kind) {
+      var C = 2 * Math.PI * 18, m = M[key];
+      return { pct: p + '%', dash: (C * p / 100).toFixed(1) + ' ' + C.toFixed(1), hex: m.hex, tint: m.tint, text: m.text, place: place, meta: meta, kind: kind };
+    }
+    var live = [
+      ring(74, 'audits', 'Dubai HQ · Floor 3 · IT Store', 'HH-07 · 742 of 1,000 · 12 min', 'Audit'),
+      ring(41, 'tags', 'Sharjah DC · Rack Zone B', 'HH-12 · 168 of 412 · batch PB-2041', 'Tagging'),
+      ring(92, 'audits', 'Abu Dhabi · Admin Floor 1', 'HH-03 · 315 of 342 · 6 min', 'Audit')
+    ];
+    var heatColors = ['#EEF1F6', '#B9E5C8', '#6CC48D', '#2E9E58', '#146C37'];
+    var branches = ['Dubai HQ', 'Abu Dhabi', 'Al Ain', 'Sharjah DC', 'Jebel Ali Yard', 'Fujairah Site'];
+    var heat = branches.map(function (b, bi) {
+      var sum = 0, cells = [];
+      for (var w = 0; w < 12; w++) {
+        var v = (bi * 37 + w * 53 + (bi + 1) * (w + 2) * 11) % 100;
+        v = Math.min(100, Math.round(40 + v * 0.6 - bi * 4));
+        sum += v;
+        cells.push({ color: heatColors[Math.min(4, Math.floor(v / 20))], t: 'Week ' + (w + 1) + ': ' + v + '%' });
+      }
+      return { name: b, cells: cells, avg: Math.round(sum / 12) + '%' };
+    });
+    var due = [
+      { n: '22', name: 'Audits due today', tint: M.audits.tint, text: M.audits.text },
+      { n: '38', name: 'Maintenance due this week', tint: M.ops.tint, text: M.ops.text },
+      { n: '214', name: 'Warranties expiring in 30 days', tint: M.masters.tint, text: M.masters.text },
+      { n: '17', name: 'Overdue check-outs', tint: M.missing.tint, text: M.missing.text }
+    ];
+    var activity = [
+      { hex: M.tags.hex, text: 'Print batch PB-2041 · 412 labels downloaded', when: '8 min ago · Sharjah DC' },
+      { hex: M.audits.hex, text: 'Audit submitted · Floor 2 Finance · 3 missing', when: '21 min ago · Dubai HQ' },
+      { hex: M.ops.hex, text: 'Transfer TR-118 received · 48 assets', when: '1 h ago · Abu Dhabi' },
+      { hex: M.devices.hex, text: 'Handheld HH-18 enrolled', when: '2 h ago · Al Ain' },
+      { hex: M.assets.hex, text: 'Import completed · 12,400 assets', when: 'Today 09:12 · Company Admin' }
+    ];
+    var actions = [
+      { name: 'Add asset', hex: M.assets.hex, tint: M.assets.tint, d: 'M12 5v14M5 12h14' },
+      { name: 'Import assets', hex: M.assets.hex, tint: M.assets.tint, d: 'M12 3v12M7 10l5 5 5-5M4 20h16' },
+      { name: 'Download ZPL tags', hex: M.tags.hex, tint: M.tags.tint, d: M.tags.d },
+      { name: 'Plan an audit', hex: M.audits.hex, tint: M.audits.tint, d: M.audits.d },
+      { name: 'New watchlist', hex: M.missing.hex, tint: M.missing.tint, d: M.missing.d },
+      { name: 'Enrol handheld', hex: M.devices.hex, tint: M.devices.tint, d: M.devices.d }
+    ];
+
+    var st = this.state, self = this;
+    var dtabs = [['list', 'Handhelds'], ['enrol', 'Enrolment'], ['rel', 'App releases']].map(function (x) { var on = st.view === x[0] || (x[0] === 'list' && st.view === 'detail'); return { name: x[1], sel: on ? 'true' : 'false', line: on ? '#4338CA' : 'transparent', fg: on ? '#3730A3' : '#4A5A78', pick: function () { self.setState({ view: x[0] }); } }; });
+    var dkpis = [['#16A34A', 'Online', '31', 'of 48 handhelds'], ['#4338CA', 'Syncing now', '5', '2,940 scans uploading'], ['#94A3B8', 'Offline', '9', '3 not seen for over 24 h'], ['#DC2626', 'Disabled', '3', '1 reported lost']].map(function (x) { return { dot: x[0], label: x[1], value: x[2], sub: x[3] }; });
+    var DS = { Online: ['#E7F6EC', '#126B34'], Syncing: ['#EEEDFB', '#3730A3'], Offline: ['#EEF1F6', '#3B4A63'], Disabled: ['#FDEEEE', '#A61B1B'] };
+    var devs = [['CW-C72-014', 'Chainway C72', 'Online', 'Ravi Menon', 'Dubai HQ', 76, '2.4.1', '312', 'Now'], ['CW-C72-003', 'Chainway C72', 'Syncing', 'Aisha Khan', 'Abu Dhabi', 58, '2.4.1', '1,206', 'Now'], ['CW-C66-021', 'Chainway C66', 'Online', 'Joseph D\'Souza', 'Sharjah DC', 91, '2.4.1', '0', '1 min ago'], ['CW-C72-009', 'Chainway C72', 'Online', 'Fatima Al Zaabi', 'Al Ain', 34, '2.4.0', '48', '3 min ago'], ['CW-C66-017', 'Chainway C66', 'Offline', '—', 'Jebel Ali Yard', 12, '2.3.2', '640', 'Yesterday 18:20'], ['CW-C72-011', 'Chainway C72', 'Online', 'Pradeep Nair', 'Dubai HQ', 67, '2.5.0 pilot', '0', '6 min ago'], ['CW-C5-002', 'Chainway C5', 'Offline', '—', 'Fujairah Site', 0, '2.3.2', '0', '26 Nov'], ['CW-C72-006', 'Chainway C72', 'Disabled', '—', 'Jebel Ali Yard', 0, '2.4.0', '0', '19 Nov · reported lost']].map(function (x) { var c = DS[x[2]]; var old = x[6] === '2.3.2'; return { id: x[0], model: x[1], status: x[2], user: x[3], branch: x[4], bat: x[5], batC: x[5] < 20 ? '#DC2626' : (x[5] < 40 ? '#CA8A04' : '#16A34A'), app: x[6], appC: old ? '#A61B1B' : '#33415C', appW: old ? '600' : '400', queue: x[7], seen: x[8], bg: c[0], fg: c[1] }; });
+    var dstats = [['Battery', '76%', 'About 5 h of scanning left'], ['Waiting to sync', '312 scans', 'Uploads every 30 s while online'], ['Storage', '2.1 / 16 GB', 'Encrypted app database 184 MB'], ['App version', '2.4.1', 'Up to date on Stable']].map(function (x) { return { label: x[0], value: x[1], sub: x[2] }; });
+    var rset = [['RFID read power', 'Lower power reads fewer tags from the next room', '26 dBm'], ['Gen2 session', 'S1 suits audits of crowded shelves', 'Session S1'], ['Default scan mode', 'Users can switch in the app', 'RFID'], ['Auto-lock', 'Asks for the PIN again', 'After 5 minutes'], ['Allowed branches', 'Audits outside these are blocked', 'Dubai HQ'], ['Offline limit', 'Must sync before more work after this', '72 hours']].map(function (x) { return { name: x[0], help: x[1], val: x[2] }; });
+    var dact = [['#16A34A', 'Audit started · Dubai HQ › Floor 3 › Finance', 'Today 10:14 · Ravi Menon'], ['#4338CA', 'Synced 1,048 scans', 'Today 09:58'], ['#0284C7', 'Ravi Menon signed in with PIN', 'Today 08:41'], ['#7C3AED', 'Assigned 120 tags · IT Hardware', 'Yesterday 16:22'], ['#475569', 'Settings updated by Company Admin (read power 26 dBm)', 'Yesterday 11:05'], ['#4338CA', 'App updated 2.4.0 → 2.4.1', '28 Nov 07:10']].map(function (x) { return { c: x[0], t: x[1], when: x[2] }; });
+    var esteps = [['1', 'Create a one-time code', 'Pick the branch and settings profile. The code works once and expires in 15 minutes.'], ['2', 'Open the app on the handheld', 'Scan the QR or type the code. The handheld makes its own key pair.'], ['3', 'Approve the handheld', 'It appears here as Waiting for approval with its serial number.'], ['4', 'Users sign in with their PIN', 'Only on approved handhelds, and only for branches the user can access.']].map(function (x) { return { n: x[0], t: x[1], d: x[2] }; });
+    var CS = { Active: ['#EEEDFB', '#3730A3'], 'Waiting for approval': ['#FEF6E0', '#8A4B00'], Used: ['#E7F6EC', '#126B34'], Expired: ['#EEF1F6', '#3B4A63'] };
+    var codes = [['Dubai HQ · CW-C72-019', 'Created 2 min ago', 'Company Admin', 'Active'], ['Sharjah DC · CW-C66-022', 'Serial C66B2311042 · today 09:30', 'Branch Manager', 'Waiting for approval'], ['Abu Dhabi · CW-C72-018', 'Yesterday 15:12', 'Company Admin', 'Used'], ['Al Ain · CW-C72-017', '29 Nov 11:00', 'Branch Manager', 'Expired']].map(function (x) { var c = CS[x[3]]; return { branch: x[0], when: x[1], by: x[2], status: x[3], live: x[3] === 'Active' || x[3] === 'Waiting for approval', bg: c[0], fg: c[1] }; });
+    var RS = { 'Pilot': ['#EEEDFB', '#3730A3'], 'Stable': ['#E7F6EC', '#126B34'], 'Replaced': ['#EEF1F6', '#3B4A63'], 'Blocked': ['#FDEEEE', '#A61B1B'] };
+    var rels = [['2.5.0', 'Pilot', 'Faster bulk tag assignment. Offline audit resume after battery swap.', 'Uploaded 1 Dec by Company Admin · 38.4 MB', 'Pilot group · 4 handhelds', '1 of 4 installed', '25%', true], ['2.4.1', 'Stable', 'Fix for barcode scan focus on C66. Sync retry improvements.', 'Released 26 Nov · 37.9 MB', 'All handhelds', '37 of 48 installed', '77%', false], ['2.4.0', 'Replaced', 'Missing-asset finder with signal meter.', 'Released 12 Nov', 'Replaced by 2.4.1', '6 still on it', '13%', false], ['2.3.2', 'Blocked', 'Below the minimum allowed version.', 'Released 20 Oct', 'Must update', '3 still on it', '6%', false]].map(function (x) { var c = RS[x[1]]; return { v: x[0], status: x[1], notes: x[2], meta: x[3], rollLabel: x[4], installed: x[5], pct: x[6], active: x[7], bg: c[0], fg: c[1] }; });
+    var seed = [1,1,1,1,1,1,1,0,0,1,0,0,1,1,0,1,1,0,1,1,1,1,1,1,1];
+    var qr = []; var n = 21;
+    function finder(ox, oy) { for (var y = 0; y < 7; y++) for (var x = 0; x < 7; x++) { var edge = x === 0 || y === 0 || x === 6 || y === 6; var core = x >= 2 && x <= 4 && y >= 2 && y <= 4; if (edge || core) qr.push({ x: ox + x, y: oy + y }); } }
+    finder(0, 0); finder(14, 0); finder(0, 14);
+    for (var yy = 0; yy < n; yy++) for (var xx = 0; xx < n; xx++) { var inF = (xx < 8 && yy < 8) || (xx > 12 && yy < 8) || (xx < 8 && yy > 12); if (!inF && ((xx * 7 + yy * 13 + xx * yy) % 5 < 2)) qr.push({ x: xx, y: yy }); }
+    var MD = { enrol: { title: 'Enrol a handheld', sub: 'One-time code · single use', btn: 'Done', cancel: 'Cancel code', bg: '#1F5EFF', hex: '#4338CA', tint: '#EEEDFB' }, disable: { title: 'Disable or wipe handheld', sub: 'CW-C72-014 · Chainway C72 · Dubai HQ', btn: 'Confirm', cancel: 'Cancel', bg: '#B42318', hex: '#B42318', tint: '#FDEEEE' }, release: { title: 'Upload app release', sub: 'Signed Android APK', btn: 'Start rollout', cancel: 'Cancel', bg: '#1F5EFF', hex: '#4338CA', tint: '#EEEDFB' } };
+    var cm = st.modal ? MD[st.modal] : null;
+    var titles = { list: 'Handhelds', detail: 'Handheld detail', enrol: 'Enrolment', rel: 'App releases' };
+    return { pageTitle: titles[st.view], dtabs: dtabs, vList: st.view === 'list', vDetail: st.view === 'detail', vEnrol: st.view === 'enrol', vRel: st.view === 'rel', dkpis: dkpis, dfilters: ['Branch: All', 'Status: All', 'Model: All', 'App version: All'], devs: devs, dstats: dstats, rset: rset, dact: dact, esteps: esteps, codes: codes, rels: rels, qr: qr,
+      openDetail: function () { self.setState({ view: 'detail' }); }, toList: function () { self.setState({ view: 'list' }); },
+      anyModal: !!cm, mTitle: cm ? cm.title : '', mSub: cm ? cm.sub : '', mBtn: cm ? cm.btn : '', mCancel: cm ? cm.cancel : '', mBtnBg: cm ? cm.bg : '#1F5EFF', mHex: cm ? cm.hex : '#4338CA', mTint: cm ? cm.tint : '#EEEDFB', mEnrol: st.modal === 'enrol', mDisable: st.modal === 'disable', mRelease: st.modal === 'release', oEnrol: function () { self.setState({ modal: 'enrol' }); }, oDisable: function () { self.setState({ modal: 'disable' }); }, oRelease: function () { self.setState({ modal: 'release' }); }, closeModal: function () { self.setState({ modal: null }); }, nav: nav, kpis: kpis, tagSegs: tagSegs, tagLegend: tagLegend, bars: bars, grid: grid, catSegs: catSegs, catLegend: catLegend, aging: aging, live: live, heat: heat, due: due, activity: activity, actions: actions };
+  }
+}
+</script>
+</body>
+</html>

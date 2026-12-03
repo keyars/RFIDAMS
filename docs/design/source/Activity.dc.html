@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Activity log</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; display: flex; flex-wrap: wrap; background: #F5F7FB; font-family: Inter, system-ui, sans-serif; color: #0B1B3F">
+
+<nav aria-label="Main" style="flex: 1 1 248px; background: #0B1B3F; color: #C9D3E6; padding: 20px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px">
+<span style="width: 36px; height: 36px; border-radius: 10px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8"></path></svg></span>
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 15px; color: #FFFFFF">RFID Asset Management</span><span style="font-size: 12px; color: #8E9BB8">Admin control panel</span></div>
+</div>
+<sc-for list="{{nav}}" as="g" hint-placeholder-count="5">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #6F7FA0; padding: 0 10px 6px">{{g.label}}</div>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="3">
+<a href="{{it.href}}" style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: {{it.bg}}; color: {{it.fg}}; font-size: 14px; font-weight: 500">
+<span style="width: 28px; height: 28px; border-radius: 8px; background: {{it.hex}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{it.d}}"></path></svg></span>
+<span style="flex: 1">{{it.name}}</span>
+<sc-if value="{{it.badge}}" hint-placeholder-val="{{false}}"><span style="padding: 2px 8px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700">{{it.badge}}</span></sc-if>
+</a>
+</sc-for>
+</div>
+</sc-for>
+<div style="margin-top: auto; padding: 14px; border-radius: 12px; background: #13285A; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #FFFFFF"><span style="width: 8px; height: 8px; border-radius: 50%; background: #22C55E"></span>3 handhelds scanning now</div>
+<div style="font-size: 12px; color: #8E9BB8">Last sync 40 s ago · 14 of 18 online</div>
+</div>
+</nav>
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 32px; background: #FFFFFF; border-bottom: 1px solid #E3E8F0">
+<label style="flex: 1 1 280px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 10px; color: #4A5A78">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Search</span>
+<input type="search" placeholder="Search assets by code, name, serial or EPC" style="flex: 1; border: 0; outline: 0; font: 400 14px Inter, sans-serif; color: #0B1B3F; background: transparent">
+</label>
+<button type="button" style="height: 40px; padding: 0 14px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #0B1B3F">All branches ▾</button>
+<button type="button" aria-label="Background jobs" style="width: 40px; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"></path></svg></button>
+<button type="button" aria-label="Notifications, 4 unread" style="width: 40px; height: 40px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"></path></svg></button>
+<button type="button" style="display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 4px; border: 0; background: transparent; font: 600 13px Inter, sans-serif; color: #0B1B3F"><span style="width: 32px; height: 32px; border-radius: 50%; background: #E8EFFF; color: #1747C7; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">CA</span>Company Admin</button>
+</header>
+
+<main style="padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px; max-width: 1440px; box-sizing: border-box; width: 100%">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px">
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="width: 44px; height: 44px; border-radius: 12px; background: #334155; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"></path></svg></span>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #4A5A78">Administration · <span style="color: #8A4B00; font-weight: 600">Sample data</span></span><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 24px; font-weight: 800">Activity log</h1></div>
+</div>
+<div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #E7F6EC; color: #126B34; font-size: 12px; font-weight: 600"><span style="width: 6px; height: 6px; border-radius: 999px; background: #126B34"></span>Log checked · no gaps or edits</span><button type="button" onClick="{{oExport}}" style="height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: #1F5EFF; font: 600 14px Inter, sans-serif; color: #FFFFFF">Export</button></div>
+</div>
+<div role="tablist" aria-label="Activity" style="display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #E3E8F0">
+<sc-for list="{{atabs}}" as="t" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="height: 40px; padding: 0 14px; border: 0; border-bottom: 2px solid {{t.line}}; background: transparent; font: 600 14px Inter, sans-serif; color: {{t.fg}}">{{t.name}} <span style="margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: #EEF1F6; color: #3B4A63; font-size: 12px">{{t.n}}</span></button></sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<label style="flex: 0 1 300px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 9px; background: #FFFFFF; color: #4A5A78"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Search activity</span><input type="search" placeholder="Asset ID, user, IP, handheld" style="flex: 1; min-width: 0; border: 0; outline: 0; font: 400 13px Inter, sans-serif; background: transparent; color: #0B1B3F"></label>
+<sc-for list="{{afilters}}" as="f" hint-placeholder-count="5"><button type="button" style="height: 36px; padding: 0 12px; border: 1px solid #D5DCE8; border-radius: 9px; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #33415C">{{f}} ▾</button></sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+<section style="flex: 1 1 640px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<div style="overflow-x: auto"><table style="width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13px">
+<thead><tr style="background: #F7F9FC; text-align: left; color: #4A5A78"><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">When</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">Who</th><th style="padding: 10px 12px; font-size: 12px; font-weight: 600">What happened</th><th style="padding: 10px 16px; font-size: 12px; font-weight: 600">From</th></tr></thead>
+<tbody><sc-for list="{{logs}}" as="l" hint-placeholder-count="10"><tr onClick="{{l.pick}}" style="border-top: 1px solid #EEF1F6; background: {{l.rowBg}}; cursor: pointer">
+<td style="padding: 10px 16px; white-space: nowrap; color: #33415C; font-variant-numeric: tabular-nums">{{l.when}}</td>
+<td style="padding: 10px 12px; white-space: nowrap; font-weight: 600">{{l.who}}</td>
+<td style="padding: 10px 12px"><span style="display: flex; align-items: center; gap: 8px"><span style="padding: 2px 8px; border-radius: 999px; background: {{l.tint}}; color: {{l.text}}; font-size: 11px; font-weight: 700; white-space: nowrap">{{l.mod}}</span><span>{{l.what}}</span><sc-if value="{{l.flag}}" hint-placeholder-val="{{false}}"><span style="padding: 2px 7px; border-radius: 999px; background: #FDEEEE; color: #A61B1B; font-size: 11px; font-weight: 700">Security</span></sc-if></span></td>
+<td style="padding: 10px 16px; white-space: nowrap; color: #6B7A95">{{l.from}}</td>
+</tr></sc-for></tbody>
+</table></div>
+<div style="padding: 12px 16px; border-top: 1px solid #EEF1F6; display: flex; justify-content: space-between; font-size: 13px; color: #4A5A78"><span>Showing 10 of 18,406 events in the last 7 days</span><span style="color: #1F5EFF; font-weight: 600">Load older</span></div>
+</section>
+<aside style="flex: 0 1 380px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center; gap: 8px"><span style="padding: 2px 8px; border-radius: 999px; background: {{d.tint}}; color: {{d.text}}; font-size: 11px; font-weight: 700">{{d.mod}}</span><span style="font-size: 12px; color: #6B7A95">Event {{d.id}}</span></div>
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 700">{{d.what}}</h2>
+<sc-for list="{{d.meta}}" as="m" hint-placeholder-count="5"><div style="display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid #EEF1F6; font-size: 13px"><span style="color: #4A5A78">{{m.k}}</span><span style="font-weight: 600; text-align: right">{{m.v}}</span></div></sc-for>
+<sc-if value="{{d.hasDiff}}" hint-placeholder-val="{{true}}">
+<h3 style="margin: 6px 0 0; font-size: 14px; font-weight: 700">Changes</h3>
+<sc-for list="{{d.diff}}" as="x" hint-placeholder-count="3"><div style="display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid #EEF1F6; border-radius: 10px; font-size: 13px"><span style="font-size: 12px; font-weight: 600; color: #4A5A78">{{x.f}}</span><span style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px"><span style="padding: 2px 6px; border-radius: 6px; background: #FDEEEE; color: #A61B1B; text-decoration: line-through">{{x.a}}</span>→<span style="padding: 2px 6px; border-radius: 6px; background: #E7F6EC; color: #126B34">{{x.b}}</span></span></div></sc-for>
+</sc-if>
+<sc-if value="{{d.hasLink}}" hint-placeholder-val="{{false}}"><a href="{{d.link}}" style="align-self: flex-start; font: 600 13px Inter, sans-serif; color: #1F5EFF; text-decoration: none">{{d.linkText}} →</a></sc-if>
+<span style="font-size: 12px; color: #6B7A95">Entries can't be edited or deleted. Each one is linked to the one before, so a missing or changed entry shows up.</span>
+</aside>
+</div>
+</main>
+
+
+</div>
+
+<sc-if value="{{anyModal}}" hint-placeholder-val="{{false}}">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(11,27,63,0.5)"></div>
+<div role="dialog" aria-modal="true" aria-label="Export activity log" style="position: absolute; top: 120px; left: 50%; transform: translateX(-50%); width: min(540px, calc(100% - 32px)); background: #FFFFFF; border-radius: 18px; box-shadow: 0 24px 60px rgba(11,27,63,0.3); display: flex; flex-direction: column">
+<div style="padding: 20px 22px 14px; display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid #EEF1F6">
+<span style="width: 40px; height: 40px; border-radius: 11px; background: #EEF1F6; flex: none; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"></path></svg></span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Export activity log</h2><span style="font-size: 13px; color: #4A5A78">Uses the filters on screen</span></div>
+<button type="button" aria-label="Close" onClick="{{closeModal}}" style="width: 34px; height: 34px; border: 0; border-radius: 9px; background: #F3F5F9; font-size: 17px; color: #4A5A78">×</button>
+</div>
+<div style="padding: 18px 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Period<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>Last 7 days</option><option>Last 30 days</option><option>Custom range</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Format<select style="height: 40px; padding: 0 8px; border: 1px solid #D5DCE8; border-radius: 10px; font: 400 14px Inter, sans-serif; background: #FFFFFF"><option>CSV</option><option>Excel</option><option>JSON (with chain proof)</option></select></label>
+</div>
+<label style="display: flex; gap: 10px; align-items: center; font-size: 13px"><input type="checkbox" defaultChecked="{{true}}">Include before → after values</label>
+<label style="display: flex; gap: 10px; align-items: center; font-size: 13px"><input type="checkbox">Include IP addresses and handheld IDs</label>
+<div style="padding: 10px 12px; border-radius: 10px; background: #F7F9FC; color: #4A5A78; font-size: 13px">18,406 events. The export runs in the background and appears in Reports › Exports. Exporting the log is itself logged.</div>
+</div>
+<div style="padding: 14px 22px 20px; display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #EEF1F6">
+<button type="button" onClick="{{closeModal}}" style="height: 42px; padding: 0 16px; border: 1px solid #D5DCE8; border-radius: 10px; background: #FFFFFF; font: 600 14px Inter, sans-serif; color: #0B1B3F">Cancel</button>
+<button type="button" onClick="{{closeModal}}" style="height: 42px; padding: 0 18px; border: 0; border-radius: 10px; background: #1F5EFF; font: 600 14px Inter, sans-serif; color: #FFFFFF">Start export</button>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'all', sel: 0, modal: null }; }
+  renderVals() {
+    var M = {
+      dash: { hex: '#1F5EFF', tint: '#EEF3FF', text: '#1747C7', d: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
+      assets: { hex: '#0284C7', tint: '#EAF5FC', text: '#035C8F', d: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10' },
+      loc: { hex: '#0D9488', tint: '#E8F6F4', text: '#0B6E66', d: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z' },
+      masters: { hex: '#CA8A04', tint: '#FCF6E6', text: '#855A02', d: 'M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5' },
+      tags: { hex: '#7C3AED', tint: '#F3EEFE', text: '#5B21B6', d: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01' },
+      audits: { hex: '#16A34A', tint: '#EAF7EF', text: '#126B34', d: 'M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4' },
+      missing: { hex: '#DC2626', tint: '#FDEEEE', text: '#A61B1B', d: 'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM21 21l-5.2-5.2M10.5 7.5v4M10.5 14h.01' },
+      ops: { hex: '#EA580C', tint: '#FEF1E9', text: '#9A3A06', d: 'M7 7h13l-3-3M17 17H4l3 3' },
+      reports: { hex: '#DB2777', tint: '#FDEDF4', text: '#A01A56', d: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
+      devices: { hex: '#4338CA', tint: '#EEEDFB', text: '#3730A3', d: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4' },
+      users: { hex: '#A21CAF', tint: '#F8EBFA', text: '#7E1690', d: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.6' },
+      activity: { hex: '#334155', tint: '#EEF1F6', text: '#1E293B', d: 'M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z' },
+      settings: { hex: '#475569', tint: '#EFF2F6', text: '#334155', d: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4' }
+    };
+    var LINKS = { 'Dashboard': 'Dashboard-A.dc.html', 'Assets': 'Assets.dc.html', 'Locations': 'Locations.dc.html', 'Masters': 'Masters.dc.html', 'Tags & Printing': 'Tags-Print.dc.html', 'Audits': 'Audits.dc.html', 'Missing': 'Missing.dc.html', 'Operations': 'Operations.dc.html', 'Reports': 'Reports.dc.html', 'Devices': 'Devices.dc.html', 'Users & Roles': 'Users.dc.html', 'Settings': 'Settings.dc.html', 'Activity log': 'Activity.dc.html' };
+    function item(key, name, active, badge) {
+      var m = M[key];
+      return { name: name, href: LINKS[name] || '#', hex: m.hex, d: m.d, badge: badge || '', bg: active ? 'rgba(255,255,255,0.09)' : 'transparent', fg: active ? '#FFFFFF' : '#C9D3E6' };
+    }
+    var nav = [
+      { label: 'Overview', items: [item('dash', 'Dashboard')] },
+      { label: 'Register', items: [item('assets', 'Assets'), item('loc', 'Locations'), item('masters', 'Masters')] },
+      { label: 'RFID', items: [item('tags', 'Tags & Printing'), item('audits', 'Audits'), item('missing', 'Missing', false, '1,284')] },
+      { label: 'Operations', items: [item('ops', 'Operations'), item('reports', 'Reports')] },
+      { label: 'Administration', items: [item('devices', 'Devices'), item('users', 'Users & Roles'), item('settings', 'Settings'), item('activity', 'Activity log', true)] }
+    ];
+    function spark(arr) {
+      var mn = Math.min.apply(null, arr), mx = Math.max.apply(null, arr), r = (mx - mn) || 1;
+      return arr.map(function (v, i) { return (i ? 'L' : 'M') + (4 + i * (112 / (arr.length - 1))).toFixed(1) + ' ' + (32 - ((v - mn) / r) * 28).toFixed(1); }).join(' ');
+    }
+    function kpi(key, label, value, delta, good, arr) {
+      var m = M[key];
+      return { label: label, value: value, delta: delta, hex: m.hex, d: m.d, spark: spark(arr), chipBg: good ? '#E7F6EC' : '#FDECEC', chipFg: good ? '#126B34' : '#A61B1B' };
+    }
+    var kpis = [
+      kpi('assets', 'Total assets', '1,248,560', '+2,140 this week', true, [3, 4, 4, 5, 6, 6, 7, 8, 8, 9]),
+      kpi('tags', 'Tagged', '79.4%', '+3.1 pts', true, [60, 63, 65, 68, 70, 72, 74, 76, 78, 79]),
+      kpi('audits', 'Audited today', '18,420', '22 locations', true, [12, 15, 9, 4, 16, 18, 17, 8, 17, 18]),
+      kpi('loc', 'Audit coverage · 30 d', '86%', '+4 pts', true, [70, 72, 75, 77, 78, 80, 82, 83, 85, 86]),
+      kpi('missing', 'Missing assets', '1,284', '−8.2% vs last wk', true, [16, 15, 15, 14, 14, 13.5, 13.4, 13.1, 13, 12.8]),
+      kpi('devices', 'Handhelds online', '14 / 18', '4 offline', false, [12, 13, 15, 14, 16, 15, 14, 15, 14, 14])
+    ];
+    function segs(vals, colors, r) {
+      var C = 2 * Math.PI * r, tot = vals.reduce(function (a, b) { return a + b; }, 0), cum = 0;
+      return vals.map(function (v, i) {
+        var len = C * v / tot, s = { color: colors[i], dash: len.toFixed(2) + ' ' + (C - len).toFixed(2), offset: (-cum).toFixed(2) };
+        cum += len; return s;
+      });
+    }
+    var tagColors = ['#16A34A', '#0284C7', '#7C3AED', '#D5DCE8'];
+    var tagSegs = segs([52, 27.4, 6.2, 14.4], tagColors, 54);
+    var tagLegend = [
+      { name: 'Verified', value: '649,251', color: tagColors[0] },
+      { name: 'Tagged', value: '342,105', color: tagColors[1] },
+      { name: 'Tag printed', value: '77,410', color: tagColors[2] },
+      { name: 'Not tagged', value: '179,794', color: tagColors[3] }
+    ];
+    var days = ['20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '1', '2', '3'];
+    var found = [14.2, 16.8, 15.1, 9.4, 4.2, 17.9, 18.6, 19.2, 16.4, 17.1, 8.8, 3.9, 18.1, 18.4];
+    var miss = [0.4, 0.3, 0.5, 0.2, 0.1, 0.4, 0.3, 0.3, 0.2, 0.3, 0.1, 0.1, 0.3, 0.2];
+    var base = 180, top = 20, H = base - top, slot = 512 / 14, bw = slot * 0.56;
+    var bars = found.map(function (v, i) {
+      var h = (v / 20) * H, mh = Math.max(3, (miss[i] / 20) * H);
+      var x = 40 + i * slot + (slot - bw) / 2;
+      return { x: x.toFixed(1), w: bw.toFixed(1), y: (base - h).toFixed(1), h: h.toFixed(1), my: (base - h - mh - 2).toFixed(1), mh: mh.toFixed(1), cx: (x + bw / 2).toFixed(1), label: days[i] };
+    });
+    var grid = [0, 5, 10, 15, 20].map(function (v) { var y = base - (v / 20) * H; return { y: y.toFixed(1), ty: (y + 3).toFixed(1), label: v + 'k' }; });
+    var catColors = ['#0284C7', '#CA8A04', '#EA580C', '#0D9488', '#DB2777', '#94A3B8'];
+    var catVals = [31, 24, 18, 11, 9, 7];
+    var catNames = ['IT equipment', 'Furniture', 'Machinery', 'Medical', 'Vehicles', 'Other'];
+    var catSegs = segs(catVals, catColors, 46);
+    var catLegend = catNames.map(function (n, i) { return { name: n, value: catVals[i] + '%', color: catColors[i] }; });
+    var aging = [
+      { name: '0–7 days', value: '412', pct: '100%', color: '#FCA5A5' },
+      { name: '8–30 days', value: '386', pct: '94%', color: '#F87171' },
+      { name: '31–90 days', value: '291', pct: '71%', color: '#DC2626' },
+      { name: 'Over 90 days', value: '195', pct: '47%', color: '#991B1B' }
+    ];
+    function ring(p, key, place, meta, kind) {
+      var C = 2 * Math.PI * 18, m = M[key];
+      return { pct: p + '%', dash: (C * p / 100).toFixed(1) + ' ' + C.toFixed(1), hex: m.hex, tint: m.tint, text: m.text, place: place, meta: meta, kind: kind };
+    }
+    var live = [
+      ring(74, 'audits', 'Dubai HQ · Floor 3 · IT Store', 'HH-07 · 742 of 1,000 · 12 min', 'Audit'),
+      ring(41, 'tags', 'Sharjah DC · Rack Zone B', 'HH-12 · 168 of 412 · batch PB-2041', 'Tagging'),
+      ring(92, 'audits', 'Abu Dhabi · Admin Floor 1', 'HH-03 · 315 of 342 · 6 min', 'Audit')
+    ];
+    var heatColors = ['#EEF1F6', '#B9E5C8', '#6CC48D', '#2E9E58', '#146C37'];
+    var branches = ['Dubai HQ', 'Abu Dhabi', 'Al Ain', 'Sharjah DC', 'Jebel Ali Yard', 'Fujairah Site'];
+    var heat = branches.map(function (b, bi) {
+      var sum = 0, cells = [];
+      for (var w = 0; w < 12; w++) {
+        var v = (bi * 37 + w * 53 + (bi + 1) * (w + 2) * 11) % 100;
+        v = Math.min(100, Math.round(40 + v * 0.6 - bi * 4));
+        sum += v;
+        cells.push({ color: heatColors[Math.min(4, Math.floor(v / 20))], t: 'Week ' + (w + 1) + ': ' + v + '%' });
+      }
+      return { name: b, cells: cells, avg: Math.round(sum / 12) + '%' };
+    });
+    var due = [
+      { n: '22', name: 'Audits due today', tint: M.audits.tint, text: M.audits.text },
+      { n: '38', name: 'Maintenance due this week', tint: M.ops.tint, text: M.ops.text },
+      { n: '214', name: 'Warranties expiring in 30 days', tint: M.masters.tint, text: M.masters.text },
+      { n: '17', name: 'Overdue check-outs', tint: M.missing.tint, text: M.missing.text }
+    ];
+    var activity = [
+      { hex: M.tags.hex, text: 'Print batch PB-2041 · 412 labels downloaded', when: '8 min ago · Sharjah DC' },
+      { hex: M.audits.hex, text: 'Audit submitted · Floor 2 Finance · 3 missing', when: '21 min ago · Dubai HQ' },
+      { hex: M.ops.hex, text: 'Transfer TR-118 received · 48 assets', when: '1 h ago · Abu Dhabi' },
+      { hex: M.devices.hex, text: 'Handheld HH-18 enrolled', when: '2 h ago · Al Ain' },
+      { hex: M.assets.hex, text: 'Import completed · 12,400 assets', when: 'Today 09:12 · Company Admin' }
+    ];
+    var actions = [
+      { name: 'Add asset', hex: M.assets.hex, tint: M.assets.tint, d: 'M12 5v14M5 12h14' },
+      { name: 'Import assets', hex: M.assets.hex, tint: M.assets.tint, d: 'M12 3v12M7 10l5 5 5-5M4 20h16' },
+      { name: 'Download ZPL tags', hex: M.tags.hex, tint: M.tags.tint, d: M.tags.d },
+      { name: 'Plan an audit', hex: M.audits.hex, tint: M.audits.tint, d: M.audits.d },
+      { name: 'New watchlist', hex: M.missing.hex, tint: M.missing.tint, d: M.missing.d },
+      { name: 'Enrol handheld', hex: M.devices.hex, tint: M.devices.tint, d: M.devices.d }
+    ];
+
+    var st = this.state, self = this;
+    var atabs = [['all', 'All activity', '18,406'], ['sec', 'Security', '214'], ['data', 'Data changes', '6,932']].map(function (x) { var on = st.tab === x[0]; return { name: x[1], n: x[2], sel: on ? 'true' : 'false', line: on ? '#334155' : 'transparent', fg: on ? '#0B1B3F' : '#4A5A78', pick: function () { self.setState({ tab: x[0], sel: 0 }); } }; });
+    var MN = { assets: 'Assets', loc: 'Locations', tags: 'Tags', audits: 'Audits', missing: 'Missing', ops: 'Operations', reports: 'Reports', devices: 'Devices', users: 'Users', settings: 'Settings' };
+    var ALL = [
+      { id: 'EV-918204', when: 'Today 11:32', who: 'Sara Thomas', mod: 'settings', what: 'Changed audit tolerance', from: 'Web · 10.20.4.18', sec: false, data: true, meta: [['Role', 'Company Admin'], ['Section', 'Settings › Audit rules'], ['Browser', 'Chrome on Windows']], diff: [['Allowed tolerance', '97% found', '98% found']], link: 'Settings.dc.html', linkText: 'Open settings' },
+      { id: 'EV-918199', when: 'Today 11:05', who: 'Leena George', mod: 'reports', what: 'Exported Asset register · all branches (XLSX)', from: 'Web · 10.20.4.33', sec: true, data: false, meta: [['Role', 'Finance'], ['Rows', '1,248,560'], ['Download link', 'Expires in 5 minutes']], diff: [], link: 'Reports.dc.html', linkText: 'Open exports' },
+      { id: 'EV-918190', when: 'Today 10:47', who: 'Omar Haddad', mod: 'assets', what: 'Edited AST-004812 · Dell Latitude 7440', from: 'Web · 10.20.4.21', sec: false, data: true, meta: [['Role', 'Branch Manager'], ['Branch', 'Dubai HQ']], diff: [['Custodian', 'Ravi Menon', 'Aisha Khan'], ['Location', 'Floor 3 › Finance', 'Floor 2 › IT Store']], link: 'Asset-Detail.dc.html', linkText: 'Open asset' },
+      { id: 'EV-918176', when: 'Today 10:14', who: 'Ravi Menon', mod: 'audits', what: 'Started audit · Dubai HQ › Floor 3 › Finance', from: 'CW-C72-014', sec: false, data: false, meta: [['Role', 'Auditor'], ['Plan', 'Monthly · Dubai HQ'], ['Expected assets', '418']], diff: [], link: 'Audits.dc.html', linkText: 'Open audits' },
+      { id: 'EV-918160', when: 'Today 09:58', who: 'Ravi Menon', mod: 'devices', what: 'Synced 1,048 scans', from: 'CW-C72-014', sec: false, data: false, meta: [['Batch', '3 uploads'], ['Duplicates dropped', '12']], diff: [], link: 'Devices.dc.html', linkText: 'Open handheld' },
+      { id: 'EV-918141', when: 'Today 08:12', who: 'Joseph D\'Souza', mod: 'users', what: 'Locked out after 5 wrong PINs', from: 'CW-C66-021', sec: true, data: false, meta: [['Role', 'Store Keeper'], ['Branch', 'Sharjah DC'], ['Alert sent to', 'Company Admin']], diff: [], link: 'Users.dc.html', linkText: 'Open user' },
+      { id: 'EV-918122', when: 'Today 07:31', who: 'Unknown', mod: 'users', what: 'Failed web sign-in for sara.thomas (wrong password)', from: 'Web · 185.220.101.4 · Germany', sec: true, data: false, meta: [['Attempt', '2 of 5'], ['Blocked by', 'Not on allowed IP list'], ['Alert sent to', 'Sara Thomas']], diff: [], link: '', linkText: '' },
+      { id: 'EV-918010', when: 'Yesterday 17:40', who: 'Sara Thomas', mod: 'devices', what: 'Disabled CW-C72-006 · reported lost', from: 'Web · 10.20.4.18', sec: true, data: true, meta: [['Reason', 'Reported lost at Jebel Ali Yard'], ['Second approver', 'Omar Haddad']], diff: [['Status', 'Online', 'Disabled']], link: 'Devices.dc.html', linkText: 'Open handhelds' },
+      { id: 'EV-917994', when: 'Yesterday 16:22', who: 'Ravi Menon', mod: 'tags', what: 'Assigned 120 tags · IT Hardware', from: 'CW-C72-014', sec: false, data: true, meta: [['Category', 'IT Hardware'], ['Location', 'Dubai HQ › Floor 3']], diff: [['Untagged in category', '642', '522']], link: 'Tags-Print.dc.html', linkText: 'Open tags' },
+      { id: 'EV-917950', when: 'Yesterday 15:03', who: 'Leena George', mod: 'missing', what: 'Approved write-off of 4 assets · AED 18,400', from: 'Web · 10.20.4.33', sec: false, data: true, meta: [['Requested by', 'Omar Haddad'], ['Approved by', 'Leena George (different person)']], diff: [['Status', 'Missing', 'Written off']], link: 'Missing.dc.html', linkText: 'Open write-offs' }
+    ];
+    var list = ALL.filter(function (x) { return st.tab === 'all' || (st.tab === 'sec' && x.sec) || (st.tab === 'data' && x.data); });
+    var sel = Math.min(st.sel, list.length - 1);
+    var logs = list.map(function (x, i) { var m = M[x.mod]; return { when: x.when, who: x.who, what: x.what, from: x.from, flag: x.sec, mod: MN[x.mod], tint: m.tint, text: m.text, rowBg: i === sel ? '#F3F6FD' : '#FFFFFF', pick: function () { self.setState({ sel: i }); } }; });
+    var cx = list[sel]; var cm = M[cx.mod];
+    var d = { id: cx.id, what: cx.what, mod: MN[cx.mod], tint: cm.tint, text: cm.text, meta: [{ k: 'When', v: cx.when }, { k: 'Who', v: cx.who }, { k: 'From', v: cx.from }].concat(cx.meta.map(function (m) { return { k: m[0], v: m[1] }; })), hasDiff: cx.diff.length > 0, diff: cx.diff.map(function (f) { return { f: f[0], a: f[1], b: f[2] }; }), hasLink: !!cx.link, link: cx.link, linkText: cx.linkText };
+    return { atabs: atabs, afilters: ['Last 7 days', 'User: All', 'Module: All', 'Branch: All', 'From: Web and handheld'], logs: logs, d: d, anyModal: st.modal === 'export', oExport: function () { self.setState({ modal: 'export' }); }, closeModal: function () { self.setState({ modal: null }); }, nav: nav, kpis: kpis, tagSegs: tagSegs, tagLegend: tagLegend, bars: bars, grid: grid, catSegs: catSegs, catLegend: catLegend, aging: aging, live: live, heat: heat, due: due, activity: activity, actions: actions };
+  }
+}
+</script>
+</body>
+</html>
