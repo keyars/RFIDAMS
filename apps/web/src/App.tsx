@@ -10,6 +10,7 @@ import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { AssetsPage } from './pages/assets/AssetsPage';
 import { AssetDetailPage } from './pages/assets/AssetDetailPage';
 import { AssetFormPage } from './pages/assets/AssetFormPage';
+import { AssetImportPage } from './pages/assets/AssetImportPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -32,7 +33,7 @@ export function App() {
                 {/* Register */}
                 <Route path="/assets" element={<AssetsPage />} />
                 <Route path="/assets/new" element={<AssetFormPage />} />
-                <Route path="/assets/import" element={<ModulePlaceholderPage module="assets" title="Import assets" />} />
+                <Route path="/assets/import" element={<AssetImportPage />} />
                 <Route path="/assets/:id/edit" element={<AssetFormPage />} />
                 <Route path="/assets/:id/:tab?" element={<AssetDetailPage />} />
 
