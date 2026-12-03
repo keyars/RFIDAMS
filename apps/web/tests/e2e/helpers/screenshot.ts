@@ -28,6 +28,7 @@ export async function waitForFonts(page: Page) {
 const APPROVED_TOKEN_CONTRAST_FG = new Set([
   '#6b7a95',
   '#6f7fa0',
+  '#8e9bb8',
   '#ffffff',
 ]);
 

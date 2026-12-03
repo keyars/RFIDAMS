@@ -11,6 +11,9 @@ interface ModalWindowProps {
   module: ModuleKey;
   destructive?: boolean;
   width?: number;
+  topOffset?: number;
+  icon?: React.ReactNode;
+  iconBg?: string;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -26,6 +29,9 @@ export function ModalWindow({
   module,
   destructive = false,
   width = 560,
+  topOffset,
+  icon,
+  iconBg,
   footer,
   children,
 }: ModalWindowProps) {
@@ -77,12 +83,15 @@ export function ModalWindow({
   if (!open) return null;
 
   const mod = MODULES[module];
-  const tileBg = destructive ? 'var(--c-danger-bg)' : mod.tintVar;
+  const tileBg = iconBg ?? (destructive ? 'var(--c-danger-bg)' : mod.tintVar);
   const iconColor = destructive ? 'var(--c-danger)' : mod.colorVar;
 
   return (
     /* Backdrop click intentionally does nothing per 02-components.md §12 */
-    <div className={styles.backdrop}>
+    <div
+      className={styles.backdrop}
+      style={topOffset !== undefined ? { paddingTop: topOffset } : undefined}
+    >
       <div
         ref={dialogRef}
         role="dialog"
@@ -98,7 +107,7 @@ export function ModalWindow({
             style={{ background: tileBg }}
             aria-hidden="true"
           >
-            <ModuleIcon module={module} size={20} color={iconColor} />
+            {icon ?? <ModuleIcon module={module} size={20} color={iconColor} />}
           </span>
           <div className={styles.titleCol}>
             <h2 className={styles.title}>{title}</h2>

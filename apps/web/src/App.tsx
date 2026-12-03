@@ -12,6 +12,7 @@ import { AssetDetailPage } from './pages/assets/AssetDetailPage';
 import { AssetFormPage } from './pages/assets/AssetFormPage';
 import { AssetImportPage } from './pages/assets/AssetImportPage';
 import { LocationsPage } from './pages/locations/LocationsPage';
+import { MastersPage } from './pages/masters/MastersPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -39,7 +40,7 @@ export function App() {
                 <Route path="/assets/:id/:tab?" element={<AssetDetailPage />} />
 
                 <Route path="/locations/:locationId?" element={<LocationsPage />} />
-                <Route path="/masters/:list?" element={<ModulePlaceholderPage module="masters" title="Masters" />} />
+                <Route path="/masters/:list?" element={<MastersPage />} />
 
                 {/* RFID */}
                 <Route path="/tags" element={<Navigate to="/tags/print" replace />} />
