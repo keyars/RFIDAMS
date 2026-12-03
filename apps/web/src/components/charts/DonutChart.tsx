@@ -12,6 +12,8 @@ interface DonutChartProps {
   size?: number;
   radius?: number;
   strokeWidth?: number;
+  legendGap?: number;
+  gap?: number;
   ariaLabel: string;
 }
 
@@ -22,6 +24,8 @@ export function DonutChart({
   size = 140,
   radius = 54,
   strokeWidth = 16,
+  legendGap = 10,
+  gap = 18,
   ariaLabel,
 }: DonutChartProps) {
   const total = segments.reduce((sum, s) => sum + s.value, 0) || 1;
@@ -29,7 +33,7 @@ export function DonutChart({
   let offsetAcc = 0;
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap, flexWrap: 'wrap' }}>
       <svg
         width={size}
         height={size}
@@ -38,14 +42,16 @@ export function DonutChart({
         aria-label={ariaLabel}
       >
         <g transform="rotate(-90 70 70)">
-          <circle
-            cx="70"
-            cy="70"
-            r={radius}
-            fill="none"
-            stroke="var(--c-row-divider)"
-            strokeWidth={strokeWidth}
-          />
+          {centerValue && (
+            <circle
+              cx="70"
+              cy="70"
+              r={radius}
+              fill="none"
+              stroke="var(--c-row-divider)"
+              strokeWidth={strokeWidth}
+            />
+          )}
           {segments.map((seg) => {
             const len = (circumference * seg.value) / total;
             const dash = `${len.toFixed(2)} ${(circumference - len).toFixed(2)}`;
@@ -66,6 +72,7 @@ export function DonutChart({
             );
           })}
         </g>
+        {!centerValue && <circle cx="70" cy="70" r={radius - strokeWidth / 2} fill="#FFFFFF" />}
         {centerValue && (
           <text
             x="70"
@@ -94,7 +101,7 @@ export function DonutChart({
         )}
       </svg>
 
-      <div style={{ flex: '1 1 120px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ flex: '1 1 120px', display: 'flex', flexDirection: 'column', gap: legendGap }}>
         {segments.map((seg) => (
           <div
             key={seg.name}

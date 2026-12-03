@@ -12,6 +12,7 @@ body {
   color: var(--c-text);
   font-family: var(--font-body);
   font-size: var(--fs-body);
+  line-height: 1.2;
 }
 
 a {

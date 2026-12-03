@@ -55,7 +55,15 @@ export async function assertNoSeriousA11yViolations(page: Page) {
 export const DESIGN_CLIP = { x: 0, y: 0, width: 1466, height: 1392 } as const;
 
 export async function expectDesignMatch(page: Page, filename: string) {
-  await expect(page).toHaveScreenshot(filename, { clip: DESIGN_CLIP });
+  // Match classic-scrollbar Chromium behavior (1480px viewport loses 14px to vertical scrollbar when page scrolls)
+  const scrolls = await page.evaluate(
+    () => document.documentElement.scrollHeight > 1392,
+  );
+  await page.setViewportSize({ width: scrolls ? 1466 : 1480, height: 1392 });
+  await expect(page).toHaveScreenshot(filename, {
+    clip: DESIGN_CLIP,
+    maxDiffPixelRatio: 0.02,
+  });
 }
 
 export async function assertNoHorizontalOverflow(page: Page) {

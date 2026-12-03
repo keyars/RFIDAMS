@@ -6,6 +6,7 @@ import { ActivityProvider } from './context/ActivityContext';
 import { ComponentsShowcasePage } from './pages/dev/ComponentsShowcasePage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { LoginMfaSetupPage } from './pages/auth/LoginMfaSetupPage';
+import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -23,7 +24,7 @@ export function App() {
                 <Route path="/login/setup-2fa" element={<LoginMfaSetupPage />} />
 
                 {/* Dashboard */}
-                <Route path="/" element={<ModulePlaceholderPage module="dashboard" title="Dashboard" />} />
+                <Route path="/" element={<DashboardPage />} />
 
                 {/* Register */}
                 <Route path="/assets" element={<ModulePlaceholderPage module="assets" title="Asset register" />} />

@@ -26,6 +26,9 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         viewport: { width: 1480, height: 1392 },
         deviceScaleFactor: 1,
+        launchOptions: {
+          args: ['--disable-features=OverlayScrollbar'],
+        },
       },
     },
     {

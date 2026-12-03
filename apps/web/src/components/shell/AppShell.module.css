@@ -47,7 +47,6 @@
   font-weight: 800;
   font-size: 15px;
   color: var(--c-on-dark);
-  line-height: 1.25;
 }
 
 .brandSub {
@@ -173,7 +172,7 @@
   padding: 14px var(--sp-page-x);
   background: var(--c-card);
   border-bottom: 1px solid var(--c-border);
-  min-height: var(--topbar-h);
+  min-height: 71px;
 }
 
 .searchWrap {
