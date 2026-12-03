@@ -4,9 +4,18 @@ import { useAuth } from '../../context/AuthContext';
 import { ModuleIcon, UiIcon } from '../icons/Icons';
 import styles from './AppShell.module.css';
 
+export interface LiveShellStats {
+  missingCount: number;
+  handheldsScanning: number;
+  handheldsOnline: number;
+  handheldsTotal: number;
+  lastSyncAgo: string;
+}
+
 interface SidebarProps {
   activeModule?: ModuleKey;
   missingBadge?: string;
+  shellStats?: LiveShellStats | null;
 }
 
 function isModuleActive(pathname: string, key: ModuleKey): boolean {
@@ -20,9 +29,23 @@ function isModuleActive(pathname: string, key: ModuleKey): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
-export function Sidebar({ activeModule, missingBadge = '1,284' }: SidebarProps) {
+export function Sidebar({
+  activeModule,
+  missingBadge,
+  shellStats,
+}: SidebarProps) {
   const { pathname } = useLocation();
   const { hasPermission } = useAuth();
+
+  const resolvedMissingBadge =
+    shellStats !== undefined && shellStats !== null
+      ? shellStats.missingCount.toLocaleString('en-US')
+      : missingBadge ?? '1,284';
+
+  const scanningCount = shellStats ? shellStats.handheldsScanning : 3;
+  const onlineCount = shellStats ? shellStats.handheldsOnline : 14;
+  const totalDevices = shellStats ? shellStats.handheldsTotal : 18;
+  const lastSyncText = shellStats ? shellStats.lastSyncAgo : '40 s ago';
 
   return (
     <nav aria-label="Main" className={styles.sidebar}>
@@ -67,8 +90,8 @@ export function Sidebar({ activeModule, missingBadge = '1,284' }: SidebarProps) 
                     <ModuleIcon module={key} size={16} color="#FFFFFF" />
                   </span>
                   <span className={styles.navLabel}>{mod.name}</span>
-                  {mod.badgeCountKey === 'missingCount' && missingBadge && (
-                    <span className={styles.navBadge}>{missingBadge}</span>
+                  {mod.badgeCountKey === 'missingCount' && resolvedMissingBadge && (
+                    <span className={styles.navBadge}>{resolvedMissingBadge}</span>
                   )}
                 </Link>
               );
@@ -80,10 +103,12 @@ export function Sidebar({ activeModule, missingBadge = '1,284' }: SidebarProps) 
       <div className={styles.footerCard}>
         <div className={styles.footerLine}>
           <span className={styles.footerDot} aria-hidden="true" />
-          <span>3 handhelds scanning now</span>
+          <span>
+            {scanningCount} {scanningCount === 1 ? 'handheld' : 'handhelds'} scanning now
+          </span>
         </div>
         <div className={styles.footerSub}>
-          Last sync 40 s ago · 14 of 18 online
+          Last sync {lastSyncText} · {onlineCount} of {totalDevices} online
         </div>
       </div>
     </nav>

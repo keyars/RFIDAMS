@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useAuth } from './AuthContext';
 
 export interface BranchOption {
   id: string;
@@ -6,15 +7,13 @@ export interface BranchOption {
   code: string;
 }
 
-export const BRANCH_OPTIONS: BranchOption[] = [
-  { id: 'all', name: 'All branches', code: 'ALL' },
-  { id: 'dxb-hq', name: 'Dubai HQ', code: 'DXB' },
-  { id: 'auh', name: 'Abu Dhabi', code: 'AUH' },
-  { id: 'aan', name: 'Al Ain', code: 'AAN' },
-  { id: 'shj-dc', name: 'Sharjah DC', code: 'SHJ' },
-  { id: 'jafza', name: 'Jebel Ali Yard', code: 'JBL' },
-  { id: 'fjr', name: 'Fujairah Site', code: 'FJR' },
-];
+const ALL_BRANCHES_OPTION: BranchOption = {
+  id: 'all',
+  name: 'All branches',
+  code: 'ALL',
+};
+
+export const BRANCH_OPTIONS: BranchOption[] = [ALL_BRANCHES_OPTION];
 
 interface BranchContextValue {
   selectedBranch: BranchOption;
@@ -25,17 +24,54 @@ interface BranchContextValue {
 const BranchContext = createContext<BranchContextValue | null>(null);
 
 export function BranchProvider({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, user } = useAuth();
+  const [branches, setBranches] = useState<BranchOption[]>([ALL_BRANCHES_OPTION]);
   const [branchId, setBranchId] = useState('all');
+
+  useEffect(() => {
+    if (!isAuthenticated || !user) {
+      setBranches([ALL_BRANCHES_OPTION]);
+      setBranchId('all');
+      return;
+    }
+
+    let active = true;
+    fetch('/api/branches', { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          scopeAll: boolean;
+          branches: BranchOption[];
+        };
+        if (!active) return;
+        const nextList = data.scopeAll
+          ? [ALL_BRANCHES_OPTION, ...data.branches]
+          : data.branches.length > 0
+            ? data.branches
+            : [ALL_BRANCHES_OPTION];
+        setBranches(nextList);
+        setBranchId((prev) =>
+          nextList.some((b) => b.id === prev) ? prev : nextList[0].id,
+        );
+      })
+      .catch(() => {
+        // Keep current branch list on transient network error
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user?.id]);
 
   const value = useMemo<BranchContextValue>(() => {
     const selectedBranch =
-      BRANCH_OPTIONS.find((b) => b.id === branchId) ?? BRANCH_OPTIONS[0];
+      branches.find((b) => b.id === branchId) ?? branches[0] ?? ALL_BRANCHES_OPTION;
     return {
       selectedBranch,
-      branches: BRANCH_OPTIONS,
+      branches,
       setBranchId,
     };
-  }, [branchId]);
+  }, [branchId, branches]);
 
   return (
     <BranchContext.Provider value={value}>{children}</BranchContext.Provider>

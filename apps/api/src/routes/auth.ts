@@ -606,8 +606,18 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         scopePaths: auth.scopePaths,
       },
       async (client) => {
+        if (auth.scopeAll) {
+          const res = await client.query<{ id: string; code: string; name: string }>(
+            `SELECT id, code, name FROM app.branches WHERE is_active = true ORDER BY name ASC`,
+          );
+          return res.rows;
+        }
         const res = await client.query<{ id: string; code: string; name: string }>(
-          `SELECT id, code, name FROM app.branches WHERE is_active = true ORDER BY name ASC`,
+          `SELECT id, code, name
+             FROM app.branches
+            WHERE is_active = true AND id = ANY($1::uuid[])
+            ORDER BY name ASC`,
+          [auth.branchIds],
         );
         return res.rows;
       },

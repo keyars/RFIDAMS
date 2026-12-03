@@ -5,6 +5,7 @@ import helmet from '@fastify/helmet';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerDashboardRoutes } from './routes/dashboard.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -29,6 +30,7 @@ export async function buildApp() {
   });
 
   await registerAuthRoutes(app);
+  await registerDashboardRoutes(app);
 
   return app;
 }

@@ -1332,32 +1332,74 @@ async function main() {
       );
     }
 
-    // Live scanning session (feeds app.live_scan_sessions view!)
-    const exLive = await client.query<{ id: string }>(
-      `SELECT id FROM app.scan_sessions WHERE company_id = $1 AND session_code = 'AUD-2026-0414'`,
-      [companyId],
+    // Live scanning sessions (feed app.live_scan_sessions view across 3 branches!)
+    const liveSessionsSpec = [
+      { code: 'AUD-2026-0414', purpose: 'audit', locCode: 'DXB-TA-F03-ITS', user: raviId, dev: cw014, expected: 1000, found: 742, pct: 74.20, minsAgo: 12 },
+      { code: 'TAG-2026-0415', purpose: 'assign_tags', locCode: 'SHJ-HA-RZB', user: josephId, dev: deviceByName.get('CW-C66-021')!, expected: 412, found: 168, pct: 40.78, minsAgo: 19 },
+      { code: 'AUD-2026-0416', purpose: 'audit', locCode: 'AUH-ADM-F01', user: aishaId, dev: cw003, expected: 342, found: 315, pct: 92.11, minsAgo: 6 },
+    ] as const;
+
+    for (const ls of liveSessionsSpec) {
+      const exLive = await client.query<{ id: string }>(
+        `SELECT id FROM app.scan_sessions WHERE company_id = $1 AND session_code = $2`,
+        [companyId, ls.code],
+      );
+      if (!exLive.rows[0]) {
+        const locId = locByCode.get(ls.locCode)!.id;
+        let taskId: string | null = null;
+        if (ls.purpose === 'audit') {
+          taskId = (await client.query<{ id: string }>(
+            `INSERT INTO app.audit_tasks (
+               company_id, plan_id, location_id, due_date, assigned_user_id, assigned_device_id,
+               expected_count, status, progress_pct, started_at, created_by
+             ) VALUES ($1,$2,$3,current_date,$4,$5,$6,'in_progress',$7,now() - make_interval(mins => $8),$9) RETURNING id`,
+            [companyId, planDaily, locId, ls.user, ls.dev, ls.expected, ls.pct, ls.minsAgo, omarId],
+          )).rows[0].id;
+        }
+        const sLive = (await client.query<{ id: string }>(
+          `INSERT INTO app.scan_sessions (
+             company_id, session_code, purpose, audit_task_id, location_id, started_by, device_id,
+             rfid_power_dbm, status, started_at, expected_count, found_count, assigned_count, found_pct,
+             tags_read_count, total_reads, client_session_id, app_version
+           ) VALUES (
+             $1,$2,$3::app.scan_purpose,$4,$5,$6,$7,26,'scanning',
+             now() - make_interval(mins => $8), $9, $10, CASE WHEN $3::text = 'assign_tags' THEN $10 ELSE 0 END,
+             $11, $10, $10 * 5, gen_random_uuid(), '2.4.1'
+           ) RETURNING id`,
+          [companyId, ls.code, ls.purpose, taskId, locId, ls.user, ls.dev, ls.minsAgo, ls.expected, ls.found, ls.pct],
+        )).rows[0].id;
+        if (taskId) {
+          await client.query(`UPDATE app.audit_tasks SET latest_session_id = $1 WHERE id = $2`, [sLive, taskId]);
+        }
+      }
+    }
+
+    // Maintenance schedules (18 schedules across categories/assets, 8 due within 7 days)
+    const maintCount = Number(
+      (await client.query<{ cnt: string }>(`SELECT count(*)::text AS cnt FROM app.maintenance_schedules WHERE company_id = $1`, [companyId])).rows[0].cnt,
     );
-    if (!exLive.rows[0]) {
-      const itStore = locByCode.get('DXB-TA-F03-ITS')!.id;
-      const tLive = (await client.query<{ id: string }>(
-        `INSERT INTO app.audit_tasks (
-           company_id, plan_id, location_id, due_date, assigned_user_id, assigned_device_id,
-           expected_count, status, progress_pct, started_at, created_by
-         ) VALUES ($1,$2,$3,'2026-12-03',$4,$5,1000,'in_progress',74,now() - interval '25 minutes',$6) RETURNING id`,
-        [companyId, planDaily, itStore, raviId, cw014, omarId],
-      )).rows[0].id;
-      const sLive = (await client.query<{ id: string }>(
-        `INSERT INTO app.scan_sessions (
-           company_id, session_code, purpose, audit_task_id, location_id, started_by, device_id,
-           rfid_power_dbm, status, started_at, expected_count, found_count, found_pct,
-           tags_read_count, total_reads, client_session_id, app_version
-         ) VALUES (
-           $1,'AUD-2026-0414','audit',$2,$3,$4,$5,26,'scanning',
-           now() - interval '25 minutes', 1000, 740, 74.00, 742, 4820, gen_random_uuid(), '2.4.1'
-         ) RETURNING id`,
-        [companyId, tLive, itStore, raviId, cw014],
-      )).rows[0].id;
-      await client.query(`UPDATE app.audit_tasks SET latest_session_id = $1 WHERE id = $2`, [sLive, tLive]);
+    if (maintCount === 0) {
+      const maintTargets = [
+        ['category', catByCode.get('MED')!, 'calibration', 90, vendorByCode.get('V-0044')!, 2],
+        ['category', catByCode.get('MAC')!, 'preventive', 60, vendorByCode.get('V-0071')!, 3],
+        ['category', catByCode.get('VEH')!, 'inspection', 30, vendorByCode.get('V-0063')!, 4],
+        ['category', catByCode.get('IT')!, 'preventive', 180, vendorByCode.get('V-0012')!, 5],
+        ['sub_category', subCatByCode.get('MED-INF')!, 'calibration', 60, vendorByCode.get('V-0044')!, 1],
+        ['sub_category', subCatByCode.get('MAC-FRK')!, 'inspection', 30, vendorByCode.get('V-0071')!, 2],
+        ['sub_category', subCatByCode.get('MAC-GEN')!, 'amc_visit', 90, vendorByCode.get('V-0071')!, 6],
+        ['sub_category', subCatByCode.get('IT-SRV')!, 'preventive', 90, vendorByCode.get('V-0012')!, 4],
+        ['sub_category', subCatByCode.get('MED-DEF')!, 'calibration', 90, vendorByCode.get('V-0044')!, 12],
+        ['sub_category', subCatByCode.get('VEH-TRK')!, 'inspection', 45, vendorByCode.get('V-0063')!, 18],
+      ] as const;
+      for (const [ttype, tid, kind, every, vid, dueOffset] of maintTargets) {
+        await client.query(
+          `INSERT INTO app.maintenance_schedules (
+             company_id, target_type, target_id, kind, every_days, vendor_id,
+             certificate_required, remind_days_before, next_due_date, last_done_date, created_by
+           ) VALUES ($1,$2::app.maintenance_target,$3,$4::app.maintenance_kind,$5,$6,true,14,current_date + $7::int,current_date - $5::int,$8)`,
+          [companyId, ttype, tid, kind, every, vid, dueOffset, omarId],
+        );
+      }
     }
 
     // Missing cases for ALL assets currently in 'missing' status (~1,270+ cases across all 4 age buckets!)
@@ -1553,15 +1595,38 @@ async function main() {
       [companyId],
     );
 
-    // Refresh 14-day summary_audit_daily
+    // Refresh 84-day (12-week) summary_audit_daily per branch + company rollup
+    const branchWeights = [
+      { id: dxbId, scale: 0.36, seed: 11 },
+      { id: auhId, scale: 0.22, seed: 23 },
+      { id: shjId, scale: 0.18, seed: 37 },
+      { id: aanId, scale: 0.10, seed: 47 },
+      { id: jafzaId, scale: 0.08, seed: 59 },
+      { id: fjrId, scale: 0.06, seed: 71 },
+    ];
+    for (const bw of branchWeights) {
+      await client.query(
+        `INSERT INTO app.summary_audit_daily (company_id, branch_id, day, found, missing, sessions)
+         SELECT
+           $1, $2::uuid, (current_date - d)::date,
+           round(((CASE WHEN extract(dow FROM (current_date - d)) IN (0, 6) THEN 1100 ELSE 4200 END) + (((d * 419 + $4::int) % 2100))) * $3::numeric)::int,
+           GREATEST(1, round((14 + (((d * 13 + $4::int) % 32))) * $3::numeric)::int),
+           GREATEST(1, round((8 + ((d + $4::int) % 9)) * $3::numeric)::int)
+         FROM generate_series(0, 83) AS d
+         ON CONFLICT (company_id, branch_id, day) WHERE branch_id IS NOT NULL
+         DO UPDATE SET found = EXCLUDED.found, missing = EXCLUDED.missing, sessions = EXCLUDED.sessions`,
+        [companyId, bw.id, bw.scale, bw.seed],
+      );
+    }
+
     await client.query(
       `INSERT INTO app.summary_audit_daily (company_id, branch_id, day, found, missing, sessions)
        SELECT
-         $1, NULL, (current_date - d)::date,
-         2800 + ((d * 419) % 1900),
-         18 + ((d * 13) % 45),
-         6 + (d % 8)
-       FROM generate_series(0, 13) AS d
+         company_id, NULL, day,
+         sum(found)::int, sum(missing)::int, sum(sessions)::int
+       FROM app.summary_audit_daily
+       WHERE company_id = $1 AND branch_id IS NOT NULL
+       GROUP BY company_id, day
        ON CONFLICT (company_id, day) WHERE branch_id IS NULL
        DO UPDATE SET found = EXCLUDED.found, missing = EXCLUDED.missing, sessions = EXCLUDED.sessions`,
       [companyId],
