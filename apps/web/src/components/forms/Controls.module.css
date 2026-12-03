@@ -1,0 +1,159 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.label {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--c-text);
+}
+
+.required {
+  margin-left: 6px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--c-danger-fg);
+}
+
+.input,
+.select {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--c-border-input);
+  border-radius: var(--r-md);
+  background: var(--c-card);
+  color: var(--c-text);
+  font-size: var(--fs-body);
+  font-weight: 400;
+  width: 100%;
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  outline: 2px solid var(--c-primary);
+  outline-offset: -1px;
+  border-color: var(--c-primary);
+}
+
+.inputError {
+  border-color: var(--c-danger);
+}
+
+.textarea {
+  padding: 10px;
+  border: 1px solid var(--c-border-input);
+  border-radius: var(--r-md);
+  background: var(--c-card);
+  color: var(--c-text);
+  font-size: var(--fs-body);
+  resize: vertical;
+  min-height: 84px;
+  width: 100%;
+}
+
+.hint {
+  font-size: var(--fs-caption);
+  color: var(--c-text-faint);
+}
+
+.searchCard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--control-h-sm);
+  padding: 0 10px;
+  border: 1px solid var(--c-border-input);
+  border-radius: var(--r-md);
+  background: var(--c-card);
+  color: var(--c-text-muted);
+}
+
+.searchCardInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: var(--fs-small);
+  color: var(--c-text);
+}
+
+.checkLabel {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--fs-body);
+  color: var(--c-text);
+  cursor: pointer;
+}
+
+.choiceCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--c-border-input);
+  border-radius: var(--r-md);
+  background: var(--c-card);
+  cursor: pointer;
+  text-align: left;
+}
+
+.choiceCardSelected {
+  border: 2px solid var(--choice-accent, var(--c-primary));
+  background: var(--choice-tint, var(--c-primary-tint));
+  padding: 11px;
+}
+
+.choiceTitle {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--c-text);
+}
+
+.choiceSub {
+  font-size: var(--fs-caption);
+  color: var(--c-text-muted);
+  margin-top: 2px;
+}
+
+.toggle {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: var(--r-pill);
+  border: 0;
+  background: var(--c-border-input);
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 140ms ease;
+}
+
+.toggleOn {
+  background: var(--c-primary);
+}
+
+.toggleThumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--c-card);
+  box-shadow: var(--shadow-xs);
+  transform: translateX(0);
+  transition: transform 140ms ease;
+}
+
+.toggleOn .toggleThumb {
+  transform: translateX(18px);
+}

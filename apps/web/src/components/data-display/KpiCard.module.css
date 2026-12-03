@@ -1,0 +1,87 @@
+.card {
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-card);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dashboardCard {
+  padding: 16px;
+  gap: 10px;
+}
+
+.topRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--c-text-muted);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.iconTile {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-btn-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.value {
+  font-family: var(--font-heading);
+  font-size: var(--fs-kpi);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--c-text);
+}
+
+.sub {
+  font-size: var(--fs-caption);
+  color: var(--c-text-faint);
+}
+
+.bottomRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.delta {
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.deltaGood {
+  background: var(--c-success-bg);
+  color: var(--c-success-fg);
+}
+
+.deltaBad {
+  background: var(--c-danger-bg);
+  color: var(--c-danger-fg);
+}

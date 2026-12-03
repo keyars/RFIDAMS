@@ -1,0 +1,46 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip {
+  height: var(--control-h-sm);
+  padding: 0 12px;
+  border: 1px solid var(--c-border-input);
+  border-radius: var(--r-btn-sm);
+  background: var(--c-card);
+  color: var(--c-text);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip:hover {
+  background: var(--c-subtle);
+}
+
+.chipApplied {
+  background: var(--chip-tint, var(--c-primary-tint));
+  border-color: var(--chip-border, var(--c-primary));
+  color: var(--chip-text, var(--c-primary-hover));
+  font-weight: 600;
+}
+
+.chipApplied:hover {
+  background: var(--chip-tint, var(--c-primary-tint));
+}
+
+.chipAdd {
+  border-style: dashed;
+  color: var(--c-text-muted);
+}
+
+.meta {
+  margin-left: auto;
+  font-size: var(--fs-small);
+  color: var(--c-text-muted);
+}

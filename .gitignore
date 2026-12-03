@@ -1,0 +1,10 @@
+node_modules/
+dist/
+apps/web/dist/
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/blob-report/
+apps/web/playwright/.cache/
+.DS_Store
+*.log
+.env.local

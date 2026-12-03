@@ -1,0 +1,151 @@
+.wrap {
+  background: var(--c-card);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-card);
+  overflow: hidden;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+}
+
+.thead tr {
+  background: var(--c-subtle);
+  text-align: left;
+  color: var(--c-text-muted);
+}
+
+.th {
+  padding: 10px 12px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.th:first-child,
+.td:first-child {
+  padding-left: 16px;
+}
+
+.th:last-child,
+.td:last-child {
+  padding-right: 16px;
+}
+
+.thRight,
+.tdRight {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr {
+  border-top: 1px solid var(--c-row-divider);
+  background: var(--c-card);
+}
+
+.trClickable {
+  cursor: pointer;
+}
+
+.trClickable:hover {
+  background: var(--c-subtle);
+}
+
+.trSelected {
+  background: var(--c-row-selected);
+}
+
+.td {
+  padding: 10px 12px;
+  color: var(--c-text-2);
+  vertical-align: middle;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--c-row-divider);
+  background: var(--c-card);
+  font-size: var(--fs-caption);
+  color: var(--c-text-muted);
+}
+
+.pagerBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bulkBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--r-lg);
+  background: var(--c-navy);
+  color: var(--c-on-dark);
+}
+
+.bulkCount {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulkSelectAll {
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--c-sidebar-text);
+}
+
+.bulkSelectAll:hover {
+  color: var(--c-on-dark);
+}
+
+.bulkSpacer {
+  flex: 1;
+}
+
+.bulkBtn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--c-on-dark);
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.bulkBtn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--c-on-dark);
+}
+
+.bulkBtnPrimary {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+}
+
+.bulkBtnPrimary:hover {
+  background: var(--c-primary-hover);
+  border-color: var(--c-primary-hover);
+}

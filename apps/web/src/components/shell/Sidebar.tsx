@@ -1,0 +1,91 @@
+import { Link, useLocation } from 'react-router-dom';
+import { MODULES, SIDEBAR_GROUPS, type ModuleKey } from '../../config/modules';
+import { useAuth } from '../../context/AuthContext';
+import { ModuleIcon, UiIcon } from '../icons/Icons';
+import styles from './AppShell.module.css';
+
+interface SidebarProps {
+  activeModule?: ModuleKey;
+  missingBadge?: string;
+}
+
+function isModuleActive(pathname: string, key: ModuleKey): boolean {
+  if (key === 'dashboard') {
+    return pathname === '/' || pathname === '/dashboard';
+  }
+  if (key === 'users') {
+    return pathname.startsWith('/users') || pathname.startsWith('/roles');
+  }
+  const prefix = `/${key}`;
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+export function Sidebar({ activeModule, missingBadge = '1,284' }: SidebarProps) {
+  const { pathname } = useLocation();
+  const { hasPermission } = useAuth();
+
+  return (
+    <nav aria-label="Main" className={styles.sidebar}>
+      <Link to="/" className={styles.brand}>
+        <span className={styles.brandTile}>
+          <UiIcon name="antenna" size={20} color="#FFFFFF" />
+        </span>
+        <div className={styles.brandText}>
+          <span className={styles.brandTitle}>RFID Asset Management</span>
+          <span className={styles.brandSub}>Admin control panel</span>
+        </div>
+      </Link>
+
+      {SIDEBAR_GROUPS.map((group) => {
+        const visibleKeys = group.keys.filter((key) =>
+          hasPermission(MODULES[key].permission),
+        );
+        if (visibleKeys.length === 0) return null;
+
+        return (
+          <div key={group.label} className={styles.navGroup}>
+            <div className={styles.navGroupLabel}>{group.label}</div>
+            {visibleKeys.map((key) => {
+              const mod = MODULES[key];
+              const active = activeModule
+                ? activeModule === key
+                : isModuleActive(pathname, key);
+
+              return (
+                <Link
+                  key={key}
+                  to={mod.route}
+                  aria-current={active ? 'page' : undefined}
+                  className={`${styles.navItem} ${
+                    active ? styles.navItemActive : ''
+                  }`}
+                >
+                  <span
+                    className={styles.navIconTile}
+                    style={{ background: mod.colorVar }}
+                  >
+                    <ModuleIcon module={key} size={16} color="#FFFFFF" />
+                  </span>
+                  <span className={styles.navLabel}>{mod.name}</span>
+                  {mod.badgeCountKey === 'missingCount' && missingBadge && (
+                    <span className={styles.navBadge}>{missingBadge}</span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        );
+      })}
+
+      <div className={styles.footerCard}>
+        <div className={styles.footerLine}>
+          <span className={styles.footerDot} aria-hidden="true" />
+          <span>3 handhelds scanning now</span>
+        </div>
+        <div className={styles.footerSub}>
+          Last sync 40 s ago · 14 of 18 online
+        </div>
+      </div>
+    </nav>
+  );
+}

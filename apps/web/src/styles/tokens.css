@@ -1,0 +1,106 @@
+/*
+ * RFID Asset Management — Admin panel design tokens ("Cobalt Signal")
+ * Source of truth for colours, type, spacing, radii and shadows.
+ * Every value below is taken verbatim from docs/design/tokens/tokens.css.
+ * Use these variables. Never hard-code a new colour.
+ */
+
+:root {
+  /* ---------- Base ---------- */
+  --c-primary: #1F5EFF;          /* Cobalt — primary buttons, links, focus, Dashboard module */
+  --c-primary-hover: #1747C7;
+  --c-primary-tint: #EEF3FF;
+  --c-primary-tint-2: #E8EFFF;
+
+  --c-navy: #0B1B3F;             /* Sidebar background, main text, dark bulk-action bar */
+  --c-navy-raised: #13285A;      /* Sidebar footer card */
+  --c-surface: #F5F7FB;          /* App background */
+  --c-card: #FFFFFF;             /* Cards, tables, windows, top bar */
+  --c-subtle: #F7F9FC;           /* Table header row, info boxes, inner panels */
+  --c-subtle-2: #F3F5F9;         /* Close-button background */
+  --c-border: #E3E8F0;           /* Card borders, dividers */
+  --c-border-input: #D5DCE8;     /* Inputs, secondary buttons */
+  --c-row-divider: #EEF1F6;      /* Table row dividers, neutral chips */
+  --c-row-selected: #F3F6FD;     /* Selected table row */
+
+  /* ---------- Text ---------- */
+  --c-text: #0B1B3F;
+  --c-text-2: #33415C;           /* Table cell text */
+  --c-text-muted: #4A5A78;       /* Labels, secondary text */
+  --c-text-faint: #6B7A95;       /* Hints, footnotes */
+  --c-text-disabled: #8E9BB8;
+  --c-sidebar-text: #C9D3E6;
+  --c-sidebar-label: #6F7FA0;    /* Sidebar group labels (uppercase) */
+  --c-on-dark: #FFFFFF;
+
+  /* ---------- Status (badges, notices) ---------- */
+  --c-success: #16A34A;  --c-success-bg: #E7F6EC;  --c-success-fg: #126B34;
+  --c-danger:  #DC2626;  --c-danger-bg:  #FDEEEE;  --c-danger-fg:  #A61B1B;  --c-danger-btn: #B42318; --c-danger-border: #F3C1C1;
+  --c-warning: #CA8A04;  --c-warning-bg: #FEF6E0;  --c-warning-fg: #8A4B00;
+  --c-neutral-bg: #EEF1F6; --c-neutral-fg: #3B4A63;
+  --c-live: #22C55E;     /* "live" dot */
+
+  /* ---------- Module colours (hex = solid, tint = soft background, text = text on tint) ---------- */
+  --m-dashboard: #1F5EFF;  --m-dashboard-tint: #EEF3FF;  --m-dashboard-text: #1747C7;
+  --m-assets:    #0284C7;  --m-assets-tint:    #EAF5FC;  --m-assets-text:    #035C8F;
+  --m-locations: #0D9488;  --m-locations-tint: #E8F6F4;  --m-locations-text: #0B6E66;
+  --m-masters:   #CA8A04;  --m-masters-tint:   #FCF6E6;  --m-masters-text:   #855A02;
+  --m-tags:      #7C3AED;  --m-tags-tint:      #F3EEFE;  --m-tags-text:      #5B21B6;
+  --m-audits:    #16A34A;  --m-audits-tint:    #EAF7EF;  --m-audits-text:    #126B34;
+  --m-missing:   #DC2626;  --m-missing-tint:   #FDEEEE;  --m-missing-text:   #A61B1B;
+  --m-operations:#EA580C;  --m-operations-tint:#FEF1E9;  --m-operations-text:#9A3A06;
+  --m-reports:   #DB2777;  --m-reports-tint:   #FDEDF4;  --m-reports-text:   #A01A56;
+  --m-devices:   #4338CA;  --m-devices-tint:   #EEEDFB;  --m-devices-text:   #3730A3;
+  --m-users:     #A21CAF;  --m-users-tint:     #F8EBFA;  --m-users-text:     #7E1690;
+  --m-settings:  #475569;  --m-settings-tint:  #EFF2F6;  --m-settings-text:  #334155;
+  --m-activity:  #334155;  --m-activity-tint:  #EEF1F6;  --m-activity-text:  #1E293B;
+
+  /* ---------- Typography ---------- */
+  --font-heading: 'Plus Jakarta Sans', system-ui, sans-serif;  /* weights 600 / 700 / 800 */
+  --font-body: 'Inter', system-ui, sans-serif;                 /* weights 400 / 500 / 600 / 700 */
+  --font-mono: ui-monospace, 'SFMono-Regular', Consolas, monospace; /* EPC, ZPL, codes, keys */
+
+  --fs-page-title: 24px;   /* h1, heading font 800 */
+  --fs-title-lg: 20px;     /* record titles (asset, handheld, user), heading 800 */
+  --fs-window-title: 19px; /* window (modal) title, heading 800 */
+  --fs-section: 17px;      /* card titles, heading 700 */
+  --fs-card-title: 16px;   /* smaller card titles, heading 700 */
+  --fs-kpi: 26px;          /* KPI numbers, heading 800 (dashboard 28px) */
+  --fs-body: 14px;         /* inputs, buttons, body */
+  --fs-small: 13px;        /* table cells, chips, secondary buttons */
+  --fs-caption: 12px;      /* hints, table header, badges */
+  --fs-micro: 11px;        /* sidebar group label, tiny badges */
+
+  /* ---------- Spacing ---------- */
+  --sp-page-x: 32px;       /* main content side padding */
+  --sp-page-top: 24px;
+  --sp-gap-section: 16px;  /* gap between sections */
+  --sp-gap-grid: 12px;     /* gap between KPI cards */
+  --sp-card: 18px;         /* card padding (16px for compact cards) */
+  --sp-window-x: 22px;     /* window padding */
+
+  /* ---------- Radii ---------- */
+  --r-xs: 3px;    /* legend squares */
+  --r-sm: 8px;    /* sidebar icon tiles, code chips */
+  --r-btn-sm: 9px;/* small buttons, filter chips */
+  --r-md: 10px;   /* buttons, inputs, nav items */
+  --r-icon: 11px; /* window header icon */
+  --r-lg: 12px;   /* inner panels, page icon tile (44px tile uses 12px) */
+  --r-card: 14px; /* cards, tables */
+  --r-window: 18px;
+  --r-pill: 999px;/* badges, chips, progress bars, avatars */
+
+  /* ---------- Elevation ---------- */
+  --shadow-window: 0 24px 60px rgba(11, 27, 63, 0.30);
+  --shadow-popover: 0 12px 32px rgba(11, 27, 63, 0.16);
+  --shadow-xs: 0 1px 3px rgba(11, 27, 63, 0.15);
+  --backdrop: rgba(11, 27, 63, 0.50);
+
+  /* ---------- Sizes ---------- */
+  --sidebar-w: 248px;
+  --topbar-h: 68px;
+  --control-h: 40px;       /* inputs and primary buttons (42px in window footers) */
+  --control-h-sm: 36px;    /* small buttons, filter chips 34px */
+  --page-icon: 44px;
+  --content-max: 1440px;
+}

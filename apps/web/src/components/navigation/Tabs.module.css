@@ -1,0 +1,49 @@
+.tabsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.tab {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--c-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  margin-bottom: -1px;
+}
+
+.tab:hover {
+  color: var(--c-text);
+}
+
+.tabActive {
+  border-bottom-color: var(--tab-accent, var(--c-primary));
+  color: var(--tab-text, var(--c-primary-hover));
+}
+
+.tabActive:hover {
+  color: var(--tab-text, var(--c-primary-hover));
+}
+
+.trailing {
+  margin-left: 4px;
+  display: inline-flex;
+  align-items: center;
+}
