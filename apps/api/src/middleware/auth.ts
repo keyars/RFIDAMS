@@ -1,0 +1,154 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { config } from '../config.js';
+import { withAppApi, withTenantContext } from '../db.js';
+import { verifyJwt } from '../security/crypto.js';
+
+export interface AuthSessionContext {
+  sessionId: string;
+  companyId: string;
+  companyName: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  roleId: string;
+  roleName: string;
+  dataScope: 'all_branches' | 'own_branches' | 'own_locations';
+  scopeAll: boolean;
+  scopePaths: string[];
+  branchIds: string[];
+  permissions: string[];
+  mfaVerified: boolean;
+}
+
+interface AccessJwtPayload extends Record<string, unknown> {
+  typ: 'access';
+  sid: string;
+  uid: string;
+  cid: string;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    auth?: AuthSessionContext;
+  }
+}
+
+export async function loadSessionContext(sessionId: string): Promise<AuthSessionContext | null> {
+  const sess = await withAppApi(async (client) => {
+    const res = await client.query<{
+      session_id: string;
+      company_id: string;
+      user_id: string;
+      expires_at: Date;
+      mfa_passed_at: Date | null;
+      revoked_at: Date | null;
+    }>(`SELECT * FROM app.auth_find_session($1)`, [sessionId]);
+    return res.rows[0] ?? null;
+  });
+
+  if (!sess || sess.revoked_at || !sess.mfa_passed_at || new Date(sess.expires_at).getTime() <= Date.now()) {
+    return null;
+  }
+
+  return withTenantContext(
+    { companyId: sess.company_id, userId: sess.user_id, scopeAll: true },
+    async (client) => {
+      const userRes = await client.query<{
+        id: string;
+        company_id: string;
+        company_name: string;
+        full_name: string;
+        email: string;
+        role_id: string;
+        role_name: string;
+        data_scope: 'all_branches' | 'own_branches' | 'own_locations';
+        status: string;
+      }>(
+        `SELECT u.id, u.company_id, c.name AS company_name, u.full_name, u.email,
+                u.role_id, r.name AS role_name, r.data_scope, u.status
+           FROM app.users u
+           JOIN app.companies c ON c.id = u.company_id
+           JOIN app.roles r ON r.id = u.role_id
+          WHERE u.id = $1`,
+        [sess.user_id],
+      );
+      const u = userRes.rows[0];
+      if (!u || u.status !== 'active') return null;
+
+      const permRes = await client.query<{ permission_key: string }>(
+        `SELECT permission_key FROM app.role_permissions WHERE role_id = $1 ORDER BY permission_key`,
+        [u.role_id],
+      );
+
+      const scopeRes = await client.query<{
+        scope_all: boolean;
+        branch_id: string | null;
+        location_path: string | null;
+      }>(
+        `SELECT us.scope_all, us.branch_id,
+                COALESCE(loc.path::text, br_root.path::text) AS location_path
+           FROM app.user_scopes us
+           LEFT JOIN app.locations loc ON loc.id = us.location_id
+           LEFT JOIN app.branches b ON b.id = us.branch_id
+           LEFT JOIN app.locations br_root ON br_root.id = b.location_root_id
+          WHERE us.user_id = $1`,
+        [u.id],
+      );
+
+      const scopeAll =
+        u.data_scope === 'all_branches' || scopeRes.rows.some((r) => r.scope_all);
+      const branchIds = scopeRes.rows
+        .map((r) => r.branch_id)
+        .filter((x): x is string => Boolean(x));
+      const scopePaths = scopeRes.rows
+        .map((r) => r.location_path)
+        .filter((x): x is string => Boolean(x));
+
+      // Update last_seen_at softly
+      await client.query(`UPDATE app.sessions SET last_seen_at = now() WHERE id = $1`, [sessionId]);
+
+      return {
+        sessionId,
+        companyId: u.company_id,
+        companyName: u.company_name,
+        userId: u.id,
+        fullName: u.full_name,
+        email: u.email,
+        roleId: u.role_id,
+        roleName: u.role_name,
+        dataScope: u.data_scope,
+        scopeAll,
+        scopePaths,
+        branchIds,
+        permissions: permRes.rows.map((r) => r.permission_key),
+        mfaVerified: true,
+      };
+    },
+  );
+}
+
+export async function requireAuth(request: FastifyRequest, reply: FastifyReply) {
+  const token = request.cookies[config.cookieNames.access];
+  const payload = verifyJwt<AccessJwtPayload>(token);
+  if (!payload || payload.typ !== 'access' || !payload.sid) {
+    return reply.status(401).send({ error: 'Authentication required' });
+  }
+
+  const ctx = await loadSessionContext(payload.sid);
+  if (!ctx || ctx.userId !== payload.uid || ctx.companyId !== payload.cid) {
+    return reply.status(401).send({ error: 'Session expired or revoked' });
+  }
+
+  request.auth = ctx;
+}
+
+export function requirePermission(permissionKey: string) {
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!request.auth) {
+      return reply.status(401).send({ error: 'Authentication required' });
+    }
+    if (!request.auth.permissions.includes(permissionKey)) {
+      return reply.status(403).send({ error: `Missing permission: ${permissionKey}` });
+    }
+  };
+}

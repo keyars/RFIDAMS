@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const authStorageState = 'playwright/.auth/admin.json';
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
@@ -20,10 +22,17 @@ export default defineConfig({
   },
   projects: [
     {
+      name: 'setup',
+      testMatch: /auth\.setup\.ts/,
+    },
+    {
       name: 'design-parity',
+      dependencies: ['setup'],
+      testIgnore: /auth\.setup\.ts/,
       snapshotPathTemplate: '{testDir}/../../../../docs/design/screenshots/{arg}{ext}',
       use: {
         ...devices['Desktop Chrome'],
+        storageState: authStorageState,
         viewport: { width: 1480, height: 1392 },
         deviceScaleFactor: 1,
         launchOptions: {
@@ -33,8 +42,11 @@ export default defineConfig({
     },
     {
       name: 'viewport-1480',
+      dependencies: ['setup'],
+      testIgnore: /auth\.setup\.ts/,
       use: {
         ...devices['Desktop Chrome'],
+        storageState: authStorageState,
         viewport: { width: 1480, height: 1500 },
         deviceScaleFactor: 1,
       },

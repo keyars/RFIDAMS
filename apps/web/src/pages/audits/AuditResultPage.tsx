@@ -79,7 +79,7 @@ export function AuditResultPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const canViewFinancial = hasPermission('view_financial');
-  const isCounterSelf = user.name === 'Auditor team A';
+  const isCounterSelf = user?.name === 'Auditor team A';
 
   const ringCirc = 2 * Math.PI * 56;
   const ringDash = `${(ringCirc * 0.997).toFixed(1)} ${ringCirc.toFixed(1)}`;
@@ -95,7 +95,7 @@ export function AuditResultPage() {
       ...missingRows.map((m) => toSafeCsvRow([m.code, m.name, m.seen, m.where, m.who, m.value, m.decision])),
     ];
     recordActivity({
-      who: user.name,
+      who: user?.name ?? 'User',
       module: 'audits',
       summary: `Exported audit result ${id ?? 'AUD-2041'} (${rows.length - 1} missing rows, formula-safe CSV)`,
       from: 'Web admin',
@@ -113,7 +113,7 @@ export function AuditResultPage() {
     setErrorMsg(null);
     setStatusLabel('Approved');
     recordActivity({
-      who: user.name,
+      who: user?.name ?? 'User',
       module: 'audits',
       summary: `Approved audit result Floor 2 · Finance (${id ?? 'AUD-2041'})`,
       from: 'Web admin',
@@ -132,7 +132,7 @@ export function AuditResultPage() {
     setErrorMsg(null);
     setStatusLabel('Rejected');
     recordActivity({
-      who: user.name,
+      who: user?.name ?? 'User',
       module: 'audits',
       summary: `Rejected audit result Floor 2 · Finance (${id ?? 'AUD-2041'})`,
       from: 'Web admin',
@@ -192,7 +192,7 @@ export function AuditResultPage() {
               type="button"
               onClick={() => {
                 recordActivity({
-                  who: user.name,
+                  who: user?.name ?? 'User',
                   module: 'audits',
                   summary: 'Scheduled follow-up re-audit for Floor 2 · Finance (tomorrow)',
                   from: 'Web admin',

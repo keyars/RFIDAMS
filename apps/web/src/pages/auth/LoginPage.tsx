@@ -1,70 +1,188 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useActivity } from '../../context/ActivityContext';
 import { AuthSplitLayout } from './AuthSplitLayout';
+import { DevDemoUsersBar } from './DevDemoUsersBar';
 
 type LoginStep = 'login' | '2fa' | 'forgot';
+
+function sanitizeNextPath(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/login')) {
+    return '/';
+  }
+  return raw;
+}
 
 export function LoginPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { isAuthenticated, loginWithPassword, verifyMfa, forgotPassword } = useAuth();
   const { recordActivity } = useActivity();
 
   const stepParam = searchParams.get('step');
   const step: LoginStep =
     stepParam === '2fa' || stepParam === 'forgot' ? stepParam : 'login';
+  const nextPath = sanitizeNextPath(searchParams.get('next'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [showError, setShowError] = useState(searchParams.get('error') === '1');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [attemptsLeft, setAttemptsLeft] = useState(3);
   const [lockedOut, setLockedOut] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [useRecovery, setUseRecovery] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
+  const [mfaError, setMfaError] = useState<string | null>(null);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
+  const [forgotError, setForgotError] = useState<string | null>(null);
+
+  // If already authenticated with a live session and no explicit preview param, redirect straight into app
+  useEffect(() => {
+    if (isAuthenticated && !stepParam && searchParams.get('error') !== '1') {
+      navigate(nextPath, { replace: true });
+    }
+  }, [isAuthenticated, stepParam, searchParams, nextPath, navigate]);
 
   function goToStep(next: LoginStep) {
+    const preservedNext = searchParams.get('next');
     if (next === 'login') {
-      setSearchParams({});
+      setSearchParams(preservedNext ? { next: preservedNext } : {});
       setUseRecovery(false);
       setForgotSent(false);
+      setMfaError(null);
+      setForgotError(null);
     } else {
-      setSearchParams({ step: next });
+      setSearchParams(preservedNext ? { step: next, next: preservedNext } : { step: next });
       setShowError(false);
+      setErrorMessage(null);
+      setMfaError(null);
     }
   }
 
-  function handleContinue() {
-    if (lockedOut) return;
-    if (password.length > 0 && password.length < 12) {
-      const nextLeft = Math.max(0, attemptsLeft - 1);
-      setAttemptsLeft(nextLeft);
-      if (nextLeft === 0) setLockedOut(true);
+  async function handleContinue() {
+    if (lockedOut || submitting) return;
+    if (!email.trim() || !password) {
+      setErrorMessage('Enter your work email and password.');
       setShowError(true);
       return;
     }
-    goToStep('2fa');
+
+    setSubmitting(true);
+    setShowError(false);
+    setErrorMessage(null);
+    try {
+      const res = await loginWithPassword(email.trim(), password);
+      if (!res.ok) {
+        if (typeof res.attemptsLeft === 'number') setAttemptsLeft(res.attemptsLeft);
+        if (res.locked) setLockedOut(true);
+        setErrorMessage(res.error || 'Email or password is incorrect.');
+        setShowError(true);
+        return;
+      }
+
+      if (res.next === 'mfa_setup') {
+        const preservedNext = searchParams.get('next');
+        navigate(
+          preservedNext
+            ? `/login/setup-2fa?next=${encodeURIComponent(preservedNext)}`
+            : '/login/setup-2fa',
+        );
+        return;
+      }
+      goToStep('2fa');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function handleVerify() {
-    signIn(email || 'admin@company.com');
-    recordActivity({
-      who: email || 'Company Admin',
-      module: 'activity',
-      summary: 'Signed in to web admin with two-step verification',
-      from: '127.0.0.1',
-      isSecurity: true,
-    });
-    navigate('/');
+  async function handleVerify() {
+    if (submitting) return;
+    const code = useRecovery ? recoveryCode.trim() : mfaCode.trim();
+    if (!code) {
+      setMfaError(
+        useRecovery
+          ? 'Enter one of your unused recovery codes.'
+          : 'Enter the 6-digit code from your authenticator app.',
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setMfaError(null);
+    try {
+      const res = await verifyMfa(code, useRecovery);
+      if (!res.ok) {
+        setMfaError(res.error || 'Verification code is incorrect.');
+        return;
+      }
+      recordActivity({
+        who: email || 'Company Admin',
+        module: 'activity',
+        summary: 'Signed in to web admin with two-step verification',
+        from: '127.0.0.1',
+        isSecurity: true,
+      });
+      navigate(nextPath, { replace: true });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleForgotSubmit() {
+    if (submitting) return;
+    setForgotError(null);
+    if (!forgotEmail.trim()) {
+      setForgotError('Enter your work email.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await forgotPassword(forgotEmail.trim());
+      if (!res.ok) {
+        setForgotError(res.error || 'Enter a valid work email.');
+        return;
+      }
+      setForgotSent(true);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
-    <AuthSplitLayout rightAriaLabel="Sign in" cardMaxWidth={420} cardPadding={36} cardGap={22}>
+    <AuthSplitLayout
+      rightAriaLabel="Sign in"
+      cardMaxWidth={420}
+      cardPadding={36}
+      cardGap={22}
+      belowCard={
+        <DevDemoUsersBar
+          step={step}
+          activeEmail={email}
+          onFillCredentials={(demoEmail, demoPw) => {
+            setEmail(demoEmail);
+            setPassword(demoPw);
+            setShowError(false);
+            setErrorMessage(null);
+            setLockedOut(false);
+          }}
+          onFillTotp={(code) => {
+            setUseRecovery(false);
+            setMfaCode(code);
+            setMfaError(null);
+          }}
+          onFillRecovery={(code) => {
+            setUseRecovery(true);
+            setRecoveryCode(code);
+            setMfaError(null);
+          }}
+        />
+      }
+    >
       {step === 'login' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -95,9 +213,11 @@ export function LoginPage() {
                 fontWeight: 500,
               }}
             >
-              {lockedOut
-                ? 'Account is locked for 15 minutes after 5 wrong attempts.'
-                : `Email or password is incorrect. ${attemptsLeft} attempts left before the account is locked for 15 minutes.`}
+              {errorMessage
+                ? errorMessage
+                : lockedOut
+                  ? 'Account is locked for 15 minutes after 5 wrong attempts.'
+                  : `Email or password is incorrect. ${attemptsLeft} attempts left before the account is locked for 15 minutes.`}
             </div>
           )}
 
@@ -203,8 +323,8 @@ export function LoginPage() {
 
           <button
             type="button"
-            disabled={lockedOut}
-            onClick={handleContinue}
+            disabled={lockedOut || submitting}
+            onClick={() => void handleContinue()}
             style={{
               height: 48,
               border: 0,
@@ -227,7 +347,10 @@ export function LoginPage() {
           >
             <button
               type="button"
-              onClick={() => setShowError((v) => !v)}
+              onClick={() => {
+                setErrorMessage(null);
+                setShowError((v) => !v);
+              }}
               style={{
                 border: 0,
                 background: 'transparent',
@@ -363,9 +486,26 @@ export function LoginPage() {
             </label>
           )}
 
+          {mfaError && (
+            <div
+              role="alert"
+              style={{
+                padding: '12px 14px',
+                borderRadius: 'var(--r-md)',
+                background: 'var(--c-danger-bg)',
+                color: 'var(--c-danger-fg)',
+                fontSize: 13,
+                fontWeight: 500,
+              }}
+            >
+              {mfaError}
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={handleVerify}
+            disabled={submitting}
+            onClick={() => void handleVerify()}
             style={{
               height: 48,
               border: 0,
@@ -513,9 +653,25 @@ export function LoginPage() {
                   }}
                 />
               </label>
+              {forgotError && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 'var(--r-md)',
+                    background: 'var(--c-danger-bg)',
+                    color: 'var(--c-danger-fg)',
+                    fontSize: 13,
+                    fontWeight: 500,
+                  }}
+                >
+                  {forgotError}
+                </div>
+              )}
               <button
                 type="button"
-                onClick={() => setForgotSent(true)}
+                disabled={submitting}
+                onClick={() => void handleForgotSubmit()}
                 style={{
                   height: 48,
                   border: 0,

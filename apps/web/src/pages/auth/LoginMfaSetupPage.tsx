@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createShortLivedDownload } from '../../services/security';
+import { useAuth } from '../../context/AuthContext';
 import { useActivity } from '../../context/ActivityContext';
 import { AuthSplitLayout } from './AuthSplitLayout';
 
-const RECOVERY_CODES = [
+const DEFAULT_RECOVERY_CODES = [
   '4F7K-92QX',
   'M2PD-7HCW',
   'X9RT-4LBN',
@@ -19,26 +20,75 @@ const RECOVERY_CODES = [
 
 export function LoginMfaSetupPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { startMfaSetup, confirmMfaSetup } = useAuth();
   const { recordActivity } = useActivity();
 
   const step = searchParams.get('step') === 'recovery' ? 'recovery' : 'qr';
   const [showKey, setShowKey] = useState(false);
+  const [manualKey, setManualKey] = useState('JBSW Y3DP EHPK 3PXP');
+  const [hasServerChallenge, setHasServerChallenge] = useState(false);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>(DEFAULT_RECOVERY_CODES);
   const [code, setCode] = useState('');
+  const [setupError, setSetupError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    startMfaSetup().then((res) => {
+      if (!active) return;
+      if (res.ok && res.manualKey) {
+        setManualKey(res.manualKey);
+        setHasServerChallenge(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [startMfaSetup]);
+
   function goToStep(next: 'qr' | 'recovery') {
+    const preservedNext = searchParams.get('next');
     if (next === 'qr') {
-      setSearchParams({});
+      setSearchParams(preservedNext ? { next: preservedNext } : {});
     } else {
-      setSearchParams({ step: 'recovery' });
+      setSearchParams(preservedNext ? { step: 'recovery', next: preservedNext } : { step: 'recovery' });
+    }
+  }
+
+  async function handleConfirmSetup() {
+    if (submitting) return;
+    setSetupError(null);
+    if (!hasServerChallenge) {
+      // Preview mode only (no server challenge cookie; dashboard link stays gated by RequireAuth!)
+      goToStep('recovery');
+      return;
+    }
+    if (!/^\d{6}$/.test(code.trim())) {
+      setSetupError('Enter the 6-digit code from your authenticator app.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await confirmMfaSetup(code.trim());
+      if (!res.ok) {
+        setSetupError(res.error || 'That 6-digit code did not match.');
+        return;
+      }
+      if (res.recoveryCodes && res.recoveryCodes.length > 0) {
+        setRecoveryCodes(res.recoveryCodes);
+      }
+      goToStep('recovery');
+    } finally {
+      setSubmitting(false);
     }
   }
 
   function handleDownloadTxt() {
     const dl = createShortLivedDownload(
       'rfid-admin-recovery-codes.txt',
-      RECOVERY_CODES.join('\n') + '\n',
+      recoveryCodes.join('\n') + '\n',
     );
     const a = document.createElement('a');
     a.href = dl.url;
@@ -55,7 +105,7 @@ export function LoginMfaSetupPage() {
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(RECOVERY_CODES.join('\n'));
+      await navigator.clipboard.writeText(recoveryCodes.join('\n'));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -190,7 +240,7 @@ export function LoginMfaSetupPage() {
                 }}
               >
                 <span style={{ flex: 1 }}>
-                  {showKey ? 'JBSW Y3DP EHPK 3PXP' : '•••• •••• •••• ••••'}
+                  {showKey ? manualKey : '•••• •••• •••• ••••'}
                 </span>
                 <button
                   type="button"
@@ -242,9 +292,26 @@ export function LoginMfaSetupPage() {
             />
           </label>
 
+          {setupError && (
+            <div
+              role="alert"
+              style={{
+                padding: '12px 14px',
+                borderRadius: 'var(--r-md)',
+                background: 'var(--c-danger-bg)',
+                color: 'var(--c-danger-fg)',
+                fontSize: 13,
+                fontWeight: 500,
+              }}
+            >
+              {setupError}
+            </div>
+          )}
+
           <button
             type="button"
-            onClick={() => goToStep('recovery')}
+            disabled={submitting}
+            onClick={() => void handleConfirmSetup()}
             style={{
               height: 48,
               border: 0,
@@ -297,7 +364,7 @@ export function LoginMfaSetupPage() {
               letterSpacing: '0.04em',
             }}
           >
-            {RECOVERY_CODES.map((c) => (
+            {recoveryCodes.map((c) => (
               <span key={c}>{c}</span>
             ))}
           </div>

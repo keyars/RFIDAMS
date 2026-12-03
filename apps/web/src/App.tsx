@@ -3,6 +3,7 @@ import { AuthProvider } from './context/AuthContext';
 import { BranchProvider } from './context/BranchContext';
 import { JobsProvider } from './context/JobsContext';
 import { ActivityProvider } from './context/ActivityContext';
+import { RequireAuth } from './components/auth/RequireAuth';
 import { ComponentsShowcasePage } from './pages/dev/ComponentsShowcasePage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { LoginMfaSetupPage } from './pages/auth/LoginMfaSetupPage';
@@ -33,64 +34,69 @@ export function App() {
           <ActivityProvider>
             <BrowserRouter>
               <Routes>
-                <Route path="/dev/components" element={<ComponentsShowcasePage />} />
-
-                {/* Sign-in */}
+                {/* Public auth routes ONLY */}
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/login/setup-2fa" element={<LoginMfaSetupPage />} />
 
-                {/* Dashboard */}
-                <Route path="/" element={<DashboardPage />} />
+                {/* All application pages require a verified authenticated session */}
+                <Route element={<RequireAuth />}>
+                  <Route path="/dev/components" element={<ComponentsShowcasePage />} />
 
-                {/* Register */}
-                <Route path="/assets" element={<AssetsPage />} />
-                <Route path="/assets/new" element={<AssetFormPage />} />
-                <Route path="/assets/import" element={<AssetImportPage />} />
-                <Route path="/assets/:id/edit" element={<AssetFormPage />} />
-                <Route path="/assets/:id/:tab?" element={<AssetDetailPage />} />
+                  {/* Dashboard */}
+                  <Route path="/" element={<DashboardPage />} />
 
-                <Route path="/locations/:locationId?" element={<LocationsPage />} />
-                <Route path="/masters/:list?" element={<MastersPage />} />
+                  {/* Register */}
+                  <Route path="/assets" element={<AssetsPage />} />
+                  <Route path="/assets/new" element={<AssetFormPage />} />
+                  <Route path="/assets/import" element={<AssetImportPage />} />
+                  <Route path="/assets/:id/edit" element={<AssetFormPage />} />
+                  <Route path="/assets/:id/:tab?" element={<AssetDetailPage />} />
 
-                {/* RFID */}
-                <Route path="/tags" element={<Navigate to="/tags/print" replace />} />
-                <Route path="/tags/print" element={<TagsPrintPage />} />
-                <Route path="/tags/batches/:id?" element={<TagsPrintPage />} />
-                <Route path="/tags/types" element={<TagsPrintPage />} />
-                <Route path="/tags/templates/:id?" element={<TagsTemplatesPage />} />
+                  <Route path="/locations/:locationId?" element={<LocationsPage />} />
+                  <Route path="/masters/:list?" element={<MastersPage />} />
 
-                <Route path="/audits" element={<Navigate to="/audits/today" replace />} />
-                <Route path="/audits/sessions/:id" element={<AuditResultPage />} />
-                <Route path="/audits/:tab" element={<AuditsPage />} />
+                  {/* RFID */}
+                  <Route path="/tags" element={<Navigate to="/tags/print" replace />} />
+                  <Route path="/tags/print" element={<TagsPrintPage />} />
+                  <Route path="/tags/batches/:id?" element={<TagsPrintPage />} />
+                  <Route path="/tags/types" element={<TagsPrintPage />} />
+                  <Route path="/tags/templates/:id?" element={<TagsTemplatesPage />} />
 
-                <Route path="/missing" element={<Navigate to="/missing/workbench" replace />} />
-                <Route path="/missing/:tab" element={<MissingPage />} />
+                  <Route path="/audits" element={<Navigate to="/audits/today" replace />} />
+                  <Route path="/audits/sessions/:id" element={<AuditResultPage />} />
+                  <Route path="/audits/:tab" element={<AuditsPage />} />
 
-                {/* Operations */}
-                <Route path="/operations" element={<Navigate to="/operations/transfers" replace />} />
-                <Route path="/operations/transfers/:id" element={<OperationsPage />} />
-                <Route path="/operations/:tab" element={<OperationsPage />} />
+                  <Route path="/missing" element={<Navigate to="/missing/workbench" replace />} />
+                  <Route path="/missing/:tab" element={<MissingPage />} />
 
-                <Route path="/reports" element={<ReportsPage />} />
-                <Route path="/reports/saved" element={<ReportsPage />} />
-                <Route path="/reports/exports" element={<ReportsPage />} />
-                <Route path="/reports/:key" element={<ReportsPage />} />
+                  {/* Operations */}
+                  <Route path="/operations" element={<Navigate to="/operations/transfers" replace />} />
+                  <Route path="/operations/transfers/:id" element={<OperationsPage />} />
+                  <Route path="/operations/:tab" element={<OperationsPage />} />
 
-                {/* Administration */}
-                <Route path="/devices" element={<Navigate to="/devices/handhelds" replace />} />
-                <Route path="/devices/handhelds/:id" element={<DevicesPage />} />
-                <Route path="/devices/:tab" element={<DevicesPage />} />
+                  <Route path="/reports" element={<ReportsPage />} />
+                  <Route path="/reports/saved" element={<ReportsPage />} />
+                  <Route path="/reports/exports" element={<ReportsPage />} />
+                  <Route path="/reports/:key" element={<ReportsPage />} />
 
-                <Route path="/users" element={<UsersPage />} />
-                <Route path="/users/invites" element={<UsersPage />} />
-                <Route path="/users/:id" element={<UsersPage />} />
-                <Route path="/roles" element={<UsersPage />} />
-                <Route path="/roles/:id" element={<UsersPage />} />
+                  {/* Administration */}
+                  <Route path="/devices" element={<Navigate to="/devices/handhelds" replace />} />
+                  <Route path="/devices/handhelds/:id" element={<DevicesPage />} />
+                  <Route path="/devices/:tab" element={<DevicesPage />} />
 
-                <Route path="/settings" element={<Navigate to="/settings/company" replace />} />
-                <Route path="/settings/:section" element={<SettingsPage />} />
+                  <Route path="/users" element={<UsersPage />} />
+                  <Route path="/users/invites" element={<UsersPage />} />
+                  <Route path="/users/:id" element={<UsersPage />} />
+                  <Route path="/roles" element={<UsersPage />} />
+                  <Route path="/roles/:id" element={<UsersPage />} />
 
-                <Route path="/activity" element={<ActivityPage />} />
+                  <Route path="/settings" element={<Navigate to="/settings/company" replace />} />
+                  <Route path="/settings/:section" element={<SettingsPage />} />
+
+                  <Route path="/activity" element={<ActivityPage />} />
+                </Route>
+
+                {/* Catch-all routes through protected root -> redirects unauthenticated users to /login */}
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </BrowserRouter>

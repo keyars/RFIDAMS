@@ -160,8 +160,8 @@ export function TopBar() {
             onClick={toggle}
             {...aria}
           >
-            <span className={styles.avatar}>{user.initials}</span>
-            <span>{user.name}</span>
+            <span className={styles.avatar}>{user?.initials ?? 'U'}</span>
+            <span>{user?.name ?? 'Signed in'}</span>
           </button>
         )}
         items={[
@@ -186,9 +186,9 @@ export function TopBar() {
             label: 'Sign out',
             danger: true,
             dividerBefore: true,
-            onSelect: () => {
-              signOut();
-              navigate('/login');
+            onSelect: async () => {
+              await signOut();
+              navigate('/login', { replace: true });
             },
           },
         ]}

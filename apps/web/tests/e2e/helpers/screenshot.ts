@@ -2,6 +2,11 @@ import { expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 export async function waitForFonts(page: Page) {
+  await page
+    .getByText('Verifying session…')
+    .waitFor({ state: 'detached', timeout: 10000 })
+    .catch(() => {});
+  await page.locator('h1, h2').first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

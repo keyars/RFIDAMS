@@ -6,6 +6,9 @@ import {
   waitForFonts,
 } from './helpers/screenshot';
 
+// Run first-time 2FA setup tests strictly unauthenticated
+test.use({ storageState: { cookies: [], origins: [] } });
+
 test.describe('02 · First-time two-step setup', () => {
   test('matches QR setup and recovery codes screens', async ({
     page,

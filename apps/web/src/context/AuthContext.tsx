@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   ROLE_PERMISSIONS,
   type PermissionKey,
@@ -7,34 +7,75 @@ import {
 
 export interface AuthUser {
   id: string;
+  companyId: string;
+  companyName: string;
   name: string;
   email: string;
   initials: string;
   roleId: RoleId;
   roleLabel: string;
   branches: string[];
+  permissions: string[];
+  mfaVerified: boolean;
+}
+
+export interface LoginPasswordResult {
+  ok: boolean;
+  next?: 'mfa_verify' | 'mfa_setup';
+  email?: string;
+  fullName?: string;
+  error?: string;
+  locked?: boolean;
+  attemptsLeft?: number;
+}
+
+export interface MfaVerifyResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface MfaSetupStartResult {
+  ok: boolean;
+  email?: string;
+  otpauthUrl?: string;
+  manualKey?: string;
+  error?: string;
+}
+
+export interface MfaSetupConfirmResult {
+  ok: boolean;
+  recoveryCodes?: string[];
+  error?: string;
+}
+
+interface ApiUserPayload {
+  userId: string;
+  companyId: string;
+  companyName: string;
+  fullName: string;
+  email: string;
+  roleName: string;
+  scopeAll: boolean;
+  branchIds: string[];
+  permissions: string[];
   mfaVerified: boolean;
 }
 
 interface AuthContextValue {
-  user: AuthUser;
+  user: AuthUser | null;
+  isLoading: boolean;
   isAuthenticated: boolean;
+  explicitlySignedOut: boolean;
   hasPermission: (permission: PermissionKey | string) => boolean;
   setRole: (roleId: RoleId) => void;
-  signIn: (email: string) => void;
-  signOut: () => void;
+  loginWithPassword: (email: string, password: string) => Promise<LoginPasswordResult>;
+  verifyMfa: (code: string, useRecoveryCode?: boolean) => Promise<MfaVerifyResult>;
+  startMfaSetup: () => Promise<MfaSetupStartResult>;
+  confirmMfaSetup: (code: string) => Promise<MfaSetupConfirmResult>;
+  forgotPassword: (email: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  refreshSession: () => Promise<boolean>;
+  signOut: () => Promise<void>;
 }
-
-const DEFAULT_USER: AuthUser = {
-  id: 'usr-001',
-  name: 'Company Admin',
-  email: 'admin@company.com',
-  initials: 'CA',
-  roleId: 'company_admin',
-  roleLabel: 'Company Admin',
-  branches: ['all'],
-  mfaVerified: true,
-};
 
 const ROLE_LABELS: Record<RoleId, string> = {
   company_admin: 'Company Admin',
@@ -45,42 +86,319 @@ const ROLE_LABELS: Record<RoleId, string> = {
   read_only: 'Read only',
 };
 
+const PERMISSION_ALIASES: Record<string, string> = {
+  view_financial: 'asset.view_financial',
+  'assets.read': 'asset.read',
+  'assets.write': 'asset.create',
+  'assets.import': 'asset.import',
+  'locations.write': 'location.manage',
+  'masters.write': 'master.manage',
+  'tags.print': 'tag.print',
+  'tags.templates': 'tag.template_manage',
+  'audits.plan': 'audit.plan',
+  'audits.approve': 'audit.approve',
+  'missing.writeoff_request': 'writeoff.request',
+  'missing.writeoff_approve': 'writeoff.approve',
+  'operations.write': 'operation.read',
+  'reports.export': 'report.export',
+  'devices.manage': 'device.manage',
+  'devices.wipe': 'device.wipe',
+  'users.manage': 'user.manage',
+  'settings.manage': 'settings.manage',
+  'activity.read': 'activity.read',
+};
+
+function mapRoleNameToId(roleName: string): RoleId {
+  const n = roleName.toLowerCase();
+  if (n.includes('admin')) return 'company_admin';
+  if (n.includes('branch manager')) return 'branch_manager';
+  if (n.includes('finance')) return 'finance';
+  if (n.includes('store') || n.includes('tagger') || n.includes('officer')) return 'asset_officer';
+  if (n.includes('auditor')) return 'auditor';
+  return 'read_only';
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function mapApiUser(payload: ApiUserPayload): AuthUser {
+  return {
+    id: payload.userId,
+    companyId: payload.companyId,
+    companyName: payload.companyName,
+    name: payload.fullName,
+    email: payload.email,
+    initials: getInitials(payload.fullName),
+    roleId: mapRoleNameToId(payload.roleName),
+    roleLabel: payload.roleName,
+    branches: payload.scopeAll ? ['all'] : payload.branchIds,
+    permissions: payload.permissions ?? [],
+    mfaVerified: Boolean(payload.mfaVerified),
+  };
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser>(DEFAULT_USER);
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [explicitlySignedOut, setExplicitlySignedOut] = useState(false);
+
+  const fetchMe = useCallback(async (): Promise<AuthUser | null> => {
+    try {
+      const res = await fetch('/api/auth/me', {
+        method: 'GET',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { user: ApiUserPayload };
+        return mapApiUser(data.user);
+      }
+      if (res.status === 401) {
+        // Attempt silent refresh using HttpOnly refresh token cookie
+        const refRes = await fetch('/api/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (refRes.ok) {
+          const refData = (await refRes.json()) as { user: ApiUserPayload };
+          return mapApiUser(refData.user);
+        }
+      }
+    } catch {
+      // Network unreachable -> strictly fail closed (unauthenticated)
+    }
+    return null;
+  }, []);
+
+  const refreshSession = useCallback(async (): Promise<boolean> => {
+    const hydrated = await fetchMe();
+    setUser(hydrated);
+    setIsLoading(false);
+    return Boolean(hydrated && hydrated.mfaVerified);
+  }, [fetchMe]);
+
+  useEffect(() => {
+    let active = true;
+    fetchMe().then((hydrated) => {
+      if (!active) return;
+      setUser(hydrated);
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchMe]);
+
+  const loginWithPassword = useCallback(
+    async (email: string, password: string): Promise<LoginPasswordResult> => {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ email, password }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          next?: 'mfa_verify' | 'mfa_setup';
+          email?: string;
+          fullName?: string;
+          error?: string;
+          locked?: boolean;
+          attemptsLeft?: number;
+        };
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: data.error || 'Email or password is incorrect.',
+            locked: data.locked,
+            attemptsLeft: data.attemptsLeft,
+          };
+        }
+        return {
+          ok: true,
+          next: data.next,
+          email: data.email,
+          fullName: data.fullName,
+        };
+      } catch {
+        return {
+          ok: false,
+          error: 'Could not reach the authentication server. Check that the API is running.',
+        };
+      }
+    },
+    [],
+  );
+
+  const verifyMfa = useCallback(
+    async (code: string, useRecoveryCode = false): Promise<MfaVerifyResult> => {
+      try {
+        const res = await fetch('/api/auth/mfa/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ code, useRecoveryCode }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          user?: ApiUserPayload;
+          error?: string;
+        };
+        if (!res.ok || !data.user) {
+          return {
+            ok: false,
+            error: data.error || 'Verification code is incorrect.',
+          };
+        }
+        setUser(mapApiUser(data.user));
+        setExplicitlySignedOut(false);
+        setIsLoading(false);
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error: 'Could not verify code. Check your connection.',
+        };
+      }
+    },
+    [],
+  );
+
+  const startMfaSetup = useCallback(async (): Promise<MfaSetupStartResult> => {
+    try {
+      const res = await fetch('/api/auth/mfa/setup/start', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        email?: string;
+        otpauthUrl?: string;
+        manualKey?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Sign in first to set up two-step verification.' };
+      }
+      return {
+        ok: true,
+        email: data.email,
+        otpauthUrl: data.otpauthUrl,
+        manualKey: data.manualKey,
+      };
+    } catch {
+      return { ok: false, error: 'Could not reach authentication server.' };
+    }
+  }, []);
+
+  const confirmMfaSetup = useCallback(async (code: string): Promise<MfaSetupConfirmResult> => {
+    try {
+      const res = await fetch('/api/auth/mfa/setup/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ code }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        recoveryCodes?: string[];
+        user?: ApiUserPayload;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        return { ok: false, error: data.error || 'That 6-digit code did not match.' };
+      }
+      setUser(mapApiUser(data.user));
+      setExplicitlySignedOut(false);
+      setIsLoading(false);
+      return { ok: true, recoveryCodes: data.recoveryCodes ?? [] };
+    } catch {
+      return { ok: false, error: 'Could not confirm setup. Check your connection.' };
+    }
+  }, []);
+
+  const forgotPassword = useCallback(async (email: string) => {
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      if (!res.ok) return { ok: false, error: data.error || 'Enter a valid work email.' };
+      return { ok: true, message: data.message };
+    } catch {
+      return { ok: false, error: 'Could not reach authentication server.' };
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch {
+      // Clear local state regardless
+    } finally {
+      setExplicitlySignedOut(true);
+      setUser(null);
+      setIsLoading(false);
+    }
+  }, []);
 
   const value = useMemo<AuthContextValue>(() => {
-    const perms = new Set<string>(ROLE_PERMISSIONS[user.roleId]);
+    const dbPerms = new Set<string>(user?.permissions ?? []);
+    const isAuthenticated = Boolean(user && user.mfaVerified);
+
     return {
       user,
+      isLoading,
       isAuthenticated,
-      hasPermission: (permission: PermissionKey | string) =>
-        perms.has(permission),
+      explicitlySignedOut,
+      hasPermission: (permission: PermissionKey | string) => {
+        if (!user) return false;
+        if (dbPerms.has(permission)) return true;
+        const mapped = PERMISSION_ALIASES[permission];
+        if (mapped && dbPerms.has(mapped)) return true;
+        return false;
+      },
+      // Dev-only preview role switch in /dev/components when already authenticated
       setRole: (roleId: RoleId) => {
-        setUser((prev) => ({
-          ...prev,
-          roleId,
-          roleLabel: ROLE_LABELS[roleId],
-          name: ROLE_LABELS[roleId],
-          initials: ROLE_LABELS[roleId]
-            .split(' ')
-            .map((w) => w[0])
-            .join('')
-            .toUpperCase()
-            .slice(0, 2),
-        }));
+        setUser((prev) => {
+          if (!prev) return prev;
+          const fallbackPerms = ROLE_PERMISSIONS[roleId].map((p) => PERMISSION_ALIASES[p] ?? p);
+          return {
+            ...prev,
+            roleId,
+            roleLabel: ROLE_LABELS[roleId],
+            permissions: [...new Set([...ROLE_PERMISSIONS[roleId], ...fallbackPerms])],
+          };
+        });
       },
-      signIn: (email: string) => {
-        setUser((prev) => ({ ...prev, email, mfaVerified: true }));
-        setIsAuthenticated(true);
-      },
-      signOut: () => {
-        setIsAuthenticated(false);
-      },
+      loginWithPassword,
+      verifyMfa,
+      startMfaSetup,
+      confirmMfaSetup,
+      forgotPassword,
+      refreshSession,
+      signOut,
     };
-  }, [user, isAuthenticated]);
+  }, [
+    user,
+    isLoading,
+    explicitlySignedOut,
+    loginWithPassword,
+    verifyMfa,
+    startMfaSetup,
+    confirmMfaSetup,
+    forgotPassword,
+    refreshSession,
+    signOut,
+  ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

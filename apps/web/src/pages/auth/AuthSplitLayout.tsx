@@ -5,6 +5,7 @@ interface AuthSplitLayoutProps {
   cardMaxWidth?: number;
   cardPadding?: number;
   cardGap?: number;
+  belowCard?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -13,6 +14,7 @@ export function AuthSplitLayout({
   cardMaxWidth = 420,
   cardPadding = 36,
   cardGap = 22,
+  belowCard,
   children,
 }: AuthSplitLayoutProps) {
   return (
@@ -204,6 +206,7 @@ export function AuthSplitLayout({
         aria-label={rightAriaLabel}
         style={{
           flex: '1 1 420px',
+          position: 'relative',
           padding: '48px 32px',
           boxSizing: 'border-box',
           display: 'flex',
@@ -228,6 +231,23 @@ export function AuthSplitLayout({
         >
           {children}
         </div>
+        {belowCard && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 20,
+              left: 32,
+              right: 32,
+              display: 'flex',
+              justifyContent: 'center',
+              pointerEvents: 'none',
+            }}
+          >
+            <div style={{ width: '100%', maxWidth: cardMaxWidth, pointerEvents: 'auto' }}>
+              {belowCard}
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );
