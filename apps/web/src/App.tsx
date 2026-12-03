@@ -5,6 +5,7 @@ import { JobsProvider } from './context/JobsContext';
 import { ActivityProvider } from './context/ActivityContext';
 import { ComponentsShowcasePage } from './pages/dev/ComponentsShowcasePage';
 import { LoginPage } from './pages/auth/LoginPage';
+import { LoginMfaSetupPage } from './pages/auth/LoginMfaSetupPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -19,7 +20,7 @@ export function App() {
 
                 {/* Sign-in */}
                 <Route path="/login" element={<LoginPage />} />
-                <Route path="/login/setup-2fa" element={<ModulePlaceholderPage module="dashboard" title="First-time two-step setup" />} />
+                <Route path="/login/setup-2fa" element={<LoginMfaSetupPage />} />
 
                 {/* Dashboard */}
                 <Route path="/" element={<ModulePlaceholderPage module="dashboard" title="Dashboard" />} />
