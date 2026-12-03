@@ -13,6 +13,7 @@ import { AssetFormPage } from './pages/assets/AssetFormPage';
 import { AssetImportPage } from './pages/assets/AssetImportPage';
 import { LocationsPage } from './pages/locations/LocationsPage';
 import { MastersPage } from './pages/masters/MastersPage';
+import { TagsPrintPage } from './pages/tags/TagsPrintPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -44,9 +45,9 @@ export function App() {
 
                 {/* RFID */}
                 <Route path="/tags" element={<Navigate to="/tags/print" replace />} />
-                <Route path="/tags/print" element={<ModulePlaceholderPage module="tags" title="Tags & Printing" />} />
-                <Route path="/tags/batches/:id?" element={<ModulePlaceholderPage module="tags" title="Print batches" />} />
-                <Route path="/tags/types" element={<ModulePlaceholderPage module="tags" title="Tag types" />} />
+                <Route path="/tags/print" element={<TagsPrintPage />} />
+                <Route path="/tags/batches/:id?" element={<TagsPrintPage />} />
+                <Route path="/tags/types" element={<TagsPrintPage />} />
                 <Route path="/tags/templates/:id?" element={<ModulePlaceholderPage module="tags" title="ZPL templates" />} />
 
                 <Route path="/audits" element={<Navigate to="/audits/today" replace />} />
