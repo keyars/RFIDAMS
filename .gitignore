@@ -7,4 +7,6 @@ apps/web/blob-report/
 apps/web/playwright/.cache/
 .DS_Store
 *.log
+.env
 .env.local
+db/.env
