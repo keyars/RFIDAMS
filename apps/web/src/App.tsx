@@ -19,6 +19,7 @@ import { AuditsPage } from './pages/audits/AuditsPage';
 import { AuditResultPage } from './pages/audits/AuditResultPage';
 import { MissingPage } from './pages/missing/MissingPage';
 import { OperationsPage } from './pages/operations/OperationsPage';
+import { ReportsPage } from './pages/reports/ReportsPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -67,10 +68,10 @@ export function App() {
                 <Route path="/operations/transfers/:id" element={<OperationsPage />} />
                 <Route path="/operations/:tab" element={<OperationsPage />} />
 
-                <Route path="/reports" element={<ModulePlaceholderPage module="reports" title="Reports" />} />
-                <Route path="/reports/saved" element={<ModulePlaceholderPage module="reports" title="Saved and scheduled" />} />
-                <Route path="/reports/exports" element={<ModulePlaceholderPage module="reports" title="Exports" />} />
-                <Route path="/reports/:key" element={<ModulePlaceholderPage module="reports" title="Report viewer" />} />
+                <Route path="/reports" element={<ReportsPage />} />
+                <Route path="/reports/saved" element={<ReportsPage />} />
+                <Route path="/reports/exports" element={<ReportsPage />} />
+                <Route path="/reports/:key" element={<ReportsPage />} />
 
                 {/* Administration */}
                 <Route path="/devices" element={<Navigate to="/devices/handhelds" replace />} />
