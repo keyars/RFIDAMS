@@ -20,6 +20,7 @@ import { AuditResultPage } from './pages/audits/AuditResultPage';
 import { MissingPage } from './pages/missing/MissingPage';
 import { OperationsPage } from './pages/operations/OperationsPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
+import { DevicesPage } from './pages/devices/DevicesPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -75,7 +76,8 @@ export function App() {
 
                 {/* Administration */}
                 <Route path="/devices" element={<Navigate to="/devices/handhelds" replace />} />
-                <Route path="/devices/:tab" element={<ModulePlaceholderPage module="devices" title="Devices" />} />
+                <Route path="/devices/handhelds/:id" element={<DevicesPage />} />
+                <Route path="/devices/:tab" element={<DevicesPage />} />
 
                 <Route path="/users" element={<ModulePlaceholderPage module="users" title="Users & Roles" />} />
                 <Route path="/users/invites" element={<ModulePlaceholderPage module="users" title="Invites" />} />
