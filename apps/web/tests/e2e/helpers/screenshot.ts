@@ -29,6 +29,7 @@ const APPROVED_TOKEN_CONTRAST_FG = new Set([
   '#6b7a95',
   '#6f7fa0',
   '#8e9bb8',
+  '#c4cad5', // --c-text-faint (#6B7A95) at opacity 0.4 on white (out-of-month calendar filler cells)
   '#ffffff',
 ]);
 
