@@ -86,26 +86,29 @@ const ROLE_LABELS: Record<RoleId, string> = {
   read_only: 'Read only',
 };
 
-const PERMISSION_ALIASES: Record<string, string> = {
-  view_financial: 'asset.view_financial',
-  'assets.read': 'asset.read',
-  'assets.write': 'asset.create',
-  'assets.import': 'asset.import',
-  'locations.write': 'location.manage',
-  'masters.write': 'master.manage',
-  'tags.print': 'tag.print',
-  'tags.templates': 'tag.template_manage',
-  'audits.plan': 'audit.plan',
-  'audits.approve': 'audit.approve',
-  'missing.writeoff_request': 'writeoff.request',
-  'missing.writeoff_approve': 'writeoff.approve',
-  'operations.write': 'operation.read',
-  'reports.export': 'report.export',
-  'devices.manage': 'device.manage',
-  'devices.wipe': 'device.wipe',
-  'users.manage': 'user.manage',
-  'settings.manage': 'settings.manage',
-  'activity.read': 'activity.read',
+const PERMISSION_ALIASES: Record<string, string[]> = {
+  view_dashboard: ['asset.read', 'report.read', 'audit.read'],
+  view_assets: ['asset.read'],
+  edit_assets: ['asset.create', 'asset.update'],
+  view_financial: ['asset.view_financial'],
+  view_locations: ['location.read'],
+  manage_locations: ['location.manage'],
+  view_masters: ['master.read'],
+  manage_masters: ['master.manage'],
+  view_tags: ['tag.read', 'tag.print'],
+  manage_zpl_templates: ['tag.template_manage'],
+  view_audits: ['audit.read'],
+  approve_audits: ['audit.approve'],
+  view_missing: ['missing.read'],
+  approve_write_offs: ['writeoff.approve'],
+  view_operations: ['operation.read'],
+  view_reports: ['report.read'],
+  view_devices: ['device.read'],
+  wipe_devices: ['device.wipe'],
+  view_users: ['user.read'],
+  manage_users: ['user.manage', 'role.manage'],
+  manage_settings: ['settings.read', 'settings.manage'],
+  view_activity: ['activity.read'],
 };
 
 function mapRoleNameToId(roleName: string): RoleId {
@@ -363,14 +366,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!user) return false;
         if (dbPerms.has(permission)) return true;
         const mapped = PERMISSION_ALIASES[permission];
-        if (mapped && dbPerms.has(mapped)) return true;
+        if (mapped && mapped.some((k) => dbPerms.has(k))) return true;
         return false;
       },
       // Dev-only preview role switch in /dev/components when already authenticated
       setRole: (roleId: RoleId) => {
         setUser((prev) => {
           if (!prev) return prev;
-          const fallbackPerms = ROLE_PERMISSIONS[roleId].map((p) => PERMISSION_ALIASES[p] ?? p);
+          const fallbackPerms = ROLE_PERMISSIONS[roleId].flatMap((p) => PERMISSION_ALIASES[p] ?? []);
           return {
             ...prev,
             roleId,

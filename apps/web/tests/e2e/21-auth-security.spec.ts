@@ -127,5 +127,25 @@ test.describe('21 · Authentication & Route Protection Security', () => {
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('button', { name: /Sara Thomas/ })).toBeVisible();
+
+    // Verify all 13 main sidebar menu links render for Company Admin
+    const sidebar = page.getByRole('navigation', { name: 'Main' });
+    for (const label of [
+      'Dashboard',
+      'Assets',
+      'Locations',
+      'Masters',
+      'Tags & Printing',
+      'Audits',
+      'Missing',
+      'Operations',
+      'Reports',
+      'Devices',
+      'Users & Roles',
+      'Settings',
+      'Activity log',
+    ]) {
+      await expect(sidebar.getByRole('link', { name: new RegExp(label) })).toBeVisible();
+    }
   });
 });
