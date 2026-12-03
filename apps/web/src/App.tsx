@@ -22,6 +22,7 @@ import { OperationsPage } from './pages/operations/OperationsPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { DevicesPage } from './pages/devices/DevicesPage';
 import { UsersPage } from './pages/users/UsersPage';
+import { SettingsPage } from './pages/settings/SettingsPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -87,7 +88,7 @@ export function App() {
                 <Route path="/roles/:id" element={<UsersPage />} />
 
                 <Route path="/settings" element={<Navigate to="/settings/company" replace />} />
-                <Route path="/settings/:section" element={<ModulePlaceholderPage module="settings" title="Settings" />} />
+                <Route path="/settings/:section" element={<SettingsPage />} />
 
                 <Route path="/activity" element={<ModulePlaceholderPage module="activity" title="Activity log" />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
