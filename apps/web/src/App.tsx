@@ -16,6 +16,7 @@ import { MastersPage } from './pages/masters/MastersPage';
 import { TagsPrintPage } from './pages/tags/TagsPrintPage';
 import { TagsTemplatesPage } from './pages/tags/TagsTemplatesPage';
 import { AuditsPage } from './pages/audits/AuditsPage';
+import { AuditResultPage } from './pages/audits/AuditResultPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 
 export function App() {
@@ -53,7 +54,7 @@ export function App() {
                 <Route path="/tags/templates/:id?" element={<TagsTemplatesPage />} />
 
                 <Route path="/audits" element={<Navigate to="/audits/today" replace />} />
-                <Route path="/audits/sessions/:id" element={<ModulePlaceholderPage module="audits" title="Audit result" />} />
+                <Route path="/audits/sessions/:id" element={<AuditResultPage />} />
                 <Route path="/audits/:tab" element={<AuditsPage />} />
 
                 <Route path="/missing" element={<Navigate to="/missing/workbench" replace />} />
