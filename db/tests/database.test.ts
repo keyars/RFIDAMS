@@ -310,4 +310,160 @@ describe('RFIDAMS PostgreSQL Database Verification (docs/DATABASE.md)', () => {
       client.release();
     }
   });
+
+  it('enforces audit completion rule (on_hold until pending_action_count = 0 & report confirmed) and result->action matrix', async () => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const cid = (await client.query<{ id: string }>(
+        `INSERT INTO app.companies (code, name) VALUES ('TEST-HOLD', 'Audit Hold Test Co') RETURNING id`,
+      )).rows[0].id;
+      await client.query(`SELECT set_config('app.company_id', $1, true)`, [cid]);
+      await client.query(`SELECT set_config('app.scope_all', 'true', true)`);
+
+      const roleId = (await client.query<{ id: string }>(
+        `INSERT INTO app.roles (company_id, name) VALUES ($1, 'Auditor') RETURNING id`,
+        [cid],
+      )).rows[0].id;
+      const auditorId = (await client.query<{ id: string }>(
+        `INSERT INTO app.users (company_id, full_name, email, role_id, status) VALUES ($1,'Aud 1','aud@hold.test',$2,'active') RETURNING id`,
+        [cid, roleId],
+      )).rows[0].id;
+      const branchId = (await client.query<{ id: string }>(
+        `INSERT INTO app.branches (company_id, code, name) VALUES ($1,'B1','Branch 1') RETURNING id`,
+        [cid],
+      )).rows[0].id;
+      const locId = (await client.query<{ id: string }>(
+        `INSERT INTO app.locations (company_id, branch_id, code, name) VALUES ($1,$2,'L1','Room 1') RETURNING id`,
+        [cid, branchId],
+      )).rows[0].id;
+      const catId = (await client.query<{ id: string }>(
+        `INSERT INTO app.categories (company_id, code, name) VALUES ($1,'IT','IT') RETURNING id`,
+        [cid],
+      )).rows[0].id;
+      const assetId = (await client.query<{ id: string }>(
+        `INSERT INTO app.assets (company_id, asset_code, name, category_id, branch_id, location_id, barcode_value)
+         VALUES ($1,'AST-H1','Laptop H1',$2,$3,$4,'AST-H1') RETURNING id`,
+        [cid, catId, branchId, locId],
+      )).rows[0].id;
+      const devId = (await client.query<{ id: string }>(
+        `INSERT INTO app.devices (company_id, name, serial_number, model, branch_id, public_key, status)
+         VALUES ($1,'CW-H1','SN-H1','C72',$2,'pk','active') RETURNING id`,
+        [cid, branchId],
+      )).rows[0].id;
+
+      const taskId = (await client.query<{ id: string }>(
+        `INSERT INTO app.audit_tasks (company_id, location_id, due_date, assigned_user_id, status)
+         VALUES ($1,$2,'2026-12-10',$3,'on_hold') RETURNING id`,
+        [cid, locId, auditorId],
+      )).rows[0].id;
+
+      const sessId = (await client.query<{ id: string }>(
+        `INSERT INTO app.scan_sessions (
+           company_id, session_code, purpose, audit_task_id, location_id, started_by, device_id,
+           status, started_at, finished_at, report_generated_at, client_session_id
+         ) VALUES ($1,'AUD-H-1','audit',$2,$3,$4,$5,'on_hold',now() - interval '1 hour',now(),now(),gen_random_uuid())
+         RETURNING id`,
+        [cid, taskId, locId, auditorId, devId],
+      )).rows[0].id;
+      await client.query(`UPDATE app.audit_tasks SET latest_session_id = $1 WHERE id = $2`, [sessId, taskId]);
+
+      // 1. Insert unresolved missing + unknown results -> pending_action_count auto-increments to 2
+      const missingRes = await client.query<{ id: string }>(
+        `INSERT INTO app.audit_results (company_id, session_id, asset_id, epc, result, action_taken)
+         VALUES ($1,$2,$3,'EPC-M1','missing','none') RETURNING id`,
+        [cid, sessId, assetId],
+      );
+      const unknownRes = await client.query<{ id: string }>(
+        `INSERT INTO app.audit_results (company_id, session_id, epc, result, action_taken)
+         VALUES ($1,$2,'EPC-UNK1','unknown','none') RETURNING id`,
+        [cid, sessId],
+      );
+
+      const pending2 = await client.query<{ pending_action_count: number }>(
+        `SELECT pending_action_count FROM app.scan_sessions WHERE id = $1`,
+        [sessId],
+      );
+      expect(pending2.rows[0].pending_action_count).toBe(2);
+
+      // 2. Submitting session while pending_action_count > 0 must FAIL
+      await client.query('SAVEPOINT sp1');
+      await expect(
+        client.query(
+          `UPDATE app.scan_sessions
+              SET status = 'submitted', report_confirmed_by = $2, report_confirmed_at = now(), submitted_at = now()
+            WHERE id = $1`,
+          [sessId, auditorId],
+        ),
+      ).rejects.toThrow(/chk_scan_sessions_audit_completion/);
+      await client.query('ROLLBACK TO SAVEPOINT sp1');
+
+      // 3. Moving audit_task to to_review while session is on_hold must FAIL
+      await client.query('SAVEPOINT sp2');
+      await expect(
+        client.query(`UPDATE app.audit_tasks SET status = 'to_review' WHERE id = $1`, [taskId]),
+      ).rejects.toThrow(/on hold/);
+      await client.query('ROLLBACK TO SAVEPOINT sp2');
+
+      // 4. Linking unknown tag without linked_asset_id must FAIL
+      await client.query('SAVEPOINT sp3');
+      await expect(
+        client.query(
+          `UPDATE app.audit_results SET action_taken = 'linked_existing_asset' WHERE id = $1`,
+          [unknownRes.rows[0].id],
+        ),
+      ).rejects.toThrow(/chk_audit_results_linked_asset_required/);
+      await client.query('ROLLBACK TO SAVEPOINT sp3');
+
+      // 5. Invalid result -> action pair must FAIL (e.g., missing -> marked_found)
+      await client.query('SAVEPOINT sp4');
+      await expect(
+        client.query(
+          `UPDATE app.audit_results SET action_taken = 'marked_found' WHERE id = $1`,
+          [missingRes.rows[0].id],
+        ),
+      ).rejects.toThrow(/chk_audit_results_action_for_result/);
+      await client.query('ROLLBACK TO SAVEPOINT sp4');
+
+      // 6. Resolve both items -> pending_action_count drops to 0 automatically
+      await client.query(
+        `UPDATE app.audit_results SET action_taken = 'confirmed_missing', action_location_id = $2, action_by = $3, action_at = now() WHERE id = $1`,
+        [missingRes.rows[0].id, locId, auditorId],
+      );
+      await client.query(
+        `UPDATE app.audit_results SET action_taken = 'linked_existing_asset', linked_asset_id = $2, action_location_id = $3, action_by = $4, action_at = now() WHERE id = $1`,
+        [unknownRes.rows[0].id, assetId, locId, auditorId],
+      );
+
+      const pending0 = await client.query<{ pending_action_count: number }>(
+        `SELECT pending_action_count FROM app.scan_sessions WHERE id = $1`,
+        [sessId],
+      );
+      expect(pending0.rows[0].pending_action_count).toBe(0);
+
+      // 7. Submitting without report confirmation still fails
+      await client.query('SAVEPOINT sp5');
+      await expect(
+        client.query(`UPDATE app.scan_sessions SET status = 'submitted', submitted_at = now() WHERE id = $1`, [sessId]),
+      ).rejects.toThrow(/chk_scan_sessions_audit_completion/);
+      await client.query('ROLLBACK TO SAVEPOINT sp5');
+
+      // 8. Confirming report + submitting session + moving task to to_review all SUCCEED
+      await client.query(
+        `UPDATE app.scan_sessions
+            SET status = 'submitted', report_confirmed_by = $2, report_confirmed_at = now(), submitted_at = now()
+          WHERE id = $1`,
+        [sessId, auditorId],
+      );
+      await client.query(`UPDATE app.audit_tasks SET status = 'to_review', submitted_at = now() WHERE id = $1`, [taskId]);
+
+      const finalTask = await client.query<{ status: string }>(`SELECT status::text FROM app.audit_tasks WHERE id = $1`, [taskId]);
+      expect(finalTask.rows[0].status).toBe('to_review');
+
+      await client.query('ROLLBACK');
+    } finally {
+      client.release();
+    }
+  });
 });

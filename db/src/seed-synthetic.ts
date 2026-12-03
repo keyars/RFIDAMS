@@ -394,8 +394,8 @@ async function main() {
       const taskRes = await client.query<{ id: string }>(
         `INSERT INTO app.audit_tasks (
            company_id, plan_id, location_id, due_date, assigned_user_id, assigned_device_id,
-           expected_count, status, progress_pct, started_at, submitted_at, created_by
-         ) VALUES ($1, $2, $3, '2026-12-03', $4, $5, 7, 'to_review', 100, now() - interval '2 hours', now() - interval '30 minutes', $6)
+           expected_count, status, progress_pct, started_at, created_by
+         ) VALUES ($1, $2, $3, '2026-12-03', $4, $5, 7, 'in_progress', 100, now() - interval '2 hours', $6)
          RETURNING id`,
         [companyId, planRes.rows[0].id, locFloor3.id, tariqId, deviceId, adminId],
       );
@@ -403,24 +403,108 @@ async function main() {
       const sessRes = await client.query<{ id: string }>(
         `INSERT INTO app.scan_sessions (
            company_id, session_code, purpose, audit_task_id, location_id, started_by, device_id,
-           rfid_power_dbm, status, started_at, finished_at, submitted_at, duration_seconds,
+           rfid_power_dbm, status, started_at, finished_at, report_generated_at, duration_seconds,
            expected_count, found_count, missing_count, found_pct, client_session_id, app_version
          ) VALUES (
            $1, 'AUD-2026-0412', 'audit', $2, $3, $4, $5,
-           24, 'submitted', now() - interval '2 hours', now() - interval '35 minutes', now() - interval '30 minutes', 5100,
+           24, 'on_hold', now() - interval '2 hours', now() - interval '35 minutes', now() - interval '34 minutes', 5100,
            7, 6, 1, 85.71, gen_random_uuid(), '2.4.1'
          )
          RETURNING id`,
         [companyId, taskRes.rows[0].id, locFloor3.id, tariqId, deviceId],
       );
       sessionId = sessRes.rows[0].id;
-      await client.query(`UPDATE app.audit_tasks SET latest_session_id = $1 WHERE id = $2`, [sessionId, taskRes.rows[0].id]);
+
+      // Confirm missing item so pending_action_count = 0, then confirm & submit report
+      await client.query(
+        `INSERT INTO app.audit_results (
+           company_id, session_id, asset_id, epc, result, home_location_id,
+           action_taken, action_location_id, action_by, action_at, book_value
+         ) VALUES ($1, $2, $3, 'E280116060000207A1B30421', 'missing', $4, 'confirmed_missing', $4, $5, now() - interval '31 minutes', 4900.00)
+         ON CONFLICT DO NOTHING`,
+        [companyId, sessionId, assetIds.get('AST-000421'), locRoom309.id, tariqId],
+      );
 
       await client.query(
-        `INSERT INTO app.audit_results (company_id, session_id, asset_id, epc, result, home_location_id, book_value)
-         VALUES ($1, $2, $3, 'E280116060000207A1B30421', 'missing', $4, 4900.00)
-         ON CONFLICT DO NOTHING`,
-        [companyId, sessionId, assetIds.get('AST-000421'), locRoom309.id],
+        `UPDATE app.scan_sessions
+            SET status = 'submitted',
+                report_confirmed_by = $2,
+                report_confirmed_at = now() - interval '30 minutes',
+                submitted_at = now() - interval '30 minutes'
+          WHERE id = $1`,
+        [sessionId, tariqId],
+      );
+
+      await client.query(
+        `UPDATE app.audit_tasks
+            SET latest_session_id = $1, status = 'to_review', submitted_at = now() - interval '30 minutes'
+          WHERE id = $2`,
+        [sessionId, taskRes.rows[0].id],
+      );
+    } else {
+      // Ensure pre-existing AUD-2026-0412 has its missing item confirmed and report confirmed
+      await client.query(
+        `UPDATE app.audit_results
+            SET action_taken = 'confirmed_missing',
+                action_location_id = COALESCE(action_location_id, home_location_id),
+                action_by = COALESCE(action_by, $2),
+                action_at = COALESCE(action_at, now() - interval '31 minutes')
+          WHERE session_id = $1 AND result = 'missing' AND action_taken = 'none'`,
+        [sessionId, tariqId],
+      );
+      await client.query(
+        `UPDATE app.scan_sessions
+            SET status = 'submitted',
+                report_generated_at = COALESCE(report_generated_at, now() - interval '34 minutes'),
+                report_confirmed_by = COALESCE(report_confirmed_by, $2),
+                report_confirmed_at = COALESCE(report_confirmed_at, now() - interval '30 minutes'),
+                submitted_at = COALESCE(submitted_at, now() - interval '30 minutes')
+          WHERE id = $1`,
+        [sessionId, tariqId],
+      );
+      await client.query(
+        `UPDATE app.audit_tasks
+            SET status = 'to_review', submitted_at = COALESCE(submitted_at, now() - interval '30 minutes')
+          WHERE latest_session_id = $1 AND status = 'on_hold'`,
+        [sessionId],
+      );
+    }
+
+    // 10b. Second session AUD-2026-0413 currently on_hold (1 unresolved unknown tag -> pending_action_count = 1)
+    const existingHold = await client.query<{ id: string }>(
+      `SELECT id FROM app.scan_sessions WHERE company_id = $1 AND session_code = 'AUD-2026-0413'`,
+      [companyId],
+    );
+    if (!existingHold.rows[0]) {
+      const holdTask = await client.query<{ id: string }>(
+        `INSERT INTO app.audit_tasks (
+           company_id, plan_id, location_id, due_date, assigned_user_id, assigned_device_id,
+           expected_count, status, progress_pct, started_at, created_by
+         ) VALUES ($1, $2, $3, '2026-12-04', $4, $5, 48, 'on_hold', 100, now() - interval '1 hour', $6)
+         RETURNING id`,
+        [companyId, planRes.rows[0].id, locRoom312.id, tariqId, deviceId, adminId],
+      );
+      const holdSess = await client.query<{ id: string }>(
+        `INSERT INTO app.scan_sessions (
+           company_id, session_code, purpose, audit_task_id, location_id, started_by, device_id,
+           rfid_power_dbm, status, started_at, finished_at, report_generated_at, duration_seconds,
+           expected_count, found_count, unknown_count, found_pct, client_session_id, app_version
+         ) VALUES (
+           $1, 'AUD-2026-0413', 'audit', $2, $3, $4, $5,
+           22, 'on_hold', now() - interval '1 hour', now() - interval '15 minutes', now() - interval '14 minutes', 2700,
+           48, 48, 1, 100.00, gen_random_uuid(), '2.4.1'
+         )
+         RETURNING id`,
+        [companyId, holdTask.rows[0].id, locRoom312.id, tariqId, deviceId],
+      );
+      await client.query(`UPDATE app.audit_tasks SET latest_session_id = $1 WHERE id = $2`, [
+        holdSess.rows[0].id,
+        holdTask.rows[0].id,
+      ]);
+      await client.query(
+        `INSERT INTO app.audit_results (company_id, session_id, epc, result, action_taken)
+         VALUES ($1, $2, 'E280116060000207FFFF9901', 'unknown', 'none')`,
+        [companyId, holdSess.rows[0].id],
       );
     }
 
