@@ -89,6 +89,7 @@ const exportAssetsSchema = z.object({
   categoryIds: z.union([z.string(), z.array(z.string().uuid())]).optional(),
   glAccountId: z.string().optional(),
   warrantyDue: z.union([z.string(), z.number()]).optional(),
+  missingAge: z.string().optional(),
   departmentId: z.string().optional(),
   manufacturerId: z.string().optional(),
   vendorId: z.string().optional(),
@@ -383,6 +384,14 @@ interface FilterClauseResult {
 
 const VALID_TAG_STATES = new Set(['verified', 'tagged', 'printed', 'not_tagged', 'voided']);
 
+// Same buckets as the Dashboard "Missing assets by age" widget (based on open missing_cases.missing_since)
+const MISSING_AGE_SQL: Record<string, string> = {
+  '0-7': `mc.missing_since >= now() - interval '7 days'`,
+  '8-30': `mc.missing_since < now() - interval '7 days' AND mc.missing_since >= now() - interval '30 days'`,
+  '31-90': `mc.missing_since < now() - interval '30 days' AND mc.missing_since >= now() - interval '90 days'`,
+  '90-plus': `mc.missing_since < now() - interval '90 days'`,
+};
+
 function parseUuidList(raw: string | string[] | undefined): string[] {
   if (!raw) return [];
   const arr = Array.isArray(raw) ? raw : raw.split(',');
@@ -399,6 +408,7 @@ function buildAssetFilters(
     categoryIds?: string | string[];
     glAccountId?: string;
     warrantyDue?: string | number;
+    missingAge?: string;
     subCategoryId?: string;
     locationId?: string;
     departmentId?: string;
@@ -454,6 +464,11 @@ function buildAssetFilters(
     if (Number.isInteger(days) && days > 0 && days <= 3650) {
       clauses.push(`a.warranty_end BETWEEN current_date AND current_date + ${push(days)}::int`);
     }
+  }
+  if (query.missingAge && MISSING_AGE_SQL[query.missingAge]) {
+    clauses.push(
+      `EXISTS (SELECT 1 FROM app.missing_cases mc WHERE mc.asset_id = a.id AND mc.status IN ('missing', 'watching', 'write_off_requested') AND ${MISSING_AGE_SQL[query.missingAge]})`,
+    );
   }
   if (query.subCategoryId && isUuid(query.subCategoryId)) {
     clauses.push(`a.sub_category_id = ${push(query.subCategoryId)}::uuid`);
@@ -816,6 +831,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
         categoryIds?: string;
         glAccountId?: string;
         warrantyDue?: string;
+        missingAge?: string;
         subCategoryId?: string;
         locationId?: string;
         departmentId?: string;
@@ -888,6 +904,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               categoryIds: qs.categoryIds,
               glAccountId: canViewFinancial ? qs.glAccountId : undefined,
               warrantyDue: qs.warrantyDue,
+              missingAge: qs.missingAge,
               subCategoryId: qs.subCategoryId,
               locationId: qs.locationId,
               departmentId: qs.departmentId,

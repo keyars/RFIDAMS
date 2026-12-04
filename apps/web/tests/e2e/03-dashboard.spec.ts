@@ -203,5 +203,12 @@ test.describe.serial('03 · Live PostgreSQL Dashboard & Customize widgets', () =
     const chip = page.getByTestId('dashboard-other-breakdown').getByRole('link').first();
     await chip.click();
     await expect(page).toHaveURL(/\/assets\?categoryId=/);
+
+    // "Missing assets by age" bar -> Assets Missing tab filtered to that age bucket
+    await page.goto('/');
+    await waitForFonts(page);
+    await page.getByRole('link', { name: /31–90 days\s*564/ }).click();
+    await expect(page).toHaveURL(/\/assets\?view=missing&missingAge=31-90/);
+    await expect(page.getByText(/31–90 days \(564\)/)).toBeVisible();
   });
 });

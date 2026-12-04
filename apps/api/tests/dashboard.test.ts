@@ -249,7 +249,7 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
 
     for (const k of body.kpis) expect(k.to).toMatch(/^\//);
     for (const s of body.tagSegments) expect(s.to).toMatch(/^\/assets\?/);
-    for (const a of body.aging) expect(a.to).toMatch(/^\/missing\/workbench/);
+    for (const a of body.aging) expect(a.to).toMatch(/^\/assets\?view=missing&missingAge=/);
     for (const h of body.heatmap) expect(h.to).toMatch(/^\/locations\//);
     for (const g of body.glValues) expect(g.to).toMatch(/^\/assets\?glAccountId=/);
 
@@ -280,5 +280,19 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
     });
     expect(taggedRes.statusCode).toBe(200);
     expect(taggedRes.json().total).toBeGreaterThan(0);
-  }, 30_000);
+
+    // Every "Missing assets by age" bar drills into an Assets list with EXACTLY the same count
+    let agingSum = 0;
+    for (const ag of body.aging) {
+      const r = await app.inject({
+        method: 'GET',
+        url: `/api/assets?pageSize=10&${ag.to.split('?')[1]}`,
+        headers: { cookie: cookieHeader(cookies) },
+      });
+      expect(r.statusCode).toBe(200);
+      expect(r.json().total).toBe(ag.count);
+      agingSum += ag.count;
+    }
+    expect(agingSum).toBe(body.missingTotal);
+  }, 60_000);
 });

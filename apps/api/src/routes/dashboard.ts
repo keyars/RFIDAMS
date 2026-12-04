@@ -321,10 +321,10 @@ async function loadDashboardSnapshot(
     )
   ).rows[0];
   const ageCounts = [
-    { name: '0–7 days', count: Number(agingRow.b0_7), color: '#FCA5A5', to: '/missing/workbench?age=0-7' },
-    { name: '8–30 days', count: Number(agingRow.b8_30), color: '#F87171', to: '/missing/workbench?age=8-30' },
-    { name: '31–90 days', count: Number(agingRow.b31_90), color: '#DC2626', to: '/missing/workbench?age=31-90' },
-    { name: 'Over 90 days', count: Number(agingRow.b90p), color: '#991B1B', to: '/missing/workbench?age=90-plus' },
+    { name: '0–7 days', count: Number(agingRow.b0_7), color: '#FCA5A5', to: '/assets?view=missing&missingAge=0-7' },
+    { name: '8–30 days', count: Number(agingRow.b8_30), color: '#F87171', to: '/assets?view=missing&missingAge=8-30' },
+    { name: '31–90 days', count: Number(agingRow.b31_90), color: '#DC2626', to: '/assets?view=missing&missingAge=31-90' },
+    { name: 'Over 90 days', count: Number(agingRow.b90p), color: '#991B1B', to: '/assets?view=missing&missingAge=90-plus' },
   ];
   const maxAge = Math.max(...ageCounts.map((a) => a.count), 1);
   const aging = ageCounts.map((a) => ({

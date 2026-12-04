@@ -79,6 +79,7 @@ export function AssetsPage() {
   );
   const [glAccountId, setGlAccountId] = useState(searchParams.get('glAccountId') ?? '');
   const [warrantyDue, setWarrantyDue] = useState(searchParams.get('warrantyDue') ?? '');
+  const [missingAge, setMissingAge] = useState(searchParams.get('missingAge') ?? '');
   const [departmentId, setDepartmentId] = useState(
     searchParams.get('departmentId') ?? searchParams.get('locationId') ?? '',
   );
@@ -184,6 +185,7 @@ export function AssetsPage() {
         else if (categoryIds.length > 0) qs.set('categoryIds', categoryIds.join(','));
         if (glAccountId) qs.set('glAccountId', glAccountId);
         if (warrantyDue) qs.set('warrantyDue', warrantyDue);
+        if (missingAge) qs.set('missingAge', missingAge);
         if (departmentId) qs.set('departmentId', departmentId);
         if (manufacturerId) qs.set('manufacturerId', manufacturerId);
         if (vendorId) qs.set('vendorId', vendorId);
@@ -222,6 +224,7 @@ export function AssetsPage() {
       categoryIds,
       glAccountId,
       warrantyDue,
+      missingAge,
       departmentId,
       manufacturerId,
       vendorId,
@@ -480,6 +483,23 @@ export function AssetsPage() {
         },
       });
     }
+    if (missingAge) {
+      const ageLabels: Record<string, string> = {
+        '0-7': '0–7 days',
+        '8-30': '8–30 days',
+        '31-90': '31–90 days',
+        '90-plus': 'Over 90 days',
+      };
+      pills.push({
+        key: 'missingAge',
+        group: 'Missing for',
+        label: `${ageLabels[missingAge] ?? missingAge} (${(data?.total ?? 0).toLocaleString('en-US')})`,
+        onRemove: () => {
+          setMissingAge('');
+          setPage(1);
+        },
+      });
+    }
     if (selectedDepartment) {
       pills.push({
         key: 'department',
@@ -554,6 +574,8 @@ export function AssetsPage() {
     glAccountId,
     selectedGlAccount,
     warrantyDue,
+    missingAge,
+    data?.total,
     selectedDepartment,
     selectedManufacturer,
     selectedVendor,
@@ -569,6 +591,7 @@ export function AssetsPage() {
         categoryIds.length > 0 ||
         glAccountId ||
         warrantyDue ||
+        missingAge ||
         departmentId ||
         manufacturerId ||
         vendorId,
@@ -584,6 +607,7 @@ export function AssetsPage() {
     setCategoryGroupLabel('');
     setGlAccountId('');
     setWarrantyDue('');
+    setMissingAge('');
     setDepartmentId('');
     setManufacturerId('');
     setVendorId('');
@@ -800,6 +824,7 @@ export function AssetsPage() {
           categoryIds: !categoryId && categoryIds.length > 0 ? categoryIds : undefined,
           glAccountId: glAccountId || undefined,
           warrantyDue: warrantyDue || undefined,
+          missingAge: missingAge || undefined,
           departmentId: departmentId || undefined,
           manufacturerId: manufacturerId || undefined,
           vendorId: vendorId || undefined,
