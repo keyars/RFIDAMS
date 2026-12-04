@@ -157,9 +157,82 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
       method: 'POST',
       url: '/api/dashboard/export',
       headers: { cookie: cookieHeader(cookies) },
-      payload: { branchId: 'all', format: 'pdf' },
+      payload: { mode: 'all', format: 'pdf', includeGl: true },
     });
     expect(expRes.statusCode).toBe(201);
-    expect(expRes.json().id).toBeTruthy();
+    const expBody = expRes.json();
+    expect(expBody.id).toBeTruthy();
+    expect(expBody.fileName).toMatch(/^rfidams-dashboard-all-branches-\d{4}-\d{2}-\d{2}\.pdf$/);
+    expect(expBody.fileSizeBytes).toBeGreaterThan(4000);
+    expect(expBody.downloadUrl).toBe(`/api/dashboard/export/${expBody.id}/download`);
+
+    // Download the generated binary PDF and verify valid PDF header & content-type
+    const dlRes = await app.inject({
+      method: 'GET',
+      url: expBody.downloadUrl,
+      headers: { cookie: cookieHeader(cookies) },
+    });
+    expect(dlRes.statusCode).toBe(200);
+    expect(dlRes.headers['content-type']).toBe('application/pdf');
+    expect(dlRes.headers['content-disposition']).toContain(expBody.fileName);
+    expect(dlRes.rawPayload.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(dlRes.rawPayload.length).toBe(expBody.fileSizeBytes);
+  });
+
+  it('generates real PDFs for single and multiple Selected Branches and blocks out-of-scope export with 403', async () => {
+    const sara = DEV_ACCOUNTS[0];
+    const saraCookies = await loginAs(app, sara.email, sara.totpSecret!);
+
+    const branchListRes = await app.inject({
+      method: 'GET',
+      url: '/api/branches',
+      headers: { cookie: cookieHeader(saraCookies) },
+    });
+    expect(branchListRes.statusCode).toBe(200);
+    const branches: Array<{ id: string; code: string; name: string }> = branchListRes.json().branches;
+    const dxb = branches.find((b) => b.code === 'DXB')!;
+    const auh = branches.find((b) => b.code === 'AUH')!;
+
+    // Single selected branch (Dubai HQ)
+    const singleExp = await app.inject({
+      method: 'POST',
+      url: '/api/dashboard/export',
+      headers: { cookie: cookieHeader(saraCookies) },
+      payload: { mode: 'selected', branchIds: [dxb.id], format: 'pdf' },
+    });
+    expect(singleExp.statusCode).toBe(201);
+    expect(singleExp.json().fileName).toMatch(/^rfidams-dashboard-dubai-hq-/);
+    expect(singleExp.json().scopeLabel).toBe('Dubai HQ');
+
+    const singleDl = await app.inject({
+      method: 'GET',
+      url: singleExp.json().downloadUrl,
+      headers: { cookie: cookieHeader(saraCookies) },
+    });
+    expect(singleDl.statusCode).toBe(200);
+    expect(singleDl.rawPayload.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+
+    // Multi selected branches (Dubai HQ + Abu Dhabi)
+    const multiExp = await app.inject({
+      method: 'POST',
+      url: '/api/dashboard/export',
+      headers: { cookie: cookieHeader(saraCookies) },
+      payload: { mode: 'selected', branchIds: [dxb.id, auh.id], format: 'pdf' },
+    });
+    expect(multiExp.statusCode).toBe(201);
+    expect(multiExp.json().fileName).toMatch(/^rfidams-dashboard-2-branches-/);
+    expect(multiExp.json().scopeLabel).toContain('Dubai HQ');
+    expect(multiExp.json().scopeLabel).toContain('Abu Dhabi');
+
+    // Branch Manager (Omar Haddad - Dubai HQ only) cannot export Abu Dhabi -> 403
+    const omar = DEV_ACCOUNTS[1];
+    const omarCookies = await loginAs(app, omar.email, omar.totpSecret!);
+    const forbiddenExp = await app.inject({
+      method: 'POST',
+      url: '/api/dashboard/export',
+      headers: { cookie: cookieHeader(omarCookies) },
+      payload: { mode: 'selected', branchIds: [auh.id], format: 'pdf' },
+    });
+    expect(forbiddenExp.statusCode).toBe(403);
   });
 });

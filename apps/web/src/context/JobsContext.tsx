@@ -9,6 +9,8 @@ export interface BackgroundJob {
   createdAt: string;
   detail: string;
   format?: 'Excel' | 'PDF' | 'CSV' | 'ZPL' | 'JSON';
+  downloadUrl?: string;
+  fileName?: string;
 }
 
 interface JobsContextValue {

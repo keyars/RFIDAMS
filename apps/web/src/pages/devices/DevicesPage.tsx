@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -126,11 +126,12 @@ const QR_MODULES = buildEnrolQr();
 export function DevicesPage() {
   const { tab, id } = useParams<{ tab?: string; id?: string }>();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { recordActivity } = useActivity();
 
   const viewState = searchParams.get('state');
+  const modalParam = searchParams.get('modal');
   const view: DevicesView = useMemo(() => {
     if (id) return 'detail';
     if (tab === 'enrolment') return 'enrol';
@@ -139,7 +140,17 @@ export function DevicesPage() {
     return 'list';
   }, [tab, id]);
 
-  const [modal, setModal] = useState<DevicesModal>(null);
+  const [modal, setModal] = useState<DevicesModal>(() =>
+    modalParam === 'enrol' ? 'enrol' : modalParam === 'release' ? 'release' : null,
+  );
+
+  useEffect(() => {
+    if (modalParam === 'enrol') {
+      setModal('enrol');
+    } else if (modalParam === 'release') {
+      setModal('release');
+    }
+  }, [modalParam]);
   const [disableMode, setDisableMode] = useState<'disable' | 'wipe'>('disable');
   const [disableReason, setDisableReason] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -196,7 +207,16 @@ export function DevicesPage() {
       });
       setFeedback('Rollout started for signed APK 2.5.0 to Pilot group (4 handhelds).');
     }
+    closeModal();
+  };
+
+  const closeModal = () => {
     setModal(null);
+    if (searchParams.has('modal')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('modal');
+      setSearchParams(next, { replace: true });
+    }
   };
 
   const modalTitle =
@@ -979,7 +999,7 @@ export function DevicesPage() {
       {/* Modals: Enrol handheld, Disable or wipe, Upload APK */}
       <ModalWindow
         open={modal !== null}
-        onClose={() => setModal(null)}
+        onClose={closeModal}
         module="devices"
         destructive={modal === 'disable'}
         title={modalTitle}
@@ -990,7 +1010,7 @@ export function DevicesPage() {
           <>
             <button
               type="button"
-              onClick={() => setModal(null)}
+              onClick={closeModal}
               style={{
                 height: 42,
                 padding: '0 16px',

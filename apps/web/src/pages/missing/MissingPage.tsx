@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -133,12 +133,13 @@ const WRITEOFFS = [
 
 export function MissingPage() {
   const { tab } = useParams<{ tab?: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const { recordActivity } = useActivity();
 
   const viewState = searchParams.get('state');
+  const modalParam = searchParams.get('modal');
   const activeTab: MissingTab = useMemo(() => {
     if (tab === 'watchlists' || tab === 'recovered' || tab === 'write-offs') return tab;
     return 'workbench';
@@ -146,7 +147,17 @@ export function MissingPage() {
 
   const [ageFilter, setAgeFilter] = useState<AgeBucket>('All');
   const [selectedCodes, setSelectedCodes] = useState<string[]>(['AST-001902', 'AST-001915']);
-  const [modal, setModal] = useState<MissingModal>(null);
+  const [modal, setModal] = useState<MissingModal>(() =>
+    modalParam === 'new-watchlist' ? 'watch' : modalParam === 'write-off' ? 'write' : null,
+  );
+
+  useEffect(() => {
+    if (modalParam === 'new-watchlist') {
+      setModal('watch');
+    } else if (modalParam === 'write-off') {
+      setModal('write');
+    }
+  }, [modalParam]);
   const [watchScope, setWatchScope] = useState<'selected' | 'filter'>('selected');
   const [writeOffReason, setWriteOffReason] = useState('Not found after repeated audits');
   const [writeOffNotes, setWriteOffNotes] = useState('');
@@ -930,7 +941,14 @@ export function MissingPage() {
       {/* Modals: New watchlist & Request write-off */}
       <ModalWindow
         open={modal !== null}
-        onClose={() => setModal(null)}
+        onClose={() => {
+          setModal(null);
+          if (searchParams.has('modal')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('modal');
+            setSearchParams(next, { replace: true });
+          }
+        }}
         module="missing"
         title={modal === 'watch' ? 'New watchlist' : 'Request write-off'}
         subtitle={modal === 'watch' ? 'Every handheld scan checks the list' : '2 missing assets'}

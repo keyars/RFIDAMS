@@ -13,7 +13,9 @@ import { BarChart } from '../../components/charts/BarChart';
 import { RingProgress } from '../../components/charts/RingProgress';
 import { CardSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
+import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { ModuleIcon, UiIcon } from '../../components/icons/Icons';
+import styles from './DashboardPage.module.css';
 
 interface DashboardApiResponse {
   branch: { id: string; name: string };
@@ -149,7 +151,7 @@ function formatTodayDate(): string {
 export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, hasPermission } = useAuth();
-  const { selectedBranch } = useBranch();
+  const { selectedBranch, branches } = useBranch();
   const { enqueueJob } = useJobs();
   const { recordActivity } = useActivity();
 
@@ -159,7 +161,15 @@ export function DashboardPage() {
   const [visible, setVisible] = useState<Record<string, boolean>>(defaultVisibility);
   const [savingLayout, setSavingLayout] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<'all' | 'selected'>('all');
+  const [exportBranchIds, setExportBranchIds] = useState<string[]>([]);
+  const [exportIncludeGl, setExportIncludeGl] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const hasAllScope = branches.some((b) => b.id === 'all');
+  const selectableBranches = branches.filter((b) => b.id !== 'all');
 
   const [data, setData] = useState<DashboardApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -271,36 +281,101 @@ export function DashboardPage() {
     await saveLayout(def, 'Company Admin');
   }
 
+  function openExportModal() {
+    setExportError(null);
+    if (selectedBranch.id === 'all' && hasAllScope) {
+      setExportMode('all');
+      setExportBranchIds(selectableBranches.length > 0 ? [selectableBranches[0].id] : []);
+    } else {
+      setExportMode('selected');
+      setExportBranchIds(
+        selectedBranch.id !== 'all'
+          ? [selectedBranch.id]
+          : selectableBranches.length > 0
+          ? [selectableBranches[0].id]
+          : [],
+      );
+    }
+    setExportIncludeGl(Boolean(canViewFinancial && visible.gl));
+    setExportModalOpen(true);
+  }
+
+  function toggleExportBranch(id: string) {
+    setExportBranchIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }
+
   async function handleExport() {
     if (exporting) return;
+    if (exportMode === 'selected' && exportBranchIds.length === 0) {
+      setExportError('Select at least one branch to export.');
+      return;
+    }
     setExporting(true);
+    setExportError(null);
     try {
       const res = await fetch('/api/dashboard/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ branchId: selectedBranch.id, format: 'pdf' }),
+        body: JSON.stringify({
+          mode: exportMode,
+          branchIds: exportMode === 'selected' ? exportBranchIds : ['all'],
+          includeGl: canViewFinancial ? exportIncludeGl : false,
+          format: 'pdf',
+        }),
       });
-      if (!res.ok) throw new Error('Failed to create export.');
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? 'Failed to generate dashboard PDF.');
+      }
+      const created = (await res.json()) as {
+        id: string;
+        fileName: string;
+        fileSizeBytes: number;
+        scopeLabel: string;
+        downloadUrl: string;
+      };
+
+      // Fetch real PDF bytes and trigger immediate browser download
+      const dlRes = await fetch(created.downloadUrl, { credentials: 'include' });
+      if (!dlRes.ok) {
+        throw new Error('PDF was generated but download failed. Retry from Background jobs.');
+      }
+      const pdfBlob = await dlRes.blob();
+      const blobUrl = URL.createObjectURL(pdfBlob);
+      const anchor = document.createElement('a');
+      anchor.href = blobUrl;
+      anchor.download = created.fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+
+      const kb = Math.max(1, Math.round(created.fileSizeBytes / 1024));
       enqueueJob({
-        title: `Dashboard summary · ${selectedBranch.name}`,
+        title: `Dashboard PDF · ${created.scopeLabel}`,
         kind: 'export',
         status: 'ready',
         progress: 100,
-        detail: 'PDF · saved in exports · signed link expires in 5 min',
+        detail: `PDF · ${kb} KB · ${created.fileName}`,
         format: 'PDF',
+        downloadUrl: created.downloadUrl,
+        fileName: created.fileName,
       });
       recordActivity({
         who: user?.name ?? 'User',
         module: 'dashboard',
-        summary: `Exported dashboard summary (${selectedBranch.name})`,
+        summary: `Exported dashboard PDF (${created.scopeLabel})`,
         from: '127.0.0.1',
       });
-      setToast(`Dashboard PDF export queued for ${selectedBranch.name}.`);
-      window.setTimeout(() => setToast(null), 3500);
+      setExportModalOpen(false);
+      setToast(`Dashboard PDF downloaded (${created.scopeLabel} · ${kb} KB).`);
+      window.setTimeout(() => setToast(null), 5000);
       void loadDashboard(selectedBranch.id);
     } catch (err) {
-      setError((err as Error).message);
+      setExportError((err as Error).message);
     } finally {
       setExporting(false);
     }
@@ -364,7 +439,7 @@ export function DashboardPage() {
             <button
               type="button"
               disabled={exporting}
-              onClick={() => void handleExport()}
+              onClick={openExportModal}
               style={{
                 height: 40,
                 padding: '0 16px',
@@ -373,9 +448,10 @@ export function DashboardPage() {
                 background: 'var(--c-card)',
                 font: '600 14px var(--font-body)',
                 color: 'var(--c-text)',
+                cursor: 'pointer',
               }}
             >
-              {exporting ? 'Exporting…' : 'Export'}
+              {exporting ? 'Exporting…' : 'Export PDF'}
             </button>
             <button
               type="button"
@@ -434,13 +510,7 @@ export function DashboardPage() {
         ) : data ? (
           <>
             {visible.kpis && (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                  gap: 16,
-                }}
-              >
+              <div className={styles.kpiGrid} data-testid="dashboard-kpi-grid">
                 {data.kpis.map((k) => (
                   <DashboardKpiCard
                     key={k.label}
@@ -610,11 +680,8 @@ export function DashboardPage() {
                     Quick actions
                   </h2>
                   <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                      gap: 10,
-                    }}
+                    className={styles.quickActionsGrid}
+                    data-testid="dashboard-quick-actions-grid"
                   >
                     {QUICK_ACTIONS.map((a) => {
                       const mod = MODULES[a.module];
@@ -1465,6 +1532,287 @@ export function DashboardPage() {
           </aside>
         </>
       )}
+
+      <ModalWindow
+        open={exportModalOpen}
+        onClose={() => {
+          if (!exporting) setExportModalOpen(false);
+        }}
+        module="dashboard"
+        title="Export Dashboard PDF"
+        subtitle="Generates a formatted A4 landscape PDF directly from live PostgreSQL metrics"
+        width={560}
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => setExportModalOpen(false)}
+              style={{
+                height: 40,
+                padding: '0 16px',
+                border: '1px solid var(--c-border-input)',
+                borderRadius: 'var(--r-md)',
+                background: 'var(--c-card)',
+                font: '600 14px var(--font-body)',
+                color: 'var(--c-text)',
+                cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={exporting || (exportMode === 'selected' && exportBranchIds.length === 0)}
+              onClick={() => void handleExport()}
+              style={{
+                height: 40,
+                padding: '0 18px',
+                border: 0,
+                borderRadius: 'var(--r-md)',
+                background: 'var(--c-primary)',
+                font: '600 14px var(--font-body)',
+                color: 'var(--c-on-dark)',
+                opacity: exporting || (exportMode === 'selected' && exportBranchIds.length === 0) ? 0.6 : 1,
+                cursor: exporting ? 'wait' : 'pointer',
+              }}
+            >
+              {exporting ? 'Generating PDF…' : 'Download PDF'}
+            </button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {exportError && (
+            <div
+              role="alert"
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--r-md)',
+                background: 'var(--c-danger-bg)',
+                color: 'var(--c-danger-fg)',
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              {exportError}
+            </div>
+          )}
+
+          <fieldset
+            style={{
+              margin: 0,
+              padding: 0,
+              border: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
+            <legend style={{ fontSize: 13, fontWeight: 700, color: 'var(--c-text)', marginBottom: 6 }}>
+              Branch scope
+            </legend>
+
+            {hasAllScope && (
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  padding: '11px 12px',
+                  borderRadius: 'var(--r-md)',
+                  border: exportMode === 'all' ? '2px solid var(--c-primary)' : '1px solid var(--c-border-input)',
+                  background: exportMode === 'all' ? 'var(--c-primary-tint)' : 'var(--c-card)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="radio"
+                  name="dashboard-export-scope"
+                  checked={exportMode === 'all'}
+                  onChange={() => {
+                    setExportMode('all');
+                    setExportError(null);
+                  }}
+                  style={{ marginTop: 3 }}
+                />
+                <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <strong style={{ fontSize: 14, color: 'var(--c-text)' }}>
+                    All branches ({selectableBranches.length})
+                  </strong>
+                  <span style={{ fontSize: 12, color: 'var(--c-text-muted)' }}>
+                    Company-wide executive dashboard across every active branch
+                  </span>
+                </span>
+              </label>
+            )}
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 10,
+                padding: '11px 12px',
+                borderRadius: 'var(--r-md)',
+                border: exportMode === 'selected' ? '2px solid var(--c-primary)' : '1px solid var(--c-border-input)',
+                background: exportMode === 'selected' ? 'var(--c-primary-tint)' : 'var(--c-card)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="radio"
+                name="dashboard-export-scope"
+                checked={exportMode === 'selected'}
+                onChange={() => {
+                  setExportMode('selected');
+                  if (exportBranchIds.length === 0 && selectableBranches.length > 0) {
+                    setExportBranchIds([selectableBranches[0].id]);
+                  }
+                  setExportError(null);
+                }}
+                style={{ marginTop: 3 }}
+              />
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <strong style={{ fontSize: 14, color: 'var(--c-text)' }}>Selected branches</strong>
+                <span style={{ fontSize: 12, color: 'var(--c-text-muted)' }}>
+                  Choose one or more branches to aggregate into this PDF report
+                </span>
+              </span>
+            </label>
+          </fieldset>
+
+          {exportMode === 'selected' && (
+            <div
+              style={{
+                padding: 12,
+                borderRadius: 'var(--r-md)',
+                border: '1px solid var(--c-border)',
+                background: 'var(--c-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-text-muted)' }}>
+                  Select branches ({exportBranchIds.length} of {selectableBranches.length})
+                </span>
+                {selectableBranches.length > 1 && (
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => setExportBranchIds(selectableBranches.map((b) => b.id))}
+                      style={{
+                        border: 0,
+                        background: 'transparent',
+                        color: 'var(--c-primary)',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      Select all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExportBranchIds([])}
+                      style={{
+                        border: 0,
+                        background: 'transparent',
+                        color: 'var(--c-text-muted)',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: 8,
+                }}
+              >
+                {selectableBranches.map((b) => {
+                  const checked = exportBranchIds.includes(b.id);
+                  return (
+                    <label
+                      key={b.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        padding: '8px 10px',
+                        borderRadius: 'var(--r-sm)',
+                        border: checked ? '1px solid var(--c-primary)' : '1px solid var(--c-border)',
+                        background: 'var(--c-card)',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        color: 'var(--c-text)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={selectableBranches.length === 1 && checked}
+                        onChange={() => toggleExportBranch(b.id)}
+                      />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {b.name}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {canViewFinancial && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 13,
+                fontWeight: 600,
+                color: 'var(--c-text)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={exportIncludeGl}
+                onChange={(e) => setExportIncludeGl(e.target.checked)}
+              />
+              Include Value by GL account (Finance)
+            </label>
+          )}
+
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: 'var(--r-md)',
+              background: 'var(--c-subtle)',
+              border: '1px solid var(--c-row-divider)',
+              fontSize: 12,
+              color: 'var(--c-text-muted)',
+              lineHeight: 1.45,
+            }}
+          >
+            <strong style={{ color: 'var(--c-text)' }}>Report format:</strong> 2-page A4 Landscape PDF
+            matching the Dashboard layout — 6 KPI cards, Tagging progress donut, 14-day audit bar chart,
+            Missing by age, Category breakdown, 12-week branch heatmap, Live scan sessions, Due soon &amp; Recent activity.
+          </div>
+        </div>
+      </ModalWindow>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -157,11 +157,12 @@ const PLAN_TYPES = [
 
 export function AuditsPage() {
   const { tab } = useParams<{ tab?: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { recordActivity } = useActivity();
 
   const viewState = searchParams.get('state');
+  const modalParam = searchParams.get('modal');
 
   const activeTab: AuditsTab = useMemo(() => {
     if (tab === 'plans' || tab === 'calendar' || tab === 'review' || tab === 'board') return tab;
@@ -170,7 +171,17 @@ export function AuditsPage() {
 
   const [branchFilter, setBranchFilter] = useState<'All branches' | 'Dubai HQ' | 'Abu Dhabi'>('All branches');
   const [statusFilter, setStatusFilter] = useState<'All statuses' | 'In progress' | 'To review' | 'Overdue'>('All statuses');
-  const [modal, setModal] = useState<AuditModal>(null);
+  const [modal, setModal] = useState<AuditModal>(() =>
+    modalParam === 'new-plan' ? 'plan' : modalParam === 'assign' ? 'assign' : null,
+  );
+
+  useEffect(() => {
+    if (modalParam === 'new-plan') {
+      setModal('plan');
+    } else if (modalParam === 'assign') {
+      setModal('assign');
+    }
+  }, [modalParam]);
   const [planName, setPlanName] = useState('');
   const [planType, setPlanType] = useState('Cycle count');
   const [ruleApprove, setRuleApprove] = useState(true);
@@ -1162,7 +1173,14 @@ export function AuditsPage() {
       {/* Modals: New/Edit audit plan & Assign tasks */}
       <ModalWindow
         open={modal !== null}
-        onClose={() => setModal(null)}
+        onClose={() => {
+          setModal(null);
+          if (searchParams.has('modal')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('modal');
+            setSearchParams(next, { replace: true });
+          }
+        }}
         module="audits"
         title={modalTitle}
         subtitle={modalSub}

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import {
   assertNoHorizontalOverflow,
@@ -5,7 +6,7 @@ import {
   waitForFonts,
 } from './helpers/screenshot';
 
-test.describe('03 · Live PostgreSQL Dashboard & Customize widgets', () => {
+test.describe.serial('03 · Live PostgreSQL Dashboard & Customize widgets', () => {
   test('renders live DB KPIs, branch filtering, GL widget persistence, export, and passes axe-core', async ({
     page,
   }, testInfo) => {
@@ -49,9 +50,9 @@ test.describe('03 · Live PostgreSQL Dashboard & Customize widgets', () => {
       if ((await glSwitch.getAttribute('aria-checked')) !== 'true') {
         await glSwitch.click();
       }
-      const quickSwitch = drawer.getByRole('switch', { name: 'Show Quick actions' });
-      if ((await quickSwitch.getAttribute('aria-checked')) === 'true') {
-        await quickSwitch.click();
+      const recentSwitch = drawer.getByRole('switch', { name: 'Show Recent activity' });
+      if ((await recentSwitch.getAttribute('aria-checked')) === 'true') {
+        await recentSwitch.click();
       }
       await drawer.getByRole('button', { name: 'Save layout' }).click();
       await expect(drawer).toBeHidden();
@@ -59,27 +60,114 @@ test.describe('03 · Live PostgreSQL Dashboard & Customize widgets', () => {
       // Verify Value by GL account widget displays live DB GL book values
       await expect(page.getByRole('heading', { name: 'Value by GL account' })).toBeVisible();
       await expect(page.getByText('1520 · IT Hardware')).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Quick actions' })).toBeHidden();
+      await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeHidden();
 
       // Reload browser -> layout restored from PostgreSQL app.dashboard_layouts!
       await page.reload();
       await waitForFonts(page);
       await expect(page.getByRole('heading', { name: 'Value by GL account' })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Quick actions' })).toBeHidden();
+      await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeHidden();
 
       // Reset to default so subsequent runs start clean
       await page.getByRole('button', { name: 'Customize widgets' }).click();
       const drawer2 = page.getByRole('dialog', { name: 'Customize widgets' });
       await drawer2.getByRole('button', { name: 'Reset to default' }).click();
       await expect(drawer2).toBeHidden();
-      await expect(page.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible();
     } else {
       await drawer.getByRole('button', { name: 'Cancel' }).click();
       await expect(drawer).toBeHidden();
     }
 
-    // 4. Live Export writes to app.exports + app.activity_log
-    await page.getByRole('button', { name: 'Export', exact: true }).click();
-    await expect(page.getByRole('status')).toContainText('Dashboard PDF export queued');
+    // 4. Live Export PDF modal -> real binary PDF download for All branches AND Selected branches
+    await page.getByRole('button', { name: 'Export PDF', exact: true }).click();
+    const exportDialog = page.getByRole('dialog', { name: 'Export Dashboard PDF' });
+    await expect(exportDialog).toBeVisible();
+    await assertNoSeriousA11yViolations(page);
+
+    const [allDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      exportDialog.getByRole('button', { name: 'Download PDF' }).click(),
+    ]);
+    expect(allDownload.suggestedFilename()).toMatch(/^rfidams-dashboard-all-branches-\d{4}-\d{2}-\d{2}\.pdf$/);
+    const allPath = await allDownload.path();
+    expect(allPath).toBeTruthy();
+    const allBytes = await readFile(allPath!);
+    expect(allBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(allBytes.length).toBeGreaterThan(4000);
+    await expect(page.getByRole('status')).toContainText('Dashboard PDF downloaded (All Branches');
+
+    // Now test Selected branches (Dubai HQ + Abu Dhabi)
+    await page.getByRole('button', { name: 'Export PDF', exact: true }).click();
+    const exportDialog2 = page.getByRole('dialog', { name: 'Export Dashboard PDF' });
+    await expect(exportDialog2).toBeVisible();
+    await exportDialog2.getByRole('radio', { name: /Selected branches/i }).check();
+    await exportDialog2.getByRole('button', { name: 'Clear' }).click();
+    await exportDialog2.getByRole('checkbox', { name: 'Dubai HQ' }).check();
+    await exportDialog2.getByRole('checkbox', { name: 'Abu Dhabi' }).check();
+    const [selDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      exportDialog2.getByRole('button', { name: 'Download PDF' }).click(),
+    ]);
+    expect(selDownload.suggestedFilename()).toMatch(/^rfidams-dashboard-2-branches-\d{4}-\d{2}-\d{2}\.pdf$/);
+    const selPath = await selDownload.path();
+    expect(selPath).toBeTruthy();
+    const selBytes = await readFile(selPath!);
+    expect(selBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(selBytes.length).toBeGreaterThan(4000);
+    await expect(page.getByRole('status')).toContainText('Dashboard PDF downloaded');
+  });
+
+  test('renders 6 KPI cards & 6 Quick Actions in single rows and resets scrollY to 0 on every navigation', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForFonts(page);
+    await expect(page.getByTestId('dashboard-kpi-grid')).toBeVisible();
+    await expect(page.getByTestId('dashboard-quick-actions-grid')).toBeVisible();
+
+    // 1. All 6 KPI Data Cards sit in ONE single row, and all 6 Quick Actions sit in ONE single row
+    const kpiTops = await page
+      .getByTestId('dashboard-kpi-grid')
+      .locator('> *')
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(kpiTops).toHaveLength(6);
+    expect(new Set(kpiTops).size).toBe(1);
+
+    const quickTops = await page
+      .getByTestId('dashboard-quick-actions-grid')
+      .locator('> a')
+      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(quickTops).toHaveLength(6);
+    expect(new Set(quickTops).size).toBe(1);
+
+    // 2. Clicking ANY Quick Action after scrolling down opens destination page freshly at scrollY = 0
+    const quickChecks: Array<{ name: string; urlPattern: RegExp; expectedHeading: RegExp }> = [
+      { name: 'Add asset', urlPattern: /\/assets\/new$/, expectedHeading: /Add asset/i },
+      { name: 'Import assets', urlPattern: /\/assets\/import$/, expectedHeading: /Import assets/i },
+      { name: 'Download ZPL tags', urlPattern: /\/tags\/print$/, expectedHeading: /Print tags/i },
+      { name: 'Plan an audit', urlPattern: /\/audits\/plans\?modal=new-plan/, expectedHeading: /New audit plan/i },
+      { name: 'New watchlist', urlPattern: /\/missing\/watchlists\?modal=new-watchlist/, expectedHeading: /New watchlist/i },
+      { name: 'Enrol handheld', urlPattern: /\/devices\/enrolment\?modal=enrol/, expectedHeading: /Enrol a handheld/i },
+    ];
+
+    for (const qc of quickChecks) {
+      await page.goto('/');
+      await waitForFonts(page);
+      await page.evaluate(() => window.scrollTo(0, 650));
+      await page.getByTestId('dashboard-quick-actions-grid').getByRole('link', { name: qc.name }).click();
+      await expect(page).toHaveURL(qc.urlPattern);
+      const scrollY = await page.evaluate(() => window.scrollY);
+      expect(scrollY).toBe(0);
+      await expect(page.getByRole('heading', { name: qc.expectedHeading }).first()).toBeVisible();
+    }
+
+    // 3. Clicking Sidebar links while scrolled down also opens destination freshly at scrollY = 0
+    await page.goto('/');
+    await waitForFonts(page);
+    await page.evaluate(() => window.scrollTo(0, 650));
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Assets' }).click();
+    await expect(page).toHaveURL(/\/assets$/);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 });

@@ -4,6 +4,7 @@ import { BranchProvider } from './context/BranchContext';
 import { JobsProvider } from './context/JobsContext';
 import { ActivityProvider } from './context/ActivityContext';
 import { RequireAuth } from './components/auth/RequireAuth';
+import { ScrollToTop } from './components/shell/ScrollToTop';
 import { ComponentsShowcasePage } from './pages/dev/ComponentsShowcasePage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { LoginMfaSetupPage } from './pages/auth/LoginMfaSetupPage';
@@ -33,6 +34,7 @@ export function App() {
         <JobsProvider>
           <ActivityProvider>
             <BrowserRouter>
+              <ScrollToTop />
               <Routes>
                 {/* Public auth routes ONLY */}
                 <Route path="/login" element={<LoginPage />} />
