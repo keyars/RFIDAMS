@@ -917,18 +917,31 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               code: string;
               name: string;
               type: string;
+              path: string;
+              depth: number;
               branch_name: string;
             }>(
-              `SELECT l.id, l.code, l.name, l.type::text, b.name AS branch_name
+              `SELECT l.id, l.code, l.name, l.type::text, l.path::text AS path, l.depth, b.name AS branch_name
                  FROM app.locations l
                  JOIN app.branches b ON b.id = l.branch_id
                 WHERE l.is_active = true
-                  AND l.depth >= 3
                   AND ($1::uuid IS NULL OR l.branch_id = $1::uuid)
-                ORDER BY CASE WHEN l.type = 'department' THEN 0 ELSE 1 END, l.name ASC`,
+                ORDER BY CASE WHEN l.type = 'department' THEN 0 ELSE 1 END, l.depth ASC, l.name ASC`,
               [filterBranch],
             )
           ).rows;
+          // Roll up direct location counts along ltree paths so Floors, Buildings & Branches show full subtree totals
+          const rolledUpLocCount = new Map<string, number>();
+          for (const d of deptMeta) {
+            const prefix = `${d.path}.`;
+            let sum = locCountMap.get(d.id) ?? 0;
+            for (const other of deptMeta) {
+              if (other.id !== d.id && other.path.startsWith(prefix)) {
+                sum += locCountMap.get(other.id) ?? 0;
+              }
+            }
+            rolledUpLocCount.set(d.id, sum);
+          }
           const mfgMeta = (
             await client.query<{ id: string; name: string }>(
               `SELECT id, name FROM app.manufacturers WHERE is_active = true ORDER BY name ASC`,
@@ -951,7 +964,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 name: r.name,
                 type: r.type,
                 branchName: r.branch_name,
-                count: locCountMap.get(r.id) ?? 0,
+                count: rolledUpLocCount.get(r.id) ?? 0,
               }))
               .filter((d) => d.count > 0 || d.type === 'department')
               .sort((a, b) => {

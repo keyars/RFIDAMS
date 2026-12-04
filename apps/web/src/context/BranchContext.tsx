@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { apiFetch } from '../lib/apiClient';
 
@@ -20,6 +20,7 @@ interface BranchContextValue {
   selectedBranch: BranchOption;
   branches: BranchOption[];
   setBranchId: (id: string) => void;
+  refreshBranches: () => Promise<void>;
 }
 
 const BranchContext = createContext<BranchContextValue | null>(null);
@@ -29,40 +30,36 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
   const [branches, setBranches] = useState<BranchOption[]>([ALL_BRANCHES_OPTION]);
   const [branchId, setBranchId] = useState('all');
 
-  useEffect(() => {
+  const refreshBranches = useCallback(async () => {
     if (!isAuthenticated || !user) {
       setBranches([ALL_BRANCHES_OPTION]);
       setBranchId('all');
       return;
     }
+    try {
+      const res = await apiFetch('/api/branches');
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        scopeAll: boolean;
+        branches: BranchOption[];
+      };
+      const nextList = data.scopeAll
+        ? [ALL_BRANCHES_OPTION, ...data.branches]
+        : data.branches.length > 0
+          ? data.branches
+          : [ALL_BRANCHES_OPTION];
+      setBranches(nextList);
+      setBranchId((prev) =>
+        nextList.some((b) => b.id === prev) ? prev : nextList[0].id,
+      );
+    } catch {
+      // Keep current branch list on transient network error
+    }
+  }, [isAuthenticated, user]);
 
-    let active = true;
-    apiFetch('/api/branches')
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          scopeAll: boolean;
-          branches: BranchOption[];
-        };
-        if (!active) return;
-        const nextList = data.scopeAll
-          ? [ALL_BRANCHES_OPTION, ...data.branches]
-          : data.branches.length > 0
-            ? data.branches
-            : [ALL_BRANCHES_OPTION];
-        setBranches(nextList);
-        setBranchId((prev) =>
-          nextList.some((b) => b.id === prev) ? prev : nextList[0].id,
-        );
-      })
-      .catch(() => {
-        // Keep current branch list on transient network error
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [isAuthenticated, user?.id]);
+  useEffect(() => {
+    void refreshBranches();
+  }, [refreshBranches]);
 
   const value = useMemo<BranchContextValue>(() => {
     const selectedBranch =
@@ -71,8 +68,9 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
       selectedBranch,
       branches,
       setBranchId,
+      refreshBranches,
     };
-  }, [branchId, branches]);
+  }, [branchId, branches, refreshBranches]);
 
   return (
     <BranchContext.Provider value={value}>{children}</BranchContext.Provider>

@@ -67,10 +67,12 @@ export function AssetsPage() {
 
   const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '');
   const [debouncedQ, setDebouncedQ] = useState(searchParams.get('q') ?? '');
-  const [categoryId, setCategoryId] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
-  const [manufacturerId, setManufacturerId] = useState('');
-  const [vendorId, setVendorId] = useState('');
+  const [categoryId, setCategoryId] = useState(searchParams.get('categoryId') ?? '');
+  const [departmentId, setDepartmentId] = useState(
+    searchParams.get('departmentId') ?? searchParams.get('locationId') ?? '',
+  );
+  const [manufacturerId, setManufacturerId] = useState(searchParams.get('manufacturerId') ?? '');
+  const [vendorId, setVendorId] = useState(searchParams.get('vendorId') ?? '');
   const [tagState, setTagState] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -131,10 +133,14 @@ export function AssetsPage() {
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
-  // Reset department filter if branch changes and selected department is outside branch
+  // Reset department filter ONLY when the user switches branches after mount
+  const prevBranchRef = useRef(selectedBranch.id);
   useEffect(() => {
-    setDepartmentId('');
-    setPage(1);
+    if (prevBranchRef.current !== selectedBranch.id) {
+      prevBranchRef.current = selectedBranch.id;
+      setDepartmentId('');
+      setPage(1);
+    }
   }, [selectedBranch.id]);
 
   // Load lookup dropdowns once

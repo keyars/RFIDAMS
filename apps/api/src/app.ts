@@ -8,6 +8,7 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerDashboardRoutes } from './routes/dashboard.js';
 import { registerAssetImportRoutes } from './routes/asset-imports.js';
 import { registerAssetRoutes } from './routes/assets.js';
+import { registerLocationRoutes } from './routes/locations.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -36,6 +37,7 @@ export async function buildApp() {
   await registerDashboardRoutes(app);
   await registerAssetImportRoutes(app);
   await registerAssetRoutes(app);
+  await registerLocationRoutes(app);
 
   return app;
 }
