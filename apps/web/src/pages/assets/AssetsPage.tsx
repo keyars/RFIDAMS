@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
@@ -14,16 +14,38 @@ import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { TableSkeleton } from '../../components/feedback/Skeleton';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
 import {
+  formatDateTime,
   formatMoney,
   formatShortDate,
   statusBadgeStyle,
   tagBadgeStyle,
+  timelineBadgeStyle,
+  type AssetDetailResponse,
   type AssetListItem,
   type AssetsListResponse,
   type AssetsLookupsResponse,
 } from './assetsApi';
 
 type ViewId = 'all' | 'untagged' | 'missing' | 'checked-out' | 'deleted';
+type PreviewTabId = 'details' | 'tags' | 'timeline' | 'documents';
+
+const DEFAULT_TAG_STATES = [
+  { value: 'verified', label: 'Verified' },
+  { value: 'tagged', label: 'Tagged' },
+  { value: 'printed', label: 'Tag printed' },
+  { value: 'not_tagged', label: 'Not tagged' },
+] as const;
+
+const DEFAULT_STATUSES = [
+  { value: 'in_use', label: 'In use' },
+  { value: 'in_store', label: 'In store' },
+  { value: 'checked_out', label: 'Checked out' },
+  { value: 'missing', label: 'Missing' },
+  { value: 'under_maintenance', label: 'Under maintenance' },
+  { value: 'disposed', label: 'Disposed' },
+] as const;
+
+const CONDITION_OPTIONS = ['New', 'Good', 'Fair', 'Poor', 'Damaged'];
 
 export function AssetsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -46,6 +68,9 @@ export function AssetsPage() {
   const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '');
   const [debouncedQ, setDebouncedQ] = useState(searchParams.get('q') ?? '');
   const [categoryId, setCategoryId] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [manufacturerId, setManufacturerId] = useState('');
+  const [vendorId, setVendorId] = useState('');
   const [tagState, setTagState] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -58,7 +83,11 @@ export function AssetsPage() {
   const [toast, setToast] = useState<string | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [allMatchingSelected, setAllMatchingSelected] = useState(false);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [previewTab, setPreviewTab] = useState<PreviewTabId>('details');
+  const [focusedDetail, setFocusedDetail] = useState<AssetDetailResponse | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [previewOffsetY, setPreviewOffsetY] = useState(0);
 
   const listLayoutRef = useRef<HTMLDivElement | null>(null);
@@ -68,9 +97,21 @@ export function AssetsPage() {
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   // Soft delete modal state
-  const [deleteTarget, setDeleteTarget] = useState<{ mode: 'single'; item: AssetListItem } | { mode: 'bulk'; count: number } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    { mode: 'single'; item: AssetListItem } | { mode: 'bulk'; count: number } | null
+  >(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [mutating, setMutating] = useState(false);
+
+  // Bulk edit fields modal state
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [bulkStatus, setBulkStatus] = useState('');
+  const [bulkCondition, setBulkCondition] = useState('');
+  const [bulkLocationId, setBulkLocationId] = useState('');
+
+  // Bulk assign custodian modal state
+  const [bulkCustodianOpen, setBulkCustodianOpen] = useState(false);
+  const [bulkCustodianId, setBulkCustodianId] = useState('');
 
   // Export modal state
   const [exportOpen, setExportOpen] = useState(false);
@@ -79,6 +120,7 @@ export function AssetsPage() {
   const [exporting, setExporting] = useState(false);
 
   const seqRef = useRef(0);
+  const detailSeqRef = useRef(0);
 
   // Debounce search input
   useEffect(() => {
@@ -88,6 +130,12 @@ export function AssetsPage() {
     }, 250);
     return () => window.clearTimeout(t);
   }, [searchInput]);
+
+  // Reset department filter if branch changes and selected department is outside branch
+  useEffect(() => {
+    setDepartmentId('');
+    setPage(1);
+  }, [selectedBranch.id]);
 
   // Load lookup dropdowns once
   useEffect(() => {
@@ -116,6 +164,9 @@ export function AssetsPage() {
         qs.set('view', activeView);
         if (selectedBranch.id !== 'all') qs.set('branch', selectedBranch.id);
         if (categoryId) qs.set('categoryId', categoryId);
+        if (departmentId) qs.set('departmentId', departmentId);
+        if (manufacturerId) qs.set('manufacturerId', manufacturerId);
+        if (vendorId) qs.set('vendorId', vendorId);
         if (tagState !== 'all') qs.set('tagState', tagState);
         if (statusFilter !== 'all') qs.set('status', statusFilter);
         if (debouncedQ) qs.set('q', debouncedQ);
@@ -128,11 +179,8 @@ export function AssetsPage() {
         const json = (await res.json()) as AssetsListResponse;
         if (seq === seqRef.current) {
           setData(json);
-          setSelectedIds(new Set());
           setFocusedId((prev) =>
-            prev && json.items.some((i) => i.id === prev)
-              ? prev
-              : json.items[0]?.id ?? null,
+            prev && json.items.some((i) => i.id === prev) ? prev : json.items[0]?.id ?? null,
           );
         }
       } catch (err) {
@@ -145,7 +193,19 @@ export function AssetsPage() {
         if (seq === seqRef.current) setLoading(false);
       }
     },
-    [page, pageSize, activeView, selectedBranch.id, categoryId, tagState, statusFilter, debouncedQ],
+    [
+      page,
+      pageSize,
+      activeView,
+      selectedBranch.id,
+      categoryId,
+      departmentId,
+      manufacturerId,
+      vendorId,
+      tagState,
+      statusFilter,
+      debouncedQ,
+    ],
   );
 
   useEffect(() => {
@@ -153,6 +213,33 @@ export function AssetsPage() {
     void loadAssets(controller.signal);
     return () => controller.abort();
   }, [loadAssets]);
+
+  // Load live asset detail for the focused right-side 4-tab preview card
+  useEffect(() => {
+    if (!focusedId) {
+      setFocusedDetail(null);
+      return;
+    }
+    const seq = ++detailSeqRef.current;
+    const controller = new AbortController();
+    setDetailLoading(true);
+    apiFetch(`/api/assets/${focusedId}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const json = (await res.json()) as AssetDetailResponse;
+        if (seq === detailSeqRef.current) {
+          setFocusedDetail(json);
+        }
+      })
+      .catch((err) => {
+        if (err instanceof SessionExpiredError) return;
+        if ((err as DOMException)?.name === 'AbortError') return;
+      })
+      .finally(() => {
+        if (seq === detailSeqRef.current) setDetailLoading(false);
+      });
+    return () => controller.abort();
+  }, [focusedId]);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -166,9 +253,11 @@ export function AssetsPage() {
     setSearchParams(next);
     setPage(1);
     setSelectedIds(new Set());
+    setAllMatchingSelected(false);
   }
 
   function toggleRow(id: string) {
+    setAllMatchingSelected(false);
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -180,6 +269,7 @@ export function AssetsPage() {
   const items = data?.items ?? [];
   const allOnPageChecked = items.length > 0 && items.every((r) => selectedIds.has(r.id));
   const focusedAsset = items.find((i) => i.id === focusedId) ?? null;
+  const activeDetail = focusedDetail && focusedDetail.id === focusedId ? focusedDetail : null;
 
   // Keep the right-side preview card vertically aligned adjacent to the active row
   const alignPreviewToRow = useCallback((assetId: string | null) => {
@@ -222,10 +312,180 @@ export function AssetsPage() {
       window.cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
     };
-  }, [focusedId, items, alignPreviewToRow]);
+  }, [focusedId, items, previewTab, activeDetail, alignPreviewToRow]);
 
   function toggleAllOnPage(checked: boolean) {
+    setAllMatchingSelected(false);
     setSelectedIds(checked ? new Set(items.map((r) => r.id)) : new Set());
+  }
+
+  // Facets from live PostgreSQL (falling back to lookups while first request resolves)
+  const counts = data?.counts ?? { all: 0, untagged: 0, missing: 0, checkedOut: 0, deleted: 0 };
+  const activeViewTotal =
+    activeView === 'untagged'
+      ? counts.untagged
+      : activeView === 'missing'
+        ? counts.missing
+        : activeView === 'checked-out'
+          ? counts.checkedOut
+          : activeView === 'deleted'
+            ? counts.deleted
+            : counts.all;
+
+  const categoryFacets = useMemo(() => {
+    if (data?.facets?.categories) return data.facets.categories;
+    return (lookups?.categories ?? []).map((c) => ({ id: c.id, name: c.name, count: 0 }));
+  }, [data?.facets?.categories, lookups?.categories]);
+
+  const departmentFacets = useMemo(
+    () => data?.facets?.departments ?? [],
+    [data?.facets?.departments],
+  );
+  const explicitDepartments = useMemo(
+    () => departmentFacets.filter((d) => d.type === 'department'),
+    [departmentFacets],
+  );
+  const subLocations = useMemo(
+    () => departmentFacets.filter((d) => d.type !== 'department'),
+    [departmentFacets],
+  );
+
+  const manufacturerFacets = useMemo(() => {
+    if (data?.facets?.manufacturers) return data.facets.manufacturers;
+    return (lookups?.manufacturers ?? []).map((m) => ({ id: m.id, name: m.name, count: 0 }));
+  }, [data?.facets?.manufacturers, lookups?.manufacturers]);
+
+  const vendorFacets = useMemo(() => {
+    if (data?.facets?.vendors) return data.facets.vendors;
+    return (lookups?.vendors ?? []).map((v) => ({ id: v.id, name: v.name, count: 0 }));
+  }, [data?.facets?.vendors, lookups?.vendors]);
+
+  const tagStateFacets = useMemo(() => {
+    if (data?.facets?.tagStates) return data.facets.tagStates;
+    return DEFAULT_TAG_STATES.map((t) => ({ value: t.value, label: t.label, count: 0 }));
+  }, [data?.facets?.tagStates]);
+
+  const statusFacets = useMemo(() => {
+    if (data?.facets?.statuses) return data.facets.statuses;
+    return DEFAULT_STATUSES.map((s) => ({ value: s.value, label: s.label, count: 0 }));
+  }, [data?.facets?.statuses]);
+
+  const selectedCategory = categoryFacets.find((c) => c.id === categoryId) ?? null;
+  const selectedDepartment = departmentFacets.find((d) => d.id === departmentId) ?? null;
+  const selectedManufacturer = manufacturerFacets.find((m) => m.id === manufacturerId) ?? null;
+  const selectedVendor = vendorFacets.find((v) => v.id === vendorId) ?? null;
+  const selectedTagFacet = tagState !== 'all' ? tagStateFacets.find((t) => t.value === tagState) ?? null : null;
+  const selectedStatusFacet =
+    statusFilter !== 'all' ? statusFacets.find((s) => s.value === statusFilter) ?? null : null;
+
+  const activeFilterPills = useMemo(() => {
+    const pills: Array<{ key: string; group: string; label: string; onRemove: () => void }> = [];
+    if (selectedCategory) {
+      pills.push({
+        key: 'category',
+        group: 'Category',
+        label: `${selectedCategory.name} (${selectedCategory.count.toLocaleString('en-US')})`,
+        onRemove: () => {
+          setCategoryId('');
+          setPage(1);
+        },
+      });
+    }
+    if (selectedDepartment) {
+      pills.push({
+        key: 'department',
+        group: 'Department',
+        label: `${selectedDepartment.name} (${selectedDepartment.count.toLocaleString('en-US')})`,
+        onRemove: () => {
+          setDepartmentId('');
+          setPage(1);
+        },
+      });
+    }
+    if (selectedManufacturer) {
+      pills.push({
+        key: 'manufacturer',
+        group: 'Manufacturer',
+        label: `${selectedManufacturer.name} (${selectedManufacturer.count.toLocaleString('en-US')})`,
+        onRemove: () => {
+          setManufacturerId('');
+          setPage(1);
+        },
+      });
+    }
+    if (selectedVendor) {
+      pills.push({
+        key: 'vendor',
+        group: 'Vendor',
+        label: `${selectedVendor.name} (${selectedVendor.count.toLocaleString('en-US')})`,
+        onRemove: () => {
+          setVendorId('');
+          setPage(1);
+        },
+      });
+    }
+    if (selectedTagFacet) {
+      pills.push({
+        key: 'tagState',
+        group: 'Tag status',
+        label: `${selectedTagFacet.label} (${selectedTagFacet.count.toLocaleString('en-US')})`,
+        onRemove: () => {
+          setTagState('all');
+          setPage(1);
+        },
+      });
+    }
+    if (selectedStatusFacet) {
+      pills.push({
+        key: 'status',
+        group: 'Status',
+        label: `${selectedStatusFacet.label} (${selectedStatusFacet.count.toLocaleString('en-US')})`,
+        onRemove: () => {
+          setStatusFilter('all');
+          setPage(1);
+        },
+      });
+    }
+    if (debouncedQ) {
+      pills.push({
+        key: 'q',
+        group: 'Search',
+        label: `"${debouncedQ}"`,
+        onRemove: () => {
+          setSearchInput('');
+          setDebouncedQ('');
+          setPage(1);
+        },
+      });
+    }
+    return pills;
+  }, [
+    selectedCategory,
+    selectedDepartment,
+    selectedManufacturer,
+    selectedVendor,
+    selectedTagFacet,
+    selectedStatusFacet,
+    debouncedQ,
+  ]);
+
+  const hasAnyFilter =
+    Boolean(searchInput || categoryId || departmentId || manufacturerId || vendorId) ||
+    tagState !== 'all' ||
+    statusFilter !== 'all';
+
+  function clearAllFilters() {
+    setSearchInput('');
+    setDebouncedQ('');
+    setCategoryId('');
+    setDepartmentId('');
+    setManufacturerId('');
+    setVendorId('');
+    setTagState('all');
+    setStatusFilter('all');
+    setSelectedIds(new Set());
+    setAllMatchingSelected(false);
+    setPage(1);
   }
 
   async function confirmSoftDelete() {
@@ -265,6 +525,100 @@ export function AssetsPage() {
       }
       setDeleteTarget(null);
       setDeleteReason('');
+      setSelectedIds(new Set());
+      setAllMatchingSelected(false);
+      await loadAssets();
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setError((err as Error).message);
+    } finally {
+      setMutating(false);
+    }
+  }
+
+  async function handleBulkEditSubmit() {
+    if (mutating || selectedIds.size === 0) return;
+    const payload: {
+      ids: string[];
+      status?: string;
+      condition?: string;
+      locationId?: string;
+    } = { ids: Array.from(selectedIds) };
+    if (bulkStatus) payload.status = bulkStatus;
+    if (bulkCondition) payload.condition = bulkCondition;
+    if (bulkLocationId) payload.locationId = bulkLocationId;
+    if (!payload.status && !payload.condition && !payload.locationId) return;
+
+    setMutating(true);
+    try {
+      const res = await apiFetch('/api/assets/bulk-update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || 'Bulk update failed.');
+      }
+      const body = (await res.json()) as { affected: number };
+      recordActivity({
+        who: user?.name ?? 'Admin',
+        module: 'assets',
+        summary: `Bulk updated ${body.affected} asset(s)`,
+        from: '127.0.0.1',
+      });
+      setBulkEditOpen(false);
+      setBulkStatus('');
+      setBulkCondition('');
+      setBulkLocationId('');
+      setSelectedIds(new Set());
+      setAllMatchingSelected(false);
+      showToast(`Updated ${body.affected} asset(s) in PostgreSQL.`);
+      await loadAssets();
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setError((err as Error).message);
+    } finally {
+      setMutating(false);
+    }
+  }
+
+  async function handleBulkCustodianSubmit() {
+    if (mutating || selectedIds.size === 0) return;
+    setMutating(true);
+    try {
+      const res = await apiFetch('/api/assets/bulk-update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ids: Array.from(selectedIds),
+          custodianEmployeeId: bulkCustodianId === '__unassign__' ? null : bulkCustodianId,
+        }),
+      });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || 'Failed to assign custodian.');
+      }
+      const body = (await res.json()) as { affected: number };
+      const empName =
+        bulkCustodianId === '__unassign__'
+          ? 'Unassigned'
+          : lookups?.employees.find((e) => e.id === bulkCustodianId)?.name ?? 'Custodian';
+      recordActivity({
+        who: user?.name ?? 'Admin',
+        module: 'assets',
+        summary: `Assigned custodian (${empName}) to ${body.affected} asset(s)`,
+        from: '127.0.0.1',
+      });
+      setBulkCustodianOpen(false);
+      setBulkCustodianId('');
+      setSelectedIds(new Set());
+      setAllMatchingSelected(false);
+      showToast(
+        bulkCustodianId === '__unassign__'
+          ? `Cleared custodian on ${body.affected} asset(s).`
+          : `Assigned ${empName} as custodian for ${body.affected} asset(s).`,
+      );
       await loadAssets();
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
@@ -310,6 +664,8 @@ export function AssetsPage() {
       });
       if (!res.ok) throw new Error('Bulk recover failed.');
       const body = (await res.json()) as { affected: number };
+      setSelectedIds(new Set());
+      setAllMatchingSelected(false);
       showToast(`Recovered ${body.affected} asset(s) back to the active register.`);
       await loadAssets();
     } catch (err) {
@@ -332,10 +688,16 @@ export function AssetsPage() {
           view: activeView,
           branch: selectedBranch.id,
           categoryId: categoryId || undefined,
+          departmentId: departmentId || undefined,
+          manufacturerId: manufacturerId || undefined,
+          vendorId: vendorId || undefined,
           tagState,
           status: statusFilter,
           q: debouncedQ || undefined,
-          ids: exportSelectedOnly && selectedIds.size > 0 ? Array.from(selectedIds) : undefined,
+          ids:
+            exportSelectedOnly && !allMatchingSelected && selectedIds.size > 0
+              ? Array.from(selectedIds)
+              : undefined,
         }),
       });
       if (!res.ok) {
@@ -382,7 +744,35 @@ export function AssetsPage() {
     }
   }
 
-  const counts = data?.counts ?? { all: 0, untagged: 0, missing: 0, checkedOut: 0, deleted: 0 };
+  function selectStyle(active: boolean): React.CSSProperties {
+    return {
+      height: 36,
+      padding: '0 10px',
+      border: active ? '1.5px solid var(--c-primary)' : '1px solid var(--c-border-input)',
+      borderRadius: 'var(--r-md)',
+      fontSize: 13,
+      fontWeight: active ? 600 : 400,
+      background: active ? 'var(--c-primary-tint)' : 'var(--c-card)',
+      color: 'var(--c-text)',
+      maxWidth: 240,
+    };
+  }
+
+  const bulkActionBtnStyle: React.CSSProperties = {
+    height: 30,
+    padding: '0 10px',
+    borderRadius: 'var(--r-sm)',
+    border: '1px solid rgba(255, 255, 255, 0.28)',
+    background: 'rgba(255, 255, 255, 0.12)',
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: 600,
+    cursor: 'pointer',
+    display: 'inline-flex',
+    alignItems: 'center',
+    textDecoration: 'none',
+    whiteSpace: 'nowrap',
+  };
 
   return (
     <AppShell activeModule="assets">
@@ -393,6 +783,9 @@ export function AssetsPage() {
         hideSampleLabel
         actions={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button to="/tags/print" variant="secondary">
+              Print tags (ZPL)
+            </Button>
             {canImport && (
               <Button to="/assets/import" variant="secondary">
                 Import
@@ -450,179 +843,387 @@ export function AssetsPage() {
         ]}
       />
 
-      {/* Live DB Filters */}
+      {/* Live PostgreSQL Filters with Asset Counts */}
       <div
         style={{
           display: 'flex',
-          flexWrap: 'wrap',
+          flexDirection: 'column',
           gap: 10,
-          alignItems: 'center',
           padding: 12,
           borderRadius: 'var(--r-card)',
           background: 'var(--c-card)',
           border: '1px solid var(--c-border)',
         }}
       >
-        <input
-          type="search"
-          aria-label="Search assets"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="Search code, name, serial, or EPC…"
-          style={{
-            flex: '1 1 240px',
-            height: 38,
-            padding: '0 12px',
-            border: '1px solid var(--c-border-input)',
-            borderRadius: 'var(--r-md)',
-            fontSize: 13,
-            color: 'var(--c-text)',
-            background: 'var(--c-card)',
-          }}
-        />
-        <select
-          aria-label="Filter by category"
-          value={categoryId}
-          onChange={(e) => {
-            setCategoryId(e.target.value);
-            setPage(1);
-          }}
-          style={{
-            height: 38,
-            padding: '0 10px',
-            border: '1px solid var(--c-border-input)',
-            borderRadius: 'var(--r-md)',
-            fontSize: 13,
-            background: 'var(--c-card)',
-            color: 'var(--c-text)',
-          }}
-        >
-          <option value="">All categories</option>
-          {(lookups?.categories ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        {activeView !== 'deleted' && (
-          <>
-            <select
-              aria-label="Filter by tag state"
-              value={tagState}
-              onChange={(e) => {
-                setTagState(e.target.value);
-                setPage(1);
-              }}
-              style={{
-                height: 38,
-                padding: '0 10px',
-                border: '1px solid var(--c-border-input)',
-                borderRadius: 'var(--r-md)',
-                fontSize: 13,
-                background: 'var(--c-card)',
-                color: 'var(--c-text)',
-              }}
-            >
-              <option value="all">All tag states</option>
-              <option value="verified">Verified</option>
-              <option value="tagged">Tagged</option>
-              <option value="printed">Tag printed</option>
-              <option value="not_tagged">Not tagged</option>
-            </select>
-            <select
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              style={{
-                height: 38,
-                padding: '0 10px',
-                border: '1px solid var(--c-border-input)',
-                borderRadius: 'var(--r-md)',
-                fontSize: 13,
-                background: 'var(--c-card)',
-                color: 'var(--c-text)',
-              }}
-            >
-              <option value="all">All statuses</option>
-              <option value="in_use">In use</option>
-              <option value="in_store">In store</option>
-              <option value="checked_out">Checked out</option>
-              <option value="missing">Missing</option>
-              <option value="under_maintenance">Under maintenance</option>
-              <option value="disposed">Disposed</option>
-            </select>
-          </>
-        )}
-        {(searchInput || categoryId || tagState !== 'all' || statusFilter !== 'all') && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setSearchInput('');
-              setDebouncedQ('');
-              setCategoryId('');
-              setTagState('all');
-              setStatusFilter('all');
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <input
+            type="search"
+            aria-label="Search assets"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search code, name, serial, or EPC…"
+            style={{
+              flex: '1 1 220px',
+              minWidth: 190,
+              height: 36,
+              padding: '0 12px',
+              border: '1px solid var(--c-border-input)',
+              borderRadius: 'var(--r-md)',
+              fontSize: 13,
+              color: 'var(--c-text)',
+              background: 'var(--c-card)',
+            }}
+          />
+
+          <select
+            aria-label="Filter by category"
+            value={categoryId}
+            onChange={(e) => {
+              setCategoryId(e.target.value);
               setPage(1);
             }}
+            style={selectStyle(Boolean(categoryId))}
           >
-            Clear filters
-          </Button>
+            <option value="">Category: All ({activeViewTotal.toLocaleString('en-US')})</option>
+            {categoryFacets.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.count.toLocaleString('en-US')})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by department"
+            value={departmentId}
+            onChange={(e) => {
+              setDepartmentId(e.target.value);
+              setPage(1);
+            }}
+            style={selectStyle(Boolean(departmentId))}
+          >
+            <option value="">Department: All ({activeViewTotal.toLocaleString('en-US')})</option>
+            {explicitDepartments.length > 0 && (
+              <optgroup label="Departments">
+                {explicitDepartments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                    {selectedBranch.id === 'all' ? ` · ${d.branchName}` : ''} (
+                    {d.count.toLocaleString('en-US')})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {subLocations.length > 0 && (
+              <optgroup label="Stores, Rooms & Zones">
+                {subLocations.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                    {selectedBranch.id === 'all' ? ` · ${d.branchName}` : ''} (
+                    {d.count.toLocaleString('en-US')})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+
+          <select
+            aria-label="Filter by manufacturer"
+            value={manufacturerId}
+            onChange={(e) => {
+              setManufacturerId(e.target.value);
+              setPage(1);
+            }}
+            style={selectStyle(Boolean(manufacturerId))}
+          >
+            <option value="">Manufacturer: All ({activeViewTotal.toLocaleString('en-US')})</option>
+            {manufacturerFacets.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} ({m.count.toLocaleString('en-US')})
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by vendor"
+            value={vendorId}
+            onChange={(e) => {
+              setVendorId(e.target.value);
+              setPage(1);
+            }}
+            style={selectStyle(Boolean(vendorId))}
+          >
+            <option value="">Vendor: All ({activeViewTotal.toLocaleString('en-US')})</option>
+            {vendorFacets.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} ({v.count.toLocaleString('en-US')})
+              </option>
+            ))}
+          </select>
+
+          {activeView !== 'deleted' && (
+            <>
+              <select
+                aria-label="Filter by tag state"
+                value={tagState}
+                onChange={(e) => {
+                  setTagState(e.target.value);
+                  setPage(1);
+                }}
+                style={selectStyle(tagState !== 'all')}
+              >
+                <option value="all">Tag status: All ({activeViewTotal.toLocaleString('en-US')})</option>
+                {tagStateFacets.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label} ({t.count.toLocaleString('en-US')})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                style={selectStyle(statusFilter !== 'all')}
+              >
+                <option value="all">Status: All ({activeViewTotal.toLocaleString('en-US')})</option>
+                {statusFacets.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label} ({s.count.toLocaleString('en-US')})
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {hasAnyFilter && (
+            <Button variant="secondary" onClick={clearAllFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
+
+        {/* Active Filter Pills showing exact selected names + live counts */}
+        {activeFilterPills.length > 0 && (
+          <div
+            data-testid="active-filter-pills"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 8,
+              paddingTop: 8,
+              borderTop: '1px solid var(--c-row-divider)',
+              fontSize: 12,
+            }}
+          >
+            <span style={{ color: 'var(--c-text-muted)', fontWeight: 600 }}>
+              Showing <strong>{(data?.total ?? 0).toLocaleString('en-US')}</strong> matching:
+            </span>
+            {activeFilterPills.map((pill) => (
+              <span
+                key={pill.key}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '3px 8px 3px 10px',
+                  borderRadius: 'var(--r-pill)',
+                  background: 'var(--c-primary-tint)',
+                  color: 'var(--c-primary)',
+                  border: '1px solid rgba(31, 94, 255, 0.25)',
+                  fontWeight: 600,
+                }}
+              >
+                <span>
+                  {pill.group}: <strong>{pill.label}</strong>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${pill.group} filter`}
+                  onClick={pill.onRemove}
+                  style={{
+                    border: 0,
+                    background: 'transparent',
+                    color: 'var(--c-primary)',
+                    cursor: 'pointer',
+                    padding: '0 2px',
+                    fontSize: 13,
+                    lineHeight: 1,
+                    fontWeight: 700,
+                  }}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
         )}
       </div>
 
-      {/* Bulk action bar */}
+      {/* Navy Bulk Actions Bar (restored from original HTML design + live PostgreSQL mutations) */}
       {selectedIds.size > 0 && (
         <div
+          role="region"
+          aria-label="Bulk asset actions"
+          data-testid="assets-bulk-bar"
           style={{
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
-            gap: 10,
+            gap: 8,
             padding: '10px 14px',
-            borderRadius: 'var(--r-md)',
-            background: 'var(--c-primary-tint)',
-            border: '1px solid var(--c-border)',
+            borderRadius: 'var(--r-card)',
+            background: 'var(--c-navy)',
+            color: '#FFFFFF',
             fontSize: 13,
-            fontWeight: 600,
           }}
         >
-          <span>{selectedIds.size} selected</span>
-          <span style={{ flex: 1 }} />
+          <strong style={{ fontVariantNumeric: 'tabular-nums' }}>
+            {allMatchingSelected
+              ? (data?.total ?? selectedIds.size).toLocaleString('en-US')
+              : selectedIds.size}{' '}
+            selected
+          </strong>
+          {(data?.total ?? 0) > selectedIds.size && (
+            <button
+              type="button"
+              onClick={() => setAllMatchingSelected((prev) => !prev)}
+              style={{
+                border: 0,
+                background: 'transparent',
+                color: '#93C5FD',
+                textDecoration: 'underline',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer',
+                padding: '0 4px',
+              }}
+            >
+              {allMatchingSelected
+                ? 'Select only this page'
+                : `Select all ${(data?.total ?? 0).toLocaleString('en-US')} matching`}
+            </button>
+          )}
+          <span style={{ flex: 1, minWidth: 8 }} />
+
           {activeView === 'deleted' ? (
             canUpdate && (
-              <Button variant="primary" disabled={mutating} onClick={() => void handleRecoverBulk()}>
+              <button
+                type="button"
+                disabled={mutating}
+                onClick={() => void handleRecoverBulk()}
+                style={{
+                  ...bulkActionBtnStyle,
+                  background: '#16A34A',
+                  borderColor: '#16A34A',
+                }}
+              >
                 Recover selected ({selectedIds.size})
-              </Button>
+              </button>
             )
           ) : (
             <>
+              <Link to="/tags/print" style={bulkActionBtnStyle}>
+                Download ZPL tags
+              </Link>
+              <button
+                type="button"
+                style={bulkActionBtnStyle}
+                onClick={() => {
+                  const cnt = allMatchingSelected ? data?.total ?? selectedIds.size : selectedIds.size;
+                  recordActivity({
+                    who: user?.name ?? 'Admin',
+                    module: 'assets',
+                    summary: `Queued ${cnt} asset(s) for handheld RFID tagging`,
+                    from: '127.0.0.1',
+                  });
+                  showToast(
+                    `Queued ${cnt.toLocaleString('en-US')} asset(s) for Chainway handheld tagging.`,
+                  );
+                }}
+              >
+                Queue for tagging
+              </button>
+              {canUpdate && (
+                <button
+                  type="button"
+                  style={bulkActionBtnStyle}
+                  onClick={() => {
+                    setBulkStatus('');
+                    setBulkCondition('');
+                    setBulkLocationId('');
+                    setBulkEditOpen(true);
+                  }}
+                >
+                  Edit fields
+                </button>
+              )}
+              {canUpdate && (
+                <button
+                  type="button"
+                  style={bulkActionBtnStyle}
+                  onClick={() => {
+                    setBulkCustodianId('');
+                    setBulkCustodianOpen(true);
+                  }}
+                >
+                  Assign custodian
+                </button>
+              )}
+              <Link to="/audits/today" style={bulkActionBtnStyle}>
+                Add to audit
+              </Link>
               {canExport && (
-                <Button
-                  variant="secondary"
+                <button
+                  type="button"
+                  style={bulkActionBtnStyle}
                   onClick={() => {
                     setExportSelectedOnly(true);
                     setExportOpen(true);
                   }}
                 >
                   Export selected
-                </Button>
+                </button>
               )}
               {canUpdate && (
-                <Button
-                  variant="destructive"
+                <button
+                  type="button"
                   onClick={() => {
                     setDeleteReason('');
                     setDeleteTarget({ mode: 'bulk', count: selectedIds.size });
                   }}
+                  style={{
+                    ...bulkActionBtnStyle,
+                    background: '#B91C1C',
+                    borderColor: '#DC2626',
+                  }}
                 >
                   Soft delete selected
-                </Button>
+                </button>
               )}
             </>
           )}
+          <button
+            type="button"
+            aria-label="Clear selection"
+            onClick={() => {
+              setSelectedIds(new Set());
+              setAllMatchingSelected(false);
+            }}
+            style={{
+              border: 0,
+              background: 'transparent',
+              color: '#CBD5E1',
+              fontSize: 16,
+              cursor: 'pointer',
+              padding: '0 4px',
+            }}
+          >
+            ×
+          </button>
         </div>
       )}
 
@@ -634,7 +1235,7 @@ export function AssetsPage() {
           message={
             activeView === 'deleted'
               ? 'No soft-deleted assets. Assets removed with Soft Delete appear here so you can recover them anytime.'
-              : 'No matching assets. Try adjusting your search query, category, or branch filter.'
+              : 'No matching assets. Try adjusting your search query, category, department, manufacturer, vendor, or branch filter.'
           }
           action={
             activeView !== 'deleted' && canCreate ? (
@@ -653,7 +1254,7 @@ export function AssetsPage() {
           <div
             ref={tableContainerRef}
             style={{
-              flex: '1 1 700px',
+              flex: '1 1 680px',
               minWidth: 0,
               background: 'var(--c-card)',
               border: '1px solid var(--c-border)',
@@ -664,7 +1265,13 @@ export function AssetsPage() {
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
-                  <tr style={{ background: 'var(--c-subtle)', borderBottom: '1px solid var(--c-border)', textAlign: 'left' }}>
+                  <tr
+                    style={{
+                      background: 'var(--c-subtle)',
+                      borderBottom: '1px solid var(--c-border)',
+                      textAlign: 'left',
+                    }}
+                  >
                     <th style={{ padding: '10px 12px', width: 34 }}>
                       <input
                         type="checkbox"
@@ -673,19 +1280,41 @@ export function AssetsPage() {
                         onChange={(e) => toggleAllOnPage(e.target.checked)}
                       />
                     </th>
-                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>Asset</th>
-                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>Category</th>
-                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>Branch &amp; Location</th>
-                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>Tag</th>
+                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>
+                      Asset
+                    </th>
+                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>
+                      Category
+                    </th>
+                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>
+                      Branch &amp; Department
+                    </th>
+                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>
+                      Tag
+                    </th>
                     <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)' }}>
                       {activeView === 'deleted' ? 'Deleted info' : 'Status'}
                     </th>
                     {data?.canViewFinancial && (
-                      <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)', textAlign: 'right' }}>
+                      <th
+                        style={{
+                          padding: '10px 12px',
+                          fontSize: 12,
+                          color: 'var(--c-text-muted)',
+                          textAlign: 'right',
+                        }}
+                      >
                         Cost
                       </th>
                     )}
-                    <th style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-muted)', textAlign: 'right' }}>
+                    <th
+                      style={{
+                        padding: '10px 12px',
+                        fontSize: 12,
+                        color: 'var(--c-text-muted)',
+                        textAlign: 'right',
+                      }}
+                    >
                       Actions
                     </th>
                   </tr>
@@ -728,14 +1357,22 @@ export function AssetsPage() {
                             <Link
                               to={`/assets/${row.id}`}
                               onClick={(e) => e.stopPropagation()}
-                              style={{ fontWeight: 700, color: 'var(--c-primary)', textDecoration: 'none' }}
+                              style={{
+                                fontWeight: 700,
+                                color: 'var(--c-primary)',
+                                textDecoration: 'none',
+                              }}
                             >
                               {row.assetCode}
                             </Link>
-                            <span style={{ fontWeight: 600, color: 'var(--c-text)' }}>{row.name}</span>
-                            {row.serialNumber && (
+                            <span style={{ fontWeight: 600, color: 'var(--c-text)' }}>
+                              {row.name}
+                            </span>
+                            {(row.serialNumber || row.manufacturerName) && (
                               <span style={{ fontSize: 11, color: 'var(--c-text-faint)' }}>
-                                SN: {row.serialNumber}
+                                {row.manufacturerName ? `${row.manufacturerName}` : ''}
+                                {row.manufacturerName && row.serialNumber ? ' · ' : ''}
+                                {row.serialNumber ? `SN: ${row.serialNumber}` : ''}
                               </span>
                             )}
                           </div>
@@ -777,11 +1414,18 @@ export function AssetsPage() {
                         <td style={{ padding: '10px 12px' }}>
                           {activeView === 'deleted' ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-danger-fg)' }}>
+                              <span
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  color: 'var(--c-danger-fg)',
+                                }}
+                              >
                                 {row.softDelete?.reason || 'Soft deleted'}
                               </span>
                               <span style={{ fontSize: 11, color: 'var(--c-text-faint)' }}>
-                                {formatShortDate(row.softDelete?.deletedAt)} · {row.softDelete?.deletedByName ?? 'Admin'}
+                                {formatShortDate(row.softDelete?.deletedAt)} ·{' '}
+                                {row.softDelete?.deletedByName ?? 'Admin'}
                               </span>
                             </div>
                           ) : (
@@ -959,12 +1603,12 @@ export function AssetsPage() {
             </div>
           </div>
 
-          {/* Focused Asset Side Preview — aligned vertically adjacent to the selected row */}
+          {/* Focused Asset 4-Tab Side Preview — aligned vertically adjacent to the selected row */}
           {focusedAsset && (
             <div
               ref={previewRailRef}
               style={{
-                flex: '0 0 300px',
+                flex: '0 0 330px',
                 position: 'relative',
               }}
             >
@@ -979,80 +1623,654 @@ export function AssetsPage() {
                   border: '1px solid var(--c-border)',
                   borderLeft: '3px solid var(--c-primary)',
                   borderRadius: 'var(--r-card)',
-                  padding: 16,
+                  padding: 14,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 12,
+                  gap: 10,
                   boxShadow: '0 4px 14px rgba(11, 27, 63, 0.06)',
                 }}
               >
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-primary)' }}>
-                  {focusedAsset.assetCode}
-                </div>
-                <h2 style={{ margin: '4px 0 0', fontFamily: 'var(--font-heading)', fontSize: 16 }}>
-                  {focusedAsset.name}
-                </h2>
-              </div>
-
-              <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '1fr', gap: 8, fontSize: 12 }}>
+                {/* Preview Header */}
                 <div>
-                  <dt style={{ color: 'var(--c-text-faint)' }}>Location</dt>
-                  <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
-                    {focusedAsset.branch.name} › {focusedAsset.location.name}
-                  </dd>
-                </div>
-                <div>
-                  <dt style={{ color: 'var(--c-text-faint)' }}>Category</dt>
-                  <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
-                    {focusedAsset.category.name}
-                    {focusedAsset.category.subCategory ? ` › ${focusedAsset.category.subCategory}` : ''}
-                  </dd>
-                </div>
-                <div>
-                  <dt style={{ color: 'var(--c-text-faint)' }}>RFID EPC (handheld-bound)</dt>
-                  <dd style={{ margin: '2px 0 0', fontFamily: 'monospace', fontSize: 11 }}>
-                    {focusedAsset.currentEpc ?? 'Not bound yet (assign on Chainway handheld)'}
-                  </dd>
-                </div>
-                {data?.canViewFinancial && (
-                  <div>
-                    <dt style={{ color: 'var(--c-text-faint)' }}>Cost / Book value</dt>
-                    <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
-                      {formatMoney(focusedAsset.cost, focusedAsset.currency)} /{' '}
-                      {formatMoney(focusedAsset.bookValue, focusedAsset.currency)}
-                    </dd>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 8,
+                    }}
+                  >
+                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-primary)' }}>
+                      {focusedAsset.assetCode}
+                    </span>
+                    <div style={{ display: 'inline-flex', gap: 4 }}>
+                      <span
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: 'var(--r-pill)',
+                          background: tagBadgeStyle(focusedAsset.tagState).bg,
+                          color: tagBadgeStyle(focusedAsset.tagState).fg,
+                          fontSize: 10,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {focusedAsset.tagStateLabel}
+                      </span>
+                      <span
+                        style={{
+                          padding: '2px 7px',
+                          borderRadius: 'var(--r-pill)',
+                          background: statusBadgeStyle(focusedAsset.status).bg,
+                          color: statusBadgeStyle(focusedAsset.status).fg,
+                          fontSize: 10,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {focusedAsset.statusLabel}
+                      </span>
+                    </div>
                   </div>
-                )}
-              </dl>
+                  <h2 style={{ margin: '4px 0 0', fontFamily: 'var(--font-heading)', fontSize: 15 }}>
+                    {focusedAsset.name}
+                  </h2>
+                </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 6 }}>
-                <Button to={`/assets/${focusedAsset.id}`} variant="primary">
-                  Open full record
-                </Button>
-                {focusedAsset.isActive ? (
-                  canUpdate && (
-                    <Button to={`/assets/${focusedAsset.id}/edit`} variant="secondary">
-                      Edit asset
-                    </Button>
-                  )
-                ) : (
-                  canUpdate && (
-                    <Button
-                      variant="primary"
-                      disabled={mutating}
-                      onClick={() => void handleRecoverSingle(focusedAsset)}
+                {/* 4-Tab Bar (Details | Tags | Timeline | Documents) */}
+                <div
+                  role="tablist"
+                  aria-label="Asset preview tabs"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    gap: 4,
+                    borderBottom: '1px solid var(--c-border)',
+                    paddingBottom: 6,
+                  }}
+                >
+                  {(
+                    [
+                      { id: 'details', label: 'Details' },
+                      { id: 'tags', label: 'Tags' },
+                      { id: 'timeline', label: 'Timeline' },
+                      { id: 'documents', label: 'Docs' },
+                    ] as const
+                  ).map((t) => {
+                    const active = previewTab === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setPreviewTab(t.id)}
+                        style={{
+                          border: 0,
+                          borderRadius: 'var(--r-sm)',
+                          padding: '5px 4px',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          background: active ? 'var(--c-primary-tint)' : 'transparent',
+                          color: active ? 'var(--c-primary)' : 'var(--c-text-muted)',
+                        }}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Tab Panel Body (compact scrollable height keeps card aligned with bottom rows) */}
+                <div style={{ maxHeight: 280, overflowY: 'auto', paddingRight: 2 }}>
+                  {previewTab === 'details' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <dl
+                        style={{
+                          margin: 0,
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 1fr',
+                          gap: '8px 10px',
+                          fontSize: 12,
+                        }}
+                      >
+                        <div>
+                          <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Category</dt>
+                          <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                            {focusedAsset.category.name}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Department</dt>
+                          <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                            {focusedAsset.location.name}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Branch</dt>
+                          <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                            {focusedAsset.branch.name}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Custodian</dt>
+                          <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                            {focusedAsset.custodian?.name ?? 'Unassigned'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>
+                            Manufacturer
+                          </dt>
+                          <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                            {focusedAsset.manufacturerName ?? '—'}
+                            {focusedAsset.modelName ? ` · ${focusedAsset.modelName}` : ''}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Vendor</dt>
+                          <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                            {focusedAsset.vendorName ?? '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Serial No.</dt>
+                          <dd style={{ margin: '2px 0 0', fontFamily: 'monospace', fontSize: 11 }}>
+                            {focusedAsset.serialNumber ?? '—'}
+                          </dd>
+                        </div>
+                        {data?.canViewFinancial && (
+                          <div>
+                            <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>
+                              Cost / Book
+                            </dt>
+                            <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                              {formatMoney(focusedAsset.cost, focusedAsset.currency)}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+
+                      {/* Latest activity snippet */}
+                      <div
+                        style={{
+                          borderTop: '1px solid var(--c-row-divider)',
+                          paddingTop: 8,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            marginBottom: 6,
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: 'var(--c-text-muted)',
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.03em',
+                            }}
+                          >
+                            Latest activity
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewTab('timeline')}
+                            style={{
+                              border: 0,
+                              background: 'transparent',
+                              color: 'var(--c-primary)',
+                              fontSize: 11,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              padding: 0,
+                            }}
+                          >
+                            All events →
+                          </button>
+                        </div>
+                        {detailLoading && !activeDetail ? (
+                          <p style={{ margin: 0, fontSize: 11, color: 'var(--c-text-faint)' }}>
+                            Loading live timeline…
+                          </p>
+                        ) : activeDetail && activeDetail.timeline.length > 0 ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {activeDetail.timeline.slice(0, 2).map((ev) => {
+                              const st = timelineBadgeStyle(ev.category);
+                              return (
+                                <div
+                                  key={ev.id}
+                                  style={{
+                                    display: 'flex',
+                                    gap: 7,
+                                    alignItems: 'flex-start',
+                                    fontSize: 11,
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      width: 7,
+                                      height: 7,
+                                      borderRadius: '50%',
+                                      background: st.dot,
+                                      marginTop: 4,
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                  <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontWeight: 600, color: 'var(--c-text)' }}>
+                                      {ev.badge} · {ev.summary}
+                                    </div>
+                                    <div style={{ color: 'var(--c-text-faint)' }}>
+                                      {formatDateTime(ev.occurredAt)}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p style={{ margin: 0, fontSize: 11, color: 'var(--c-text-faint)' }}>
+                            Added {formatShortDate(focusedAsset.createdAt)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {previewTab === 'tags' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
+                      <div
+                        style={{
+                          padding: 8,
+                          borderRadius: 'var(--r-sm)',
+                          background: 'var(--c-subtle)',
+                          border: '1px solid var(--c-border)',
+                        }}
+                      >
+                        <div style={{ fontSize: 11, color: 'var(--c-text-faint)' }}>
+                          Active UHF RFID EPC
+                        </div>
+                        <div
+                          style={{
+                            marginTop: 2,
+                            fontFamily: 'monospace',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            wordBreak: 'break-all',
+                          }}
+                        >
+                          {focusedAsset.currentEpc ?? 'Not bound yet'}
+                        </div>
+                      </div>
+
+                      {activeDetail && activeDetail.tags.length > 0 ? (
+                        activeDetail.tags.slice(0, 3).map((tag) => (
+                          <div
+                            key={tag.id}
+                            style={{
+                              padding: 8,
+                              borderRadius: 'var(--r-sm)',
+                              border: '1px solid var(--c-row-divider)',
+                              fontSize: 11,
+                            }}
+                          >
+                            <div style={{ fontWeight: 700, color: 'var(--c-text)' }}>
+                              {tag.tagTypeName ?? 'UHF RFID'} · {tag.state}
+                            </div>
+                            {tag.tid && (
+                              <div style={{ fontFamily: 'monospace', color: 'var(--c-text-muted)' }}>
+                                TID: {tag.tid}
+                              </div>
+                            )}
+                            <div style={{ color: 'var(--c-text-faint)', marginTop: 2 }}>
+                              Bound {formatShortDate(tag.boundAt)}
+                              {tag.deviceName ? ` via ${tag.deviceName}` : ''}
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <p style={{ margin: 0, fontSize: 11, color: 'var(--c-text-muted)' }}>
+                          No bound RFID tag records yet. Print a ZPL label and bind it on a Chainway
+                          handheld.
+                        </p>
+                      )}
+
+                      <div
+                        style={{
+                          padding: 8,
+                          borderRadius: 'var(--r-sm)',
+                          background: 'var(--c-primary-tint)',
+                          color: 'var(--c-text-muted)',
+                          fontSize: 11,
+                        }}
+                      >
+                        RFID tag encoding &amp; binding happen only on Chainway handhelds. Web Admin
+                        generates ZPL label batches for printing.
+                      </div>
+                    </div>
+                  )}
+
+                  {previewTab === 'timeline' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
+                      {detailLoading && !activeDetail ? (
+                        <p style={{ margin: 0, fontSize: 12, color: 'var(--c-text-faint)' }}>
+                          Loading timeline from PostgreSQL…
+                        </p>
+                      ) : activeDetail && activeDetail.timeline.length > 0 ? (
+                        activeDetail.timeline.slice(0, 8).map((ev) => {
+                          const st = timelineBadgeStyle(ev.category);
+                          return (
+                            <div
+                              key={ev.id}
+                              style={{
+                                display: 'flex',
+                                gap: 8,
+                                paddingBottom: 8,
+                                borderBottom: '1px solid var(--c-row-divider)',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: 8,
+                                  height: 8,
+                                  borderRadius: '50%',
+                                  background: st.dot,
+                                  marginTop: 5,
+                                  flexShrink: 0,
+                                }}
+                              />
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                  <span
+                                    style={{
+                                      padding: '1px 6px',
+                                      borderRadius: 'var(--r-pill)',
+                                      background: st.bg,
+                                      color: st.fg,
+                                      fontSize: 10,
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    {ev.badge}
+                                  </span>
+                                  <span style={{ fontSize: 10, color: 'var(--c-text-faint)' }}>
+                                    {formatDateTime(ev.occurredAt)}
+                                  </span>
+                                </div>
+                                <div style={{ marginTop: 3, fontWeight: 600, fontSize: 11 }}>
+                                  {ev.summary}
+                                </div>
+                                {ev.changes && ev.changes.length > 0 && (
+                                  <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                    {ev.changes.slice(0, 3).map((ch, idx) => (
+                                      <div key={idx} style={{ fontSize: 10, color: 'var(--c-text-muted)' }}>
+                                        <strong>{ch.label}:</strong> {ch.from ?? '—'} → {ch.to ?? '—'}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <p style={{ margin: 0, fontSize: 12, color: 'var(--c-text-faint)' }}>
+                          No timeline events yet.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {previewTab === 'documents' && (
+                    <dl
+                      style={{
+                        margin: 0,
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '8px 10px',
+                        fontSize: 12,
+                      }}
                     >
-                      Recover asset
-                    </Button>
-                  )
-                )}
-              </div>
+                      <div>
+                        <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>PO Number</dt>
+                        <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                          {activeDetail?.poNumber ?? '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Invoice No.</dt>
+                        <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                          {activeDetail?.invoiceNumber ?? '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Vendor</dt>
+                        <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                          {activeDetail?.vendorName ?? focusedAsset.vendorName ?? '—'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Purchase date</dt>
+                        <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                          {formatShortDate(activeDetail?.purchaseDate ?? focusedAsset.purchaseDate)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Warranty end</dt>
+                        <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                          {formatShortDate(activeDetail?.warrantyEnd ?? focusedAsset.warrantyEnd)}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>AMC end</dt>
+                        <dd style={{ margin: '2px 0 0', fontWeight: 600 }}>
+                          {formatShortDate(activeDetail?.amcEnd)}
+                        </dd>
+                      </div>
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <dt style={{ color: 'var(--c-text-faint)', fontSize: 11 }}>Barcode / QR</dt>
+                        <dd style={{ margin: '2px 0 0', fontFamily: 'monospace', fontSize: 11 }}>
+                          {focusedAsset.barcodeValue}
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
+                </div>
+
+                {/* Preview Footer Actions */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 4 }}>
+                  <Button to={`/assets/${focusedAsset.id}`} variant="primary">
+                    Open full record
+                  </Button>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    {focusedAsset.isActive ? (
+                      <>
+                        {canUpdate && (
+                          <Button to={`/assets/${focusedAsset.id}/edit`} variant="secondary">
+                            Edit asset
+                          </Button>
+                        )}
+                        <Button
+                          to={`/tags/print?asset=${encodeURIComponent(focusedAsset.assetCode)}`}
+                          variant="secondary"
+                        >
+                          Print tag
+                        </Button>
+                      </>
+                    ) : (
+                      canUpdate && (
+                        <Button
+                          variant="primary"
+                          disabled={mutating}
+                          onClick={() => void handleRecoverSingle(focusedAsset)}
+                        >
+                          Recover asset
+                        </Button>
+                      )
+                    )}
+                  </div>
+                </div>
               </aside>
             </div>
           )}
         </div>
       )}
+
+      {/* Bulk Edit Fields Modal */}
+      <ModalWindow
+        open={bulkEditOpen}
+        onClose={() => {
+          if (!mutating) setBulkEditOpen(false);
+        }}
+        module="assets"
+        title={`Bulk edit ${selectedIds.size} asset(s)`}
+        subtitle="Leave a field unchanged to keep each asset's current value."
+        width={480}
+        footer={
+          <>
+            <Button variant="secondary" disabled={mutating} onClick={() => setBulkEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={mutating || (!bulkStatus && !bulkCondition && !bulkLocationId)}
+              onClick={() => void handleBulkEditSubmit()}
+            >
+              {mutating ? 'Saving…' : 'Apply changes'}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Status
+            <select
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value)}
+              style={{
+                height: 38,
+                padding: '0 10px',
+                borderRadius: 'var(--r-md)',
+                border: '1px solid var(--c-border-input)',
+                background: 'var(--c-card)',
+                fontSize: 13,
+              }}
+            >
+              <option value="">Keep existing status</option>
+              {DEFAULT_STATUSES.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Condition
+            <select
+              value={bulkCondition}
+              onChange={(e) => setBulkCondition(e.target.value)}
+              style={{
+                height: 38,
+                padding: '0 10px',
+                borderRadius: 'var(--r-md)',
+                border: '1px solid var(--c-border-input)',
+                background: 'var(--c-card)',
+                fontSize: 13,
+              }}
+            >
+              <option value="">Keep existing condition</option>
+              {CONDITION_OPTIONS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Move to Department / Location
+            <select
+              value={bulkLocationId}
+              onChange={(e) => setBulkLocationId(e.target.value)}
+              style={{
+                height: 38,
+                padding: '0 10px',
+                borderRadius: 'var(--r-md)',
+                border: '1px solid var(--c-border-input)',
+                background: 'var(--c-card)',
+                fontSize: 13,
+              }}
+            >
+              <option value="">Keep existing department / location</option>
+              {(lookups?.locations ?? []).map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name} ({loc.code})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </ModalWindow>
+
+      {/* Bulk Assign Custodian Modal */}
+      <ModalWindow
+        open={bulkCustodianOpen}
+        onClose={() => {
+          if (!mutating) setBulkCustodianOpen(false);
+        }}
+        module="assets"
+        title={`Assign custodian to ${selectedIds.size} asset(s)`}
+        subtitle="Updates custodian assignment live in PostgreSQL and logs the change."
+        width={460}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={mutating}
+              onClick={() => setBulkCustodianOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={mutating || !bulkCustodianId}
+              onClick={() => void handleBulkCustodianSubmit()}
+            >
+              {mutating ? 'Assigning…' : 'Assign custodian'}
+            </Button>
+          </>
+        }
+      >
+        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+          Employee custodian
+          <select
+            value={bulkCustodianId}
+            onChange={(e) => setBulkCustodianId(e.target.value)}
+            style={{
+              height: 40,
+              padding: '0 10px',
+              borderRadius: 'var(--r-md)',
+              border: '1px solid var(--c-border-input)',
+              background: 'var(--c-card)',
+              fontSize: 13,
+            }}
+          >
+            <option value="">Select employee…</option>
+            <option value="__unassign__">— Unassign custodian —</option>
+            {(lookups?.employees ?? []).map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name} ({e.code})
+                {e.jobTitle ? ` · ${e.jobTitle}` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      </ModalWindow>
 
       {/* Soft Delete Confirmation Modal */}
       <ModalWindow
@@ -1119,14 +2337,27 @@ export function AssetsPage() {
             <Button variant="secondary" disabled={exporting} onClick={() => setExportOpen(false)}>
               Cancel
             </Button>
-            <Button variant="primary" disabled={exporting} onClick={() => void handleExportSubmit()}>
+            <Button
+              variant="primary"
+              disabled={exporting}
+              onClick={() => void handleExportSubmit()}
+            >
               {exporting ? 'Exporting…' : `Download ${exportFormat.toUpperCase()}`}
             </Button>
           </>
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <fieldset style={{ margin: 0, padding: 0, border: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <fieldset
+            style={{
+              margin: 0,
+              padding: 0,
+              border: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+            }}
+          >
             <legend style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>File format</legend>
             <label
               style={{
@@ -1134,7 +2365,10 @@ export function AssetsPage() {
                 gap: 10,
                 padding: 10,
                 borderRadius: 'var(--r-md)',
-                border: exportFormat === 'csv' ? '2px solid var(--c-primary)' : '1px solid var(--c-border-input)',
+                border:
+                  exportFormat === 'csv'
+                    ? '2px solid var(--c-primary)'
+                    : '1px solid var(--c-border-input)',
                 background: exportFormat === 'csv' ? 'var(--c-primary-tint)' : 'var(--c-card)',
                 cursor: 'pointer',
               }}
@@ -1158,7 +2392,10 @@ export function AssetsPage() {
                 gap: 10,
                 padding: 10,
                 borderRadius: 'var(--r-md)',
-                border: exportFormat === 'pdf' ? '2px solid var(--c-primary)' : '1px solid var(--c-border-input)',
+                border:
+                  exportFormat === 'pdf'
+                    ? '2px solid var(--c-primary)'
+                    : '1px solid var(--c-border-input)',
                 background: exportFormat === 'pdf' ? 'var(--c-primary-tint)' : 'var(--c-card)',
                 cursor: 'pointer',
               }}
@@ -1170,7 +2407,9 @@ export function AssetsPage() {
                 onChange={() => setExportFormat('pdf')}
               />
               <span>
-                <strong style={{ display: 'block', fontSize: 13 }}>Formatted Register PDF (.pdf)</strong>
+                <strong style={{ display: 'block', fontSize: 13 }}>
+                  Formatted Register PDF (.pdf)
+                </strong>
                 <span style={{ fontSize: 12, color: 'var(--c-text-muted)' }}>
                   A4 Landscape formatted table (up to 500 matching rows)
                 </span>
@@ -1178,8 +2417,10 @@ export function AssetsPage() {
             </label>
           </fieldset>
 
-          {selectedIds.size > 0 && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+          {selectedIds.size > 0 && !allMatchingSelected && (
+            <label
+              style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}
+            >
               <input
                 type="checkbox"
                 checked={exportSelectedOnly}

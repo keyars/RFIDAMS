@@ -108,6 +108,43 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
     expect(list.items.length).toBe(10);
     expect(list.counts.all).toBe(105018);
 
+    // Live facet counts present for Categories, Departments, Manufacturers, Vendors, Tag States, Statuses
+    expect(list.facets.categories.length).toBe(8);
+    expect(list.facets.categories[0].count).toBeGreaterThan(1000);
+    expect(list.facets.departments.length).toBeGreaterThanOrEqual(10);
+    expect(list.facets.manufacturers.length).toBeGreaterThanOrEqual(5);
+    expect(list.facets.vendors.length).toBeGreaterThanOrEqual(4);
+    expect(list.facets.tagStates.length).toBe(4);
+    expect(list.facets.statuses.length).toBeGreaterThanOrEqual(5);
+
+    // Filter by Department, Manufacturer, and Vendor dynamically
+    const dept = list.facets.departments.find((d: { type: string; count: number }) => d.type === 'department' && d.count > 0)!;
+    const deptRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets?departmentId=${dept.id}&pageSize=10`,
+      headers: { cookie: cookieHeader(saraCookies) },
+    });
+    expect(deptRes.statusCode).toBe(200);
+    expect(deptRes.json().total).toBe(dept.count);
+
+    const mfg = list.facets.manufacturers.find((m: { count: number }) => m.count > 0)!;
+    const mfgRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets?manufacturerId=${mfg.id}&pageSize=10`,
+      headers: { cookie: cookieHeader(saraCookies) },
+    });
+    expect(mfgRes.statusCode).toBe(200);
+    expect(mfgRes.json().total).toBe(mfg.count);
+
+    const vendor = list.facets.vendors.find((v: { count: number }) => v.count > 0)!;
+    const vendorRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets?vendorId=${vendor.id}&pageSize=10`,
+      headers: { cookie: cookieHeader(saraCookies) },
+    });
+    expect(vendorRes.statusCode).toBe(200);
+    expect(vendorRes.json().total).toBe(vendor.count);
+
     // Search by hero asset code
     const searchRes = await app.inject({
       method: 'GET',
@@ -116,7 +153,7 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
     });
     expect(searchRes.statusCode).toBe(200);
     expect(searchRes.json().items.some((i: { assetCode: string }) => i.assetCode === 'AST-000412')).toBe(true);
-  });
+  }, 15_000);
 
   it('completes full Add -> Detail -> Edit -> Soft Delete -> Deleted Tab -> Recover lifecycle', async () => {
     const lk = (

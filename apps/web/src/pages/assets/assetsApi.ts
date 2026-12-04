@@ -152,6 +152,36 @@ export interface AssetListItem {
   glAccount: { code: string; name: string | null } | null;
 }
 
+export interface FacetItem {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface DepartmentFacetItem {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  branchName: string;
+  count: number;
+}
+
+export interface ValueFacetItem {
+  value: string;
+  label: string;
+  count: number;
+}
+
+export interface AssetsFacets {
+  categories: FacetItem[];
+  departments: DepartmentFacetItem[];
+  manufacturers: FacetItem[];
+  vendors: FacetItem[];
+  tagStates: ValueFacetItem[];
+  statuses: ValueFacetItem[];
+}
+
 export interface AssetsListResponse {
   items: AssetListItem[];
   total: number;
@@ -166,6 +196,7 @@ export interface AssetsListResponse {
     checkedOut: number;
     deleted: number;
   };
+  facets?: AssetsFacets;
 }
 
 export interface AssetDetailResponse {
