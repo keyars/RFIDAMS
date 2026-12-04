@@ -1,418 +1,735 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { useActivity } from '../../context/ActivityContext';
+import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import { AppShell } from '../../components/shell/AppShell';
-import { UiIcon } from '../../components/icons/Icons';
+import { PageHeader } from '../../components/shell/PageHeader';
+import { Button } from '../../components/primitives/Button';
+import { CardSkeleton } from '../../components/feedback/Skeleton';
+import { ErrorBanner } from '../../components/feedback/ErrorBanner';
+import type { AssetDetailResponse, AssetsLookupsResponse } from './assetsApi';
 
-const SECTIONS = [
-  { id: 'basic', name: 'Basic details', mark: '✓', dot: '#16A34A', bg: 'transparent', fg: '#33415C' },
-  { id: 'location', name: 'Location and custody', mark: '✓', dot: '#16A34A', bg: 'transparent', fg: '#33415C' },
-  { id: 'finance', name: 'Purchase and finance', mark: '3', dot: '#0284C7', bg: '#EAF5FC', fg: '#035C8F' },
-  { id: 'custom', name: 'IT equipment fields', mark: '!', dot: '#DC2626', bg: 'transparent', fg: '#33415C' },
-  { id: 'files', name: 'Photos and documents', mark: '5', dot: '#B4BED0', bg: 'transparent', fg: '#33415C' },
-];
+const inputStyle: React.CSSProperties = {
+  height: 40,
+  padding: '0 12px',
+  border: '1px solid var(--c-border-input)',
+  borderRadius: 'var(--r-md)',
+  fontSize: 14,
+  color: 'var(--c-text)',
+  background: 'var(--c-card)',
+};
+
+const labelStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 6,
+  fontSize: 13,
+  fontWeight: 600,
+  color: 'var(--c-text)',
+};
 
 export function AssetFormPage() {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
+  const { user, hasPermission } = useAuth();
   const { recordActivity } = useActivity();
   const isEdit = Boolean(id);
+  const canViewFinancial = hasPermission('view_financial');
 
-  const [assetName, setAssetName] = useState('Dell Latitude 7450');
-  const [ramGb, setRamGb] = useState('');
+  const [lookups, setLookups] = useState<AssetsLookupsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [version, setVersion] = useState<number | undefined>(undefined);
+
+  // Form fields
+  const [assetCode, setAssetCode] = useState('');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [subCategoryId, setSubCategoryId] = useState('');
+  const [manufacturerId, setManufacturerId] = useState('');
+  const [modelId, setModelId] = useState('');
+  const [serialNumber, setSerialNumber] = useState('');
+  const [branchId, setBranchId] = useState('');
+  const [locationId, setLocationId] = useState('');
+  const [custodianEmployeeId, setCustodianEmployeeId] = useState('');
+  const [status, setStatus] = useState('in_use');
+  const [condition, setCondition] = useState('Good');
+  const [vendorId, setVendorId] = useState('');
+  const [poNumber, setPoNumber] = useState('');
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [purchaseDate, setPurchaseDate] = useState('');
+  const [cost, setCost] = useState('');
+  const [currency, setCurrency] = useState('AED');
+  const [glAccountId, setGlAccountId] = useState('');
+  const [costCentreId, setCostCentreId] = useState('');
+  const [depreciationMethod, setDepreciationMethod] = useState<'straight_line' | 'declining_balance' | 'none'>('straight_line');
+  const [usefulLifeMonths, setUsefulLifeMonths] = useState('36');
+  const [salvageValue, setSalvageValue] = useState('');
+  const [warrantyStart, setWarrantyStart] = useState('');
+  const [warrantyEnd, setWarrantyEnd] = useState('');
+  const [amcEnd, setAmcEnd] = useState('');
   const [quantity, setQuantity] = useState(1);
 
-  const ramInvalid = ramGb.trim() === '' || Number.isNaN(Number(ramGb));
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const lkRes = await apiFetch('/api/assets/lookups');
+        if (!lkRes.ok) throw new Error('Could not load master lookups.');
+        const lk = (await lkRes.json()) as AssetsLookupsResponse;
+        if (!active) return;
+        setLookups(lk);
 
-  function handleSave(addAnother = false) {
-    recordActivity({
-      who: 'Company Admin',
-      module: 'assets',
-      summary: isEdit
-        ? `Updated asset ${id} (${assetName})`
-        : `Created ${quantity} asset(s): ${assetName}`,
-      from: '127.0.0.1',
-    });
-    if (addAnother) {
-      setAssetName('');
-      setRamGb('');
+        if (isEdit && id) {
+          const detRes = await apiFetch(`/api/assets/${encodeURIComponent(id)}`);
+          if (!detRes.ok) throw new Error('Asset not found or outside your branch scope.');
+          const det = (await detRes.json()) as AssetDetailResponse;
+          if (!active) return;
+
+          setAssetCode(det.assetCode);
+          setName(det.name);
+          setDescription(det.description ?? '');
+          setCategoryId(det.categoryId);
+          setSubCategoryId(det.subCategoryId ?? '');
+          setManufacturerId(det.manufacturerId ?? '');
+          setModelId(det.modelId ?? '');
+          setSerialNumber(det.serialNumber ?? '');
+          setBranchId(det.branchId);
+          setLocationId(det.locationId);
+          setCustodianEmployeeId(det.custodianEmployeeId ?? '');
+          setStatus(det.status);
+          setCondition(det.condition ?? '');
+          setVendorId(det.vendorId ?? '');
+          setPoNumber(det.poNumber ?? '');
+          setInvoiceNumber(det.invoiceNumber ?? '');
+          setPurchaseDate(det.purchaseDate ?? '');
+          setCost(det.cost !== null ? String(det.cost) : '');
+          setCurrency(det.currency ?? 'AED');
+          setGlAccountId(det.glAccountId ?? '');
+          setCostCentreId(det.costCentreId ?? '');
+          setDepreciationMethod(
+            (det.depreciationMethod as 'straight_line' | 'declining_balance' | 'none') || 'straight_line',
+          );
+          setUsefulLifeMonths(det.usefulLifeMonths ? String(det.usefulLifeMonths) : '');
+          setSalvageValue(det.salvageValue !== null ? String(det.salvageValue) : '');
+          setWarrantyStart(det.warrantyStart ?? '');
+          setWarrantyEnd(det.warrantyEnd ?? '');
+          setAmcEnd(det.amcEnd ?? '');
+          setVersion(det.version);
+        } else {
+          // Defaults from live lookups for fast creation
+          const firstBranch = lk.branches[0];
+          if (firstBranch) {
+            setBranchId(firstBranch.id);
+            const firstLoc = lk.locations.find((l) => l.branchId === firstBranch.id);
+            if (firstLoc) setLocationId(firstLoc.id);
+          }
+          const firstCat = lk.categories[0];
+          if (firstCat) {
+            setCategoryId(firstCat.id);
+            if (firstCat.defaultGlAccountId) setGlAccountId(firstCat.defaultGlAccountId);
+            if (firstCat.defaultUsefulLifeMonths) setUsefulLifeMonths(String(firstCat.defaultUsefulLifeMonths));
+          }
+        }
+      } catch (err) {
+        if (err instanceof SessionExpiredError) return;
+        if (active) setError((err as Error).message);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [id, isEdit]);
+
+  const branchLocations = useMemo(
+    () => (lookups?.locations ?? []).filter((l) => l.branchId === branchId),
+    [lookups, branchId],
+  );
+
+  const catSubCategories = useMemo(
+    () => (lookups?.subCategories ?? []).filter((s) => s.categoryId === categoryId),
+    [lookups, categoryId],
+  );
+
+  const mfgModels = useMemo(
+    () =>
+      (lookups?.models ?? []).filter(
+        (m) => !manufacturerId || m.manufacturerId === manufacturerId,
+      ),
+    [lookups, manufacturerId],
+  );
+
+  function handleBranchChange(nextBranchId: string) {
+    setBranchId(nextBranchId);
+    const firstLoc = (lookups?.locations ?? []).find((l) => l.branchId === nextBranchId);
+    setLocationId(firstLoc?.id ?? '');
+  }
+
+  function handleCategoryChange(nextCategoryId: string) {
+    setCategoryId(nextCategoryId);
+    setSubCategoryId('');
+    const cat = lookups?.categories.find((c) => c.id === nextCategoryId);
+    if (!isEdit && cat) {
+      if (cat.defaultGlAccountId) setGlAccountId(cat.defaultGlAccountId);
+      if (cat.defaultUsefulLifeMonths) setUsefulLifeMonths(String(cat.defaultUsefulLifeMonths));
+    }
+  }
+
+  async function handleSave(addAnother = false) {
+    if (saving) return;
+    setError(null);
+    if (!name.trim()) {
+      setError('Asset name is required.');
       return;
     }
-    navigate(`/assets/${id ?? 'AST-000448'}/overview`);
+    if (!categoryId || !branchId || !locationId) {
+      setError('Category, Branch, and Location are required.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        assetCode: assetCode.trim() || undefined,
+        name: name.trim(),
+        description: description.trim() || null,
+        categoryId,
+        subCategoryId: subCategoryId || null,
+        manufacturerId: manufacturerId || null,
+        modelId: modelId || null,
+        serialNumber: serialNumber.trim() || null,
+        branchId,
+        locationId,
+        custodianEmployeeId: custodianEmployeeId || null,
+        status,
+        condition: condition.trim() || null,
+        vendorId: vendorId || null,
+        poNumber: poNumber.trim() || null,
+        invoiceNumber: invoiceNumber.trim() || null,
+        purchaseDate: purchaseDate || null,
+        cost: canViewFinancial && cost !== '' ? Number(cost) : undefined,
+        currency,
+        glAccountId: canViewFinancial ? glAccountId || null : undefined,
+        costCentreId: costCentreId || null,
+        depreciationMethod,
+        usefulLifeMonths: usefulLifeMonths ? Number(usefulLifeMonths) : null,
+        salvageValue: canViewFinancial && salvageValue !== '' ? Number(salvageValue) : undefined,
+        warrantyStart: warrantyStart || null,
+        warrantyEnd: warrantyEnd || null,
+        amcEnd: amcEnd || null,
+        ...(isEdit ? { version } : { quantity }),
+      };
+
+      const res = await apiFetch(isEdit ? `/api/assets/${encodeURIComponent(id!)}` : '/api/assets', {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || 'Failed to save asset.');
+      }
+
+      const body = (await res.json()) as {
+        asset: { id: string; assetCode: string; name: string };
+        count?: number;
+      };
+
+      recordActivity({
+        who: user?.name ?? 'Admin',
+        module: 'assets',
+        summary: isEdit
+          ? `Updated asset ${body.asset.assetCode} (${body.asset.name})`
+          : `Created ${body.count ?? 1} asset(s): ${body.asset.assetCode} (${body.asset.name})`,
+        from: '127.0.0.1',
+      });
+
+      if (!isEdit && addAnother) {
+        setToast(`Saved ${body.asset.assetCode} (${body.asset.name}). Ready for next asset.`);
+        setAssetCode('');
+        setName('');
+        setSerialNumber('');
+        setDescription('');
+        setQuantity(1);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      navigate(`/assets/${body.asset.id}`);
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <AppShell activeModule="assets">
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <span
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 'var(--r-lg)',
-              background: 'var(--m-assets)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <UiIcon name="plus" size={24} color="#FFFFFF" />
-          </span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <nav
-              aria-label="Breadcrumb"
-              style={{ display: 'flex', gap: 5, fontSize: 12, color: 'var(--c-text-muted)' }}
-            >
-              <Link to="/assets">Assets</Link>
-              <span aria-hidden="true">/</span>
-              <span>{isEdit ? `Edit ${id}` : 'New asset'}</span>
-            </nav>
-            <h1 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 24, fontWeight: 800 }}>
-              {isEdit ? `Edit asset ${id}` : 'Add asset'}
-            </h1>
+      <PageHeader
+        module="assets"
+        breadcrumbs={[
+          { label: 'Assets', to: '/assets' },
+          { label: isEdit ? `Edit ${assetCode || id}` : 'Add asset' },
+        ]}
+        title={isEdit ? `Edit asset ${assetCode || ''}` : 'Add asset'}
+        hideSampleLabel
+        actions={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button to={isEdit && id ? `/assets/${id}` : '/assets'} variant="secondary">
+              Cancel
+            </Button>
+            {!isEdit && (
+              <Button variant="secondary" disabled={saving || loading} onClick={() => void handleSave(true)}>
+                Save and add another
+              </Button>
+            )}
+            <Button variant="primary" disabled={saving || loading} onClick={() => void handleSave(false)}>
+              {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Save asset'}
+            </Button>
           </div>
-        </div>
+        }
+      />
 
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Link
-            to="/assets"
-            style={{
-              height: 40,
-              padding: '0 14px',
-              border: '1px solid var(--c-border-input)',
-              borderRadius: 'var(--r-md)',
-              background: 'var(--c-card)',
-              font: '600 14px var(--font-body)',
-              color: 'var(--c-text)',
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
-            Cancel
-          </Link>
-          <button
-            type="button"
-            onClick={() => handleSave(true)}
-            style={{
-              height: 40,
-              padding: '0 14px',
-              border: '1px solid var(--c-border-input)',
-              borderRadius: 'var(--r-md)',
-              background: 'var(--c-card)',
-              font: '600 14px var(--font-body)',
-              color: 'var(--c-text)',
-            }}
-          >
-            Save and add another
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSave(false)}
-            style={{
-              height: 40,
-              padding: '0 16px',
-              border: 0,
-              borderRadius: 'var(--r-md)',
-              background: 'var(--c-primary)',
-              font: '600 14px var(--font-body)',
-              color: '#FFFFFF',
-            }}
-          >
-            Save asset
-          </button>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-        <nav
-          aria-label="Form sections"
+      {toast && (
+        <div
+          role="status"
           style={{
-            flex: '1 1 200px',
-            maxWidth: 230,
-            minWidth: 0,
-            background: 'var(--c-card)',
-            border: '1px solid var(--c-border)',
-            borderRadius: 'var(--r-card)',
-            padding: 8,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
+            padding: '10px 14px',
+            borderRadius: 'var(--r-md)',
+            background: 'var(--c-success-bg)',
+            color: 'var(--c-success-fg)',
+            fontSize: 13,
+            fontWeight: 600,
           }}
         >
-          {SECTIONS.map((sc) => (
-            <a
-              key={sc.id}
-              href={`#${sc.id}`}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '9px 10px',
-                borderRadius: 'var(--r-btn-sm)',
-                background: sc.bg,
-                color: sc.fg,
-                fontSize: 13,
-                fontWeight: 600,
-              }}
-            >
-              <span
-                style={{
-                  width: 20,
-                  height: 20,
-                  borderRadius: '50%',
-                  background: sc.dot,
-                  color: '#FFFFFF',
-                  fontSize: 11,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {sc.mark}
-              </span>
-              {sc.name}
-            </a>
-          ))}
-        </nav>
+          {toast}
+        </div>
+      )}
 
-        <div style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {error && <ErrorBanner message={error} />}
+
+      {loading ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <CardSkeleton lines={5} />
+          <CardSkeleton lines={5} />
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave(false);
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 960 }}
+        >
+          {/* Section 1: Basic Details */}
           <section
-            id="basic"
-            style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}
+            style={{
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-border)',
+              borderRadius: 'var(--r-card)',
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
           >
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>Basic details</h2>
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>Basic details</h2>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                <span>Asset name <span style={{ fontWeight: 400, color: 'var(--c-danger-fg)' }}>Required</span></span>
+              <label style={labelStyle}>
+                Asset name *
                 <input
                   type="text"
-                  value={assetName}
-                  onChange={(e) => setAssetName(e.target.value)}
-                  style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)' }}
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Dell Latitude 7450 Laptop"
+                  style={inputStyle}
                 />
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Asset code
+
+              <label style={labelStyle}>
+                Asset code {isEdit ? '(locked)' : '(leave blank to auto-generate)'}
                 <input
                   type="text"
                   disabled={isEdit}
-                  defaultValue={isEdit ? id : ''}
-                  placeholder="Leave blank to generate"
-                  style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)' }}
+                  value={assetCode}
+                  onChange={(e) => setAssetCode(e.target.value)}
+                  placeholder="Auto e.g. AST-105019"
+                  style={{ ...inputStyle, opacity: isEdit ? 0.7 : 1 }}
                 />
-                <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--c-text-faint)' }}>Pattern AST-###### · next AST-000448</span>
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                <span>Category <span style={{ fontWeight: 400, color: 'var(--c-danger-fg)' }}>Required</span></span>
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>IT equipment</option>
-                  <option>Furniture</option>
-                  <option>Machinery</option>
+
+              <label style={labelStyle}>
+                Category *
+                <select value={categoryId} onChange={(e) => handleCategoryChange(e.target.value)} style={inputStyle}>
+                  <option value="">Select category…</option>
+                  {(lookups?.categories ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
                 </select>
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+
+              <label style={labelStyle}>
                 Sub-category
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>Laptops</option>
-                  <option>Monitors</option>
+                <select value={subCategoryId} onChange={(e) => setSubCategoryId(e.target.value)} style={inputStyle}>
+                  <option value="">None</option>
+                  {catSubCategories.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
                 </select>
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+
+              <label style={labelStyle}>
                 Manufacturer
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>Dell</option>
-                  <option>Lenovo</option>
-                  <option>HP</option>
+                <select
+                  value={manufacturerId}
+                  onChange={(e) => {
+                    setManufacturerId(e.target.value);
+                    setModelId('');
+                  }}
+                  style={inputStyle}
+                >
+                  <option value="">None</option>
+                  {(lookups?.manufacturers ?? []).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
                 </select>
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+
+              <label style={labelStyle}>
                 Model
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>Latitude 7450</option>
-                  <option>Latitude 5440</option>
+                <select value={modelId} onChange={(e) => setModelId(e.target.value)} style={inputStyle}>
+                  <option value="">None</option>
+                  {mfgModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
                 </select>
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+
+              <label style={labelStyle}>
                 Serial number
-                <input type="text" placeholder="As printed on the asset" style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)' }} />
-              </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Condition
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>New</option>
-                  <option>Good</option>
-                </select>
-              </label>
-            </div>
-          </section>
-
-          <section
-            id="location"
-            style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}
-          >
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>Location and custody</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                <span>Location <span style={{ fontWeight: 400, color: 'var(--c-danger-fg)' }}>Required</span></span>
-                <button type="button" style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', background: 'var(--c-card)', font: '400 14px var(--font-body)', color: 'var(--c-text)', textAlign: 'left' }}>
-                  Dubai HQ › Tower A › Floor 3 › IT Store ▾
-                </button>
-              </div>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Custodian
-                <input type="text" placeholder="Search employee or department" style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)' }} />
-              </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Status
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>In store</option>
-                  <option>In use</option>
-                </select>
-              </label>
-            </div>
-          </section>
-
-          <section
-            id="finance"
-            style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>Purchase and finance</h2>
-              <span style={{ fontSize: 12, color: 'var(--c-text-faint)' }}>Visible to finance roles</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Vendor
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>Gulf IT Supplies LLC</option>
-                </select>
-              </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                PO number
-                <input type="text" style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)' }} />
-              </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Purchase date
-                <input type="date" style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)' }} />
-              </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Cost (AED)
-                <input type="text" inputMode="decimal" placeholder="0.00" style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', textAlign: 'right' }} />
-              </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                GL account
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>1520 · IT Hardware (category default)</option>
-                </select>
-              </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Warranty until
-                <input type="date" style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)' }} />
-              </label>
-            </div>
-          </section>
-
-          <section
-            id="custom"
-            style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>IT equipment fields</h2>
-              <span style={{ fontSize: 12, color: 'var(--c-text-faint)' }}>From the category in Masters</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Processor
-                <input type="text" style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)' }} />
-              </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                <span>RAM (GB) <span style={{ fontWeight: 400, color: 'var(--c-danger-fg)' }}>Required</span></span>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={ramGb}
-                  onChange={(e) => setRamGb(e.target.value)}
-                  aria-invalid={ramInvalid}
-                  aria-describedby={ramInvalid ? 'ram-err' : undefined}
-                  style={{
-                    height: 40,
-                    padding: '0 12px',
-                    border: `1px solid ${ramInvalid ? 'var(--c-danger)' : 'var(--c-border-input)'}`,
-                    borderRadius: 'var(--r-md)',
-                    font: '400 14px var(--font-body)',
-                  }}
+                  value={serialNumber}
+                  onChange={(e) => setSerialNumber(e.target.value)}
+                  placeholder="e.g. DL7450-8KQ2"
+                  style={inputStyle}
                 />
-                {ramInvalid && (
-                  <span id="ram-err" style={{ fontWeight: 500, fontSize: 12, color: 'var(--c-danger-fg)' }}>
-                    Enter a number, e.g. 16
-                  </span>
-                )}
               </label>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                <span>Operating system <span style={{ fontWeight: 400, color: 'var(--c-danger-fg)' }}>Required</span></span>
-                <select style={{ height: 40, padding: '0 10px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)', color: 'var(--c-text)', background: 'var(--c-card)' }}>
-                  <option>Windows 11 Pro</option>
-                  <option>macOS</option>
-                  <option>Ubuntu LTS</option>
+
+              <label style={labelStyle}>
+                Condition
+                <select value={condition} onChange={(e) => setCondition(e.target.value)} style={inputStyle}>
+                  <option value="New">New</option>
+                  <option value="Good">Good</option>
+                  <option value="Fair">Fair</option>
+                  <option value="Needs repair">Needs repair</option>
                 </select>
               </label>
-            </div>
-          </section>
 
-          <section
-            id="files"
-            style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}
-          >
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>Photos and documents</h2>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, flexWrap: 'wrap', padding: 22, border: '2px dashed #C6D3E4', borderRadius: 'var(--r-lg)', background: '#F9FBFD', fontSize: 13, color: 'var(--c-text-muted)' }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0284C7" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
-              </svg>
-              <span>
-                Drop files or{' '}
-                <button type="button" style={{ border: 0, background: 'transparent', padding: 0, font: '600 13px var(--font-body)', color: 'var(--c-primary)' }}>
-                  browse
-                </button>{' '}
-                · JPG, PNG, WebP up to 10 MB · PDF up to 20 MB
-              </span>
+              {!isEdit && (
+                <label style={labelStyle}>
+                  Quantity (1–50)
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={quantity}
+                    onChange={(e) => setQuantity(Math.min(50, Math.max(1, Number(e.target.value) || 1)))}
+                    style={inputStyle}
+                  />
+                </label>
+              )}
             </div>
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--c-text-faint)' }}>
-              Files are checked for malware before they can be opened; photo location data is removed.
-            </p>
-          </section>
-        </div>
 
-        <aside style={{ flex: '1 1 280px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <section style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>Create several at once</h2>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--c-text-muted)' }}>
-              For identical items such as 200 chairs. Each gets its own code; serial numbers stay blank.
-            </p>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-              How many
-              <input
-                type="number"
-                min={1}
-                max={5000}
-                value={quantity}
-                onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-                style={{ height: 40, padding: '0 12px', border: '1px solid var(--c-border-input)', borderRadius: 'var(--r-md)', font: '400 14px var(--font-body)' }}
+            <label style={labelStyle}>
+              Description / Notes
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Specifications, accessories, or deployment notes"
+                style={{
+                  padding: 10,
+                  border: '1px solid var(--c-border-input)',
+                  borderRadius: 'var(--r-md)',
+                  fontSize: 14,
+                  fontFamily: 'var(--font-body)',
+                }}
               />
             </label>
           </section>
 
-          <section style={{ background: 'var(--m-assets-tint)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700, color: 'var(--m-assets-text)' }}>
-              After saving
-            </h2>
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--c-text)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <li>Tag state starts as Not tagged</li>
-              <li>Download its ZPL tag, or queue it for tagging on a handheld</li>
-              <li>The asset appears in the next audit of its location</li>
-            </ul>
+          {/* Section 2: Location & Custody */}
+          <section
+            style={{
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-border)',
+              borderRadius: 'var(--r-card)',
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>Location and custody</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+              <label style={labelStyle}>
+                Branch *
+                <select value={branchId} onChange={(e) => handleBranchChange(e.target.value)} style={inputStyle}>
+                  <option value="">Select branch…</option>
+                  {(lookups?.branches ?? []).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.code})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={labelStyle}>
+                Location *
+                <select value={locationId} onChange={(e) => setLocationId(e.target.value)} style={inputStyle}>
+                  <option value="">Select location…</option>
+                  {branchLocations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name} ({l.code})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={labelStyle}>
+                Custodian (Employee)
+                <select
+                  value={custodianEmployeeId}
+                  onChange={(e) => setCustodianEmployeeId(e.target.value)}
+                  style={inputStyle}
+                >
+                  <option value="">Unassigned</option>
+                  {(lookups?.employees ?? []).map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name} ({emp.code})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={labelStyle}>
+                Status
+                <select value={status} onChange={(e) => setStatus(e.target.value)} style={inputStyle}>
+                  <option value="in_use">In use</option>
+                  <option value="in_store">In store</option>
+                  <option value="checked_out">Checked out</option>
+                  <option value="under_maintenance">Under maintenance</option>
+                  <option value="missing">Missing</option>
+                </select>
+              </label>
+            </div>
           </section>
-        </aside>
-      </div>
+
+          {/* Section 3: Purchase, Finance & Warranty */}
+          <section
+            style={{
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-border)',
+              borderRadius: 'var(--r-card)',
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>
+              Purchase, finance &amp; warranty
+            </h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+              <label style={labelStyle}>
+                Vendor
+                <select value={vendorId} onChange={(e) => setVendorId(e.target.value)} style={inputStyle}>
+                  <option value="">None</option>
+                  {(lookups?.vendors ?? []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={labelStyle}>
+                PO number
+                <input type="text" value={poNumber} onChange={(e) => setPoNumber(e.target.value)} style={inputStyle} />
+              </label>
+
+              <label style={labelStyle}>
+                Invoice number
+                <input
+                  type="text"
+                  value={invoiceNumber}
+                  onChange={(e) => setInvoiceNumber(e.target.value)}
+                  style={inputStyle}
+                />
+              </label>
+
+              <label style={labelStyle}>
+                Purchase date
+                <input
+                  type="date"
+                  value={purchaseDate}
+                  onChange={(e) => setPurchaseDate(e.target.value)}
+                  style={inputStyle}
+                />
+              </label>
+
+              {canViewFinancial && (
+                <>
+                  <label style={labelStyle}>
+                    Purchase cost ({currency})
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={cost}
+                      onChange={(e) => setCost(e.target.value)}
+                      placeholder="0.00"
+                      style={inputStyle}
+                    />
+                  </label>
+
+                  <label style={labelStyle}>
+                    GL account
+                    <select value={glAccountId} onChange={(e) => setGlAccountId(e.target.value)} style={inputStyle}>
+                      <option value="">None</option>
+                      {(lookups?.glAccounts ?? []).map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.code} · {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label style={labelStyle}>
+                    Depreciation method
+                    <select
+                      value={depreciationMethod}
+                      onChange={(e) =>
+                        setDepreciationMethod(e.target.value as 'straight_line' | 'declining_balance' | 'none')
+                      }
+                      style={inputStyle}
+                    >
+                      <option value="straight_line">Straight-line</option>
+                      <option value="declining_balance">Declining balance</option>
+                      <option value="none">None</option>
+                    </select>
+                  </label>
+
+                  <label style={labelStyle}>
+                    Useful life (months)
+                    <input
+                      type="number"
+                      min="1"
+                      value={usefulLifeMonths}
+                      onChange={(e) => setUsefulLifeMonths(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </label>
+
+                  <label style={labelStyle}>
+                    Salvage value ({currency})
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={salvageValue}
+                      onChange={(e) => setSalvageValue(e.target.value)}
+                      style={inputStyle}
+                    />
+                  </label>
+                </>
+              )}
+
+              <label style={labelStyle}>
+                Cost centre
+                <select value={costCentreId} onChange={(e) => setCostCentreId(e.target.value)} style={inputStyle}>
+                  <option value="">None</option>
+                  {(lookups?.costCentres ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.code} · {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={labelStyle}>
+                Warranty start
+                <input
+                  type="date"
+                  value={warrantyStart}
+                  onChange={(e) => setWarrantyStart(e.target.value)}
+                  style={inputStyle}
+                />
+              </label>
+
+              <label style={labelStyle}>
+                Warranty end
+                <input
+                  type="date"
+                  value={warrantyEnd}
+                  onChange={(e) => setWarrantyEnd(e.target.value)}
+                  style={inputStyle}
+                />
+              </label>
+
+              <label style={labelStyle}>
+                AMC end
+                <input type="date" value={amcEnd} onChange={(e) => setAmcEnd(e.target.value)} style={inputStyle} />
+              </label>
+            </div>
+          </section>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Link
+              to={isEdit && id ? `/assets/${id}` : '/assets'}
+              style={{
+                height: 40,
+                padding: '0 16px',
+                borderRadius: 'var(--r-md)',
+                border: '1px solid var(--c-border-input)',
+                background: 'var(--c-card)',
+                color: 'var(--c-text)',
+                fontWeight: 600,
+                fontSize: 14,
+                display: 'inline-flex',
+                alignItems: 'center',
+                textDecoration: 'none',
+              }}
+            >
+              Cancel
+            </Link>
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Save asset'}
+            </Button>
+          </div>
+        </form>
+      )}
     </AppShell>
   );
 }

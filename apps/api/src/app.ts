@@ -6,11 +6,14 @@ import { config } from './config.js';
 import { pool } from './db.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDashboardRoutes } from './routes/dashboard.js';
+import { registerAssetImportRoutes } from './routes/asset-imports.js';
+import { registerAssetRoutes } from './routes/assets.js';
 
 export async function buildApp() {
   const app = Fastify({
     logger: config.isProd ? true : { level: 'warn' },
     trustProxy: true,
+    bodyLimit: 12 * 1024 * 1024, // 12 MB for CSV asset import payloads
   });
 
   await app.register(helmet, {
@@ -31,6 +34,8 @@ export async function buildApp() {
 
   await registerAuthRoutes(app);
   await registerDashboardRoutes(app);
+  await registerAssetImportRoutes(app);
+  await registerAssetRoutes(app);
 
   return app;
 }

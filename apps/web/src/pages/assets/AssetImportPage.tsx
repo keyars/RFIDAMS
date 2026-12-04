@@ -1,56 +1,229 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { SHOW_SAMPLE_DATA_BADGE } from '../../config/modules';
+import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { useJobs } from '../../context/JobsContext';
 import { useActivity } from '../../context/ActivityContext';
-import {
-  createShortLivedDownload,
-  toSafeCsvRow,
-} from '../../services/security';
+import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
+import { createShortLivedDownload, toSafeCsvRow } from '../../services/security';
 import { AppShell } from '../../components/shell/AppShell';
-import { UiIcon } from '../../components/icons/Icons';
+import { PageHeader } from '../../components/shell/PageHeader';
+import { Button } from '../../components/primitives/Button';
+import { ErrorBanner } from '../../components/feedback/ErrorBanner';
+import { ModalWindow } from '../../components/overlay/ModalWindow';
+import {
+  formatShortDate,
+  type ImportBatchSummary,
+  type ImportCommitResponse,
+  type ImportPreviewResponse,
+} from './assetsApi';
 
-const STEPS = [
-  { name: 'Upload file', sub: 'assets_dubai_floor3.xlsx', mark: '✓', dot: '#16A34A', bg: '#FFFFFF', border: '#E3E8F0', fg: '#0B1B3F' },
-  { name: 'Map columns', sub: '14 of 14 mapped', mark: '✓', dot: '#16A34A', bg: '#FFFFFF', border: '#E3E8F0', fg: '#0B1B3F' },
-  { name: 'Check rows', sub: 'Dry run · review below', mark: '3', dot: '#0284C7', bg: '#EAF5FC', border: '#9CCDEB', fg: '#0B1B3F' },
-  { name: 'Import', sub: 'Background job', mark: '4', dot: '#B4BED0', bg: '#FFFFFF', border: '#E3E8F0', fg: '#6B7A95' },
+type WizardStep = 1 | 2 | 3 | 4;
+
+const TARGET_FIELD_LABELS: Array<{ key: string; label: string; required?: boolean }> = [
+  { key: 'assetCode', label: 'Asset Code' },
+  { key: 'name', label: 'Asset Name', required: true },
+  { key: 'category', label: 'Category', required: true },
+  { key: 'subCategory', label: 'Sub-Category' },
+  { key: 'locationCode', label: 'Location Code', required: true },
+  { key: 'serialNumber', label: 'Serial Number' },
+  { key: 'manufacturer', label: 'Manufacturer' },
+  { key: 'model', label: 'Model' },
+  { key: 'vendor', label: 'Vendor' },
+  { key: 'cost', label: 'Cost' },
+  { key: 'purchaseDate', label: 'Purchase Date' },
+  { key: 'warrantyEnd', label: 'Warranty End' },
+  { key: 'condition', label: 'Condition' },
+  { key: 'description', label: 'Description' },
 ];
 
-const PROBLEMS = [
-  { row: '214', col: 'Category', val: 'IT Equipments', msg: 'No category with this name. Did you mean "IT equipment"?', res: 'Skipped', bg: '#FDECEC', fg: '#A61B1B' },
-  { row: '1,077', col: 'Location code', val: 'DXB-TA-F3-ITS', msg: 'Location code not found', res: 'Skipped', bg: '#FDECEC', fg: '#A61B1B' },
-  { row: '1,078', col: 'Location code', val: 'DXB-TA-F3-ITS', msg: 'Location code not found', res: 'Skipped', bg: '#FDECEC', fg: '#A61B1B' },
-  { row: '2,340', col: 'Serial number', val: 'DL7450-8KQ2', msg: 'Serial already used by AST-000412', res: 'Needs your choice', bg: '#F1ECFE', fg: '#5B21B6' },
-  { row: '4,812', col: 'Cost', val: '5,850 AED', msg: 'Text in a number column; read as 5850.00', res: 'Imported with warning', bg: '#FFF4E0', fg: '#8A4B00' },
-  { row: '6,005', col: 'RAM (GB)', val: '(blank)', msg: 'Required field for IT equipment is empty', res: 'Skipped', bg: '#FDECEC', fg: '#A61B1B' },
-  { row: '9,931', col: 'Asset name', val: '=HYPERLINK("http…")', msg: 'Starts with = ; stored as plain text, never run', res: 'Imported with warning', bg: '#FFF4E0', fg: '#8A4B00' },
-];
-
-const MAPPING = [
-  { from: 'Asset Description', to: 'Asset name' },
-  { from: 'Cat', to: 'Category' },
-  { from: 'Sub Cat', to: 'Sub-category' },
-  { from: 'Loc Code', to: 'Location (by code)' },
-  { from: 'Serial No', to: 'Serial number' },
-  { from: 'Purchase Value', to: 'Cost' },
-];
+function formatCountdown(seconds: number): string {
+  if (seconds <= 0) return 'Expired';
+  const hrs = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  if (hrs > 0) return `${hrs}h ${mins}m left`;
+  return `${Math.max(1, mins)}m left`;
+}
 
 export function AssetImportPage() {
+  const { user } = useAuth();
   const { enqueueJob } = useJobs();
   const { recordActivity } = useActivity();
+
+  const [step, setStep] = useState<WizardStep>(1);
+  const [fileName, setFileName] = useState('');
+  const [csvText, setCsvText] = useState('');
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+
   const [skipErrors, setSkipErrors] = useState(true);
   const [updateExisting, setUpdateExisting] = useState(false);
   const [queueTagging, setQueueTagging] = useState(true);
-  const [started, setStarted] = useState(false);
+  const [revertWindowMinutes, setRevertWindowMinutes] = useState(24 * 60);
 
-  function handleDownloadErrorFile() {
-    const header = toSafeCsvRow(['Row', 'Column', 'Value in file', 'Problem', 'Result']);
-    const lines = PROBLEMS.map((p) =>
-      toSafeCsvRow([p.row, p.col, p.val, p.msg, p.res]),
+  const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
+  const [committed, setCommitted] = useState<ImportCommitResponse | null>(null);
+  const [batches, setBatches] = useState<ImportBatchSummary[]>([]);
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  // Revert modal state
+  const [revertTarget, setRevertTarget] = useState<ImportBatchSummary | { id: string; fileName: string; importedCount: number } | null>(null);
+  const [revertKeyInput, setRevertKeyInput] = useState('');
+  const [revertReason, setRevertReason] = useState('');
+  const [revertError, setRevertError] = useState<string | null>(null);
+  const [reverting, setReverting] = useState(false);
+
+  const loadBatches = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/assets/import/batches');
+      if (!res.ok) return;
+      const body = (await res.json()) as { batches: ImportBatchSummary[] };
+      setBatches(body.batches ?? []);
+    } catch {
+      // Handled by apiFetch if session expired
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBatches();
+  }, [loadBatches]);
+
+  async function handleDownloadTemplate() {
+    setError(null);
+    try {
+      const res = await apiFetch('/api/assets/import/template');
+      if (!res.ok) throw new Error('Could not download sample template.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'rfidams-asset-import-template.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      setToast('Downloaded sample CSV template populated with your company codes.');
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setError((err as Error).message);
+    }
+  }
+
+  async function runPreview(
+    nextFileName: string,
+    nextCsvText: string,
+    customMapping?: Record<string, string>,
+    targetStep: WizardStep = 3,
+  ) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch('/api/assets/import/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName: nextFileName,
+          csvText: nextCsvText,
+          mapping: customMapping,
+          options: { skipErrors, updateExisting, queueTagging },
+        }),
+      });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || 'Failed to validate CSV.');
+      }
+      const body = (await res.json()) as ImportPreviewResponse;
+      setFileName(nextFileName);
+      setCsvText(nextCsvText);
+      setHeaders(body.headers);
+      setMapping(body.mapping);
+      setPreview(body);
+      setStep(targetStep);
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleFileSelected(file: File | null) {
+    if (!file) return;
+    const text = await file.text();
+    await runPreview(file.name, text, undefined, 2);
+  }
+
+  async function handleLoadSampleIntoWizard() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch('/api/assets/import/template');
+      if (!res.ok) throw new Error('Could not load sample template.');
+      const text = await res.text();
+      await runPreview('rfidams-asset-import-template.csv', text, undefined, 2);
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmCommit() {
+    if (!preview || !preview.canCommit || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch('/api/assets/import/commit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileName,
+          csvText,
+          mapping,
+          options: { skipErrors, updateExisting, queueTagging },
+          revertWindowMinutes,
+        }),
+      });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || 'Failed to commit import.');
+      }
+      const body = (await res.json()) as ImportCommitResponse;
+      setCommitted(body);
+      setStep(4);
+      setCopiedKey(false);
+      enqueueJob({
+        title: `Imported ${body.importedCount} assets · ${body.fileName}`,
+        kind: 'import',
+        status: 'ready',
+        progress: 100,
+        detail: `Revert key active until ${formatShortDate(body.revertExpiresAt)}`,
+      });
+      recordActivity({
+        who: user?.name ?? 'Admin',
+        module: 'assets',
+        summary: `Committed import of ${body.importedCount} asset(s) from ${body.fileName}`,
+        from: '127.0.0.1',
+      });
+      await loadBatches();
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleDownloadErrorReport() {
+    if (!preview || preview.problems.length === 0) return;
+    const header = toSafeCsvRow(['Row', 'Column', 'Value', 'Severity', 'Message', 'Resolution']);
+    const lines = preview.problems.map((p) =>
+      toSafeCsvRow([p.row, p.column, p.value, p.severity, p.message, p.resolution]),
     );
     const dl = createShortLivedDownload(
-      'assets_dubai_floor3_errors.csv',
+      `${fileName.replace(/\.csv$/i, '')}_validation_report.csv`,
       [header, ...lines].join('\n'),
       'text/csv;charset=utf-8',
     );
@@ -60,277 +233,786 @@ export function AssetImportPage() {
     a.click();
   }
 
-  function handleStartImport() {
-    setStarted(true);
-    enqueueJob({
-      title: 'Import 12,289 assets · assets_dubai_floor3.xlsx',
-      kind: 'import',
-      status: 'running',
-      progress: 12,
-      detail: `${skipErrors ? 'Skipping errors' : 'Strict mode'} · ${queueTagging ? 'Queued for handheld tagging' : 'Not queued'}`,
-    });
-    recordActivity({
-      who: 'Company Admin',
-      module: 'assets',
-      summary: 'Started bulk import of 12,289 assets from assets_dubai_floor3.xlsx',
-      from: '127.0.0.1',
-    });
+  async function handleConfirmRevert() {
+    if (!revertTarget || reverting || !revertKeyInput.trim()) return;
+    setReverting(true);
+    setRevertError(null);
+    try {
+      const res = await apiFetch(`/api/assets/import/${revertTarget.id}/revert`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          revertKey: revertKeyInput.trim(),
+          reason: revertReason.trim() || undefined,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string; revertedCount?: number };
+      if (!res.ok) {
+        setRevertError(body.error || 'Could not revert import batch.');
+        return;
+      }
+      setRevertTarget(null);
+      setRevertKeyInput('');
+      setRevertReason('');
+      setToast(`Reverted import "${revertTarget.fileName}" — removed ${body.revertedCount ?? 0} imported asset(s).`);
+      await loadBatches();
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setRevertError((err as Error).message);
+    } finally {
+      setReverting(false);
+    }
   }
+
+  const stepItems = [
+    { n: 1, title: 'Upload CSV', sub: fileName || 'Choose or load template' },
+    { n: 2, title: 'Map columns', sub: headers.length > 0 ? `${headers.length} columns detected` : 'Match headers' },
+    { n: 3, title: 'Preview & confirm', sub: preview ? `${preview.validCount + preview.warningCount} ready · ${preview.errorCount} errors` : 'Dry run before commit' },
+    { n: 4, title: 'Commit & Revert key', sub: committed ? `${committed.importedCount} imported` : 'Saves to database' },
+  ];
 
   return (
     <AppShell activeModule="assets">
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <span style={{ width: 44, height: 44, borderRadius: 'var(--r-lg)', background: 'var(--m-assets)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <UiIcon name="download" size={24} color="#FFFFFF" />
-          </span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <nav aria-label="Breadcrumb" style={{ display: 'flex', gap: 5, fontSize: 12, color: 'var(--c-text-muted)' }}>
-              <Link to="/assets">Assets</Link>
-              <span aria-hidden="true">/</span>
-              <span>Import</span>
-              {SHOW_SAMPLE_DATA_BADGE && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span style={{ color: 'var(--c-warning-fg)', fontWeight: 600 }}>Sample data</span>
-                </>
-              )}
-            </nav>
-            <h1 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 24, fontWeight: 800 }}>
-              Import assets
-            </h1>
+      <PageHeader
+        module="assets"
+        breadcrumbs={[
+          { label: 'Assets', to: '/assets' },
+          { label: 'Import' },
+        ]}
+        title="Import assets"
+        hideSampleLabel
+        actions={
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button variant="secondary" onClick={() => void handleDownloadTemplate()}>
+              Download sample template (.csv)
+            </Button>
+            <Button to="/assets" variant="secondary">
+              Back to assets
+            </Button>
           </div>
-        </div>
-        <button
-          type="button"
+        }
+      />
+
+      {toast && (
+        <div
+          role="status"
           style={{
-            height: 40,
-            padding: '0 14px',
-            border: '1px solid var(--c-border-input)',
+            padding: '10px 14px',
             borderRadius: 'var(--r-md)',
-            background: 'var(--c-card)',
-            font: '600 14px var(--font-body)',
-            color: 'var(--c-text)',
+            background: 'var(--c-success-bg)',
+            color: 'var(--c-success-fg)',
+            fontSize: 13,
+            fontWeight: 600,
           }}
         >
-          Download Excel template
-        </button>
-      </div>
+          {toast}
+        </div>
+      )}
 
+      {error && <ErrorBanner message={error} />}
+
+      {/* 4-Step Progress Bar */}
       <ol
-        aria-label="Import steps"
         style={{
+          listStyle: 'none',
           margin: 0,
           padding: 0,
-          listStyle: 'none',
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-          gap: 8,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gap: 10,
         }}
       >
-        {STEPS.map((st) => (
-          <li
-            key={st.name}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '12px 14px',
-              borderRadius: 'var(--r-lg)',
-              background: st.bg,
-              border: `1px solid ${st.border}`,
-            }}
-          >
-            <span
+        {stepItems.map((s) => {
+          const done = step > s.n;
+          const active = step === s.n;
+          return (
+            <li
+              key={s.n}
               style={{
-                width: 26,
-                height: 26,
-                borderRadius: '50%',
-                background: st.dot,
-                color: '#FFFFFF',
-                fontSize: 12,
-                fontWeight: 700,
+                padding: '12px 14px',
+                borderRadius: 'var(--r-card)',
+                background: active ? 'var(--c-primary-tint)' : 'var(--c-card)',
+                border: active ? '1px solid var(--c-primary)' : '1px solid var(--c-border)',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center',
-                flex: 'none',
+                gap: 10,
               }}
             >
-              {st.mark}
-            </span>
-            <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: st.fg }}>{st.name}</span>
-              <span style={{ fontSize: 12, color: 'var(--c-text-faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {st.sub}
+              <span
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: '50%',
+                  background: done ? '#16A34A' : active ? 'var(--c-primary)' : '#CBD5E1',
+                  color: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 12,
+                  fontWeight: 800,
+                  flex: 'none',
+                }}
+              >
+                {done ? '✓' : s.n}
               </span>
-            </div>
-          </li>
-        ))}
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 700 }}>{s.title}</div>
+                <div style={{ fontSize: 11, color: 'var(--c-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {s.sub}
+                </div>
+              </div>
+            </li>
+          );
+        })}
       </ol>
 
+      {/* STEP 1: Upload CSV */}
+      {step === 1 && (
+        <section
+          style={{
+            background: 'var(--c-card)',
+            border: '1px solid var(--c-border)',
+            borderRadius: 'var(--r-card)',
+            padding: 28,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 14,
+            textAlign: 'center',
+          }}
+        >
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 18 }}>
+            Upload your Assets CSV file
+          </h2>
+          <p style={{ margin: 0, maxWidth: 520, fontSize: 13, color: 'var(--c-text-muted)' }}>
+            Every import runs a full database dry-run preview before anything is written. Once committed, you
+            receive a one-time Revert Key to undo the batch within the revert window.
+          </p>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: 44,
+              padding: '0 20px',
+              borderRadius: 'var(--r-md)',
+              background: 'var(--c-primary)',
+              color: '#FFFFFF',
+              fontSize: 14,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {busy ? 'Reading file…' : 'Choose CSV file'}
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              disabled={busy}
+              onChange={(e) => void handleFileSelected(e.target.files?.[0] ?? null)}
+              style={{ display: 'none' }}
+            />
+          </label>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Button variant="secondary" disabled={busy} onClick={() => void handleDownloadTemplate()}>
+              Download sample template (.csv)
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => void handleLoadSampleIntoWizard()}>
+              Load sample CSV directly into preview
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {/* STEP 2: Map Columns & Import Options */}
+      {step === 2 && (
+        <section
+          style={{
+            background: 'var(--c-card)',
+            border: '1px solid var(--c-border)',
+            borderRadius: 'var(--r-card)',
+            padding: 20,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>
+                Map CSV columns ({fileName})
+              </h2>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--c-text-muted)' }}>
+                Confirm how columns in your file map to RFIDAMS asset fields before running the dry-run preview.
+              </p>
+            </div>
+            <Button variant="secondary" onClick={() => setStep(1)}>
+              ← Choose different file
+            </Button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+            {TARGET_FIELD_LABELS.map((f) => (
+              <label key={f.key} style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                <span>
+                  {f.label} {f.required ? <span style={{ color: 'var(--c-danger)' }}>*</span> : null}
+                </span>
+                <select
+                  value={mapping[f.key] ?? ''}
+                  onChange={(e) => setMapping((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                  style={{
+                    height: 36,
+                    padding: '0 10px',
+                    borderRadius: 'var(--r-md)',
+                    border: '1px solid var(--c-border-input)',
+                    background: 'var(--c-card)',
+                    fontSize: 13,
+                  }}
+                >
+                  <option value="">— Ignore / Not mapped —</option>
+                  {headers.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+
+          <div
+            style={{
+              padding: 14,
+              borderRadius: 'var(--r-md)',
+              background: 'var(--c-subtle)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 18,
+              alignItems: 'center',
+            }}
+          >
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+              <input type="checkbox" checked={skipErrors} onChange={(e) => setSkipErrors(e.target.checked)} />
+              Skip rows with errors
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+              <input type="checkbox" checked={updateExisting} onChange={(e) => setUpdateExisting(e.target.checked)} />
+              Update existing assets matching Asset Code
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+              <input type="checkbox" checked={queueTagging} onChange={(e) => setQueueTagging(e.target.checked)} />
+              Queue new assets for handheld tagging
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
+              Revert window:
+              <select
+                value={revertWindowMinutes}
+                onChange={(e) => setRevertWindowMinutes(Number(e.target.value))}
+                style={{
+                  height: 32,
+                  padding: '0 8px',
+                  borderRadius: 'var(--r-sm)',
+                  border: '1px solid var(--c-border-input)',
+                  background: 'var(--c-card)',
+                  fontSize: 13,
+                }}
+              >
+                <option value={60}>1 hour</option>
+                <option value={360}>6 hours</option>
+                <option value={1440}>24 hours (Recommended)</option>
+                <option value={4320}>72 hours</option>
+              </select>
+            </label>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => void runPreview(fileName, csvText, mapping, 3)}
+            >
+              {busy ? 'Validating against database…' : 'Preview & validate rows →'}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {/* STEP 3: Dry-Run Preview & Explicit Confirmation Before Commit */}
+      {step === 3 && preview && (
+        <section style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div
+            style={{
+              padding: '12px 16px',
+              borderRadius: 'var(--r-card)',
+              background: '#EAF5FC',
+              border: '1px solid #9CCDEB',
+              color: '#035C8F',
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            Preview only — no assets have been saved to the database yet. Review every row below and click
+            &ldquo;Confirm &amp; commit import&rdquo; when ready.
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+            {[
+              { label: 'Total rows in file', value: preview.totalRows, color: 'var(--c-text)' },
+              { label: 'Valid rows', value: preview.validCount, color: '#126B34' },
+              { label: 'Warnings (will import)', value: preview.warningCount, color: '#8A4B00' },
+              { label: 'Errors (skipped)', value: preview.errorCount, color: '#A61B1B' },
+            ].map((k) => (
+              <div
+                key={k.label}
+                style={{
+                  background: 'var(--c-card)',
+                  border: '1px solid var(--c-border)',
+                  borderRadius: 'var(--r-card)',
+                  padding: 14,
+                }}
+              >
+                <div style={{ fontSize: 12, color: 'var(--c-text-muted)' }}>{k.label}</div>
+                <div style={{ fontFamily: 'var(--font-heading)', fontSize: 24, fontWeight: 800, color: k.color }}>
+                  {k.value.toLocaleString('en-US')}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {preview.problems.length > 0 && (
+            <div
+              style={{
+                background: 'var(--c-card)',
+                border: '1px solid var(--c-border)',
+                borderRadius: 'var(--r-card)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  padding: '12px 16px',
+                  borderBottom: '1px solid var(--c-border)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 15 }}>
+                  Validation issues &amp; warnings ({preview.problems.length})
+                </h2>
+                <Button variant="secondary" onClick={handleDownloadErrorReport}>
+                  Download issue report (.csv)
+                </Button>
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: 'var(--c-subtle)', textAlign: 'left' }}>
+                      <th style={{ padding: '8px 12px' }}>Row</th>
+                      <th style={{ padding: '8px 12px' }}>Column</th>
+                      <th style={{ padding: '8px 12px' }}>Value</th>
+                      <th style={{ padding: '8px 12px' }}>Problem</th>
+                      <th style={{ padding: '8px 12px' }}>Result</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.problems.map((p, idx) => (
+                      <tr key={idx} style={{ borderTop: '1px solid var(--c-row-divider)' }}>
+                        <td style={{ padding: '8px 12px', fontWeight: 700 }}>{p.row}</td>
+                        <td style={{ padding: '8px 12px' }}>{p.column}</td>
+                        <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontSize: 12 }}>{p.value}</td>
+                        <td style={{ padding: '8px 12px' }}>{p.message}</td>
+                        <td style={{ padding: '8px 12px' }}>
+                          <span
+                            style={{
+                              padding: '2px 8px',
+                              borderRadius: 'var(--r-pill)',
+                              background: p.severity === 'error' ? '#FDECEC' : '#FFF4E0',
+                              color: p.severity === 'error' ? '#A61B1B' : '#8A4B00',
+                              fontSize: 11,
+                              fontWeight: 700,
+                            }}
+                          >
+                            {p.resolution}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Row Preview Table */}
+          <div
+            style={{
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-border)',
+              borderRadius: 'var(--r-card)',
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--c-border)' }}>
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 15 }}>
+                Import preview ({preview.previewRows.length} of {preview.totalRows} rows shown)
+              </h2>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ background: 'var(--c-subtle)', textAlign: 'left' }}>
+                    <th style={{ padding: '8px 12px' }}>Row</th>
+                    <th style={{ padding: '8px 12px' }}>Status</th>
+                    <th style={{ padding: '8px 12px' }}>Asset Code</th>
+                    <th style={{ padding: '8px 12px' }}>Asset Name</th>
+                    <th style={{ padding: '8px 12px' }}>Category</th>
+                    <th style={{ padding: '8px 12px' }}>Branch / Location</th>
+                    <th style={{ padding: '8px 12px', textAlign: 'right' }}>Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.previewRows.map((r) => (
+                    <tr key={r.rowNumber} style={{ borderTop: '1px solid var(--c-row-divider)' }}>
+                      <td style={{ padding: '8px 12px', color: 'var(--c-text-muted)' }}>{r.rowNumber}</td>
+                      <td style={{ padding: '8px 12px' }}>
+                        <span
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: 'var(--r-pill)',
+                            background:
+                              r.status === 'valid' ? '#E7F6EC' : r.status === 'warning' ? '#FFF4E0' : '#FDECEC',
+                            color:
+                              r.status === 'valid' ? '#126B34' : r.status === 'warning' ? '#8A4B00' : '#A61B1B',
+                            fontSize: 11,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {r.status}
+                        </span>
+                      </td>
+                      <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontSize: 12 }}>
+                        {r.assetCode || 'Auto'}
+                      </td>
+                      <td style={{ padding: '8px 12px', fontWeight: 600 }}>{r.name || '—'}</td>
+                      <td style={{ padding: '8px 12px' }}>{r.categoryName || '—'}</td>
+                      <td style={{ padding: '8px 12px' }}>
+                        {r.branchName ? `${r.branchName} › ${r.locationName}` : r.locationCode || '—'}
+                      </td>
+                      <td style={{ padding: '8px 12px', textAlign: 'right' }}>
+                        {r.cost !== null ? `AED ${r.cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <Button variant="secondary" disabled={busy} onClick={() => setStep(2)}>
+              ← Back to column mapping
+            </Button>
+            <Button
+              variant="primary"
+              disabled={busy || !preview.canCommit}
+              onClick={() => void handleConfirmCommit()}
+            >
+              {busy
+                ? 'Committing to database…'
+                : `Confirm & commit import (${preview.validCount + preview.warningCount} assets)`}
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {/* STEP 4: Committed + One-Time Revert Key */}
+      {step === 4 && committed && (
+        <section
+          style={{
+            background: 'var(--c-card)',
+            border: '1px solid var(--c-border)',
+            borderRadius: 'var(--r-card)',
+            padding: 24,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 16,
+          }}
+        >
+          <div>
+            <span
+              style={{
+                display: 'inline-block',
+                padding: '3px 10px',
+                borderRadius: 'var(--r-pill)',
+                background: '#E7F6EC',
+                color: '#126B34',
+                fontSize: 12,
+                fontWeight: 700,
+                marginBottom: 8,
+              }}
+            >
+              Import committed to PostgreSQL
+            </span>
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 20 }}>
+              Imported {committed.importedCount.toLocaleString('en-US')} asset(s) from {committed.fileName}
+            </h2>
+            <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--c-text-muted)' }}>
+              {committed.updatedCount > 0 ? `Updated ${committed.updatedCount} existing asset(s). ` : ''}
+              {committed.skippedCount > 0 ? `Skipped ${committed.skippedCount} error row(s). ` : ''}
+            </p>
+          </div>
+
+          {/* One-time Revert Key box */}
+          <div
+            style={{
+              padding: 18,
+              borderRadius: 'var(--r-card)',
+              background: '#FFF8EB',
+              border: '1px solid #F3D19E',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#8A4B00' }}>
+              One-Time Import Revert Key (save this key now — shown once!)
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+              <code
+                data-testid="import-revert-key"
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 'var(--r-md)',
+                  background: '#FFFFFF',
+                  border: '1px solid #E3E8F0',
+                  fontSize: 20,
+                  fontWeight: 800,
+                  letterSpacing: 2,
+                  color: '#0B1B3F',
+                }}
+              >
+                {committed.revertKey}
+              </code>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(committed.revertKey);
+                  setCopiedKey(true);
+                }}
+              >
+                {copiedKey ? 'Copied!' : 'Copy Revert Key'}
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  setRevertKeyInput('');
+                  setRevertReason('');
+                  setRevertError(null);
+                  setRevertTarget({
+                    id: committed.batchId,
+                    fileName: committed.fileName,
+                    importedCount: committed.importedCount,
+                  });
+                }}
+              >
+                Revert this import
+              </Button>
+            </div>
+            <div style={{ fontSize: 12, color: '#8A4B00' }}>
+              Revert is automatically disabled after{' '}
+              <strong>{new Date(committed.revertExpiresAt).toLocaleString()}</strong> ({committed.revertWindowMinutes} min window)
+              or once any imported asset is tagged/audited on a handheld.
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Button to="/assets" variant="primary">
+              View assets in register →
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setStep(1);
+                setPreview(null);
+                setCommitted(null);
+                setFileName('');
+                setCsvText('');
+              }}
+            >
+              Start another import
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {/* Recent Import Batches & Revert History */}
       <section
         style={{
           background: 'var(--c-card)',
           border: '1px solid var(--c-border)',
           borderRadius: 'var(--r-card)',
-          padding: 18,
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 16,
-          alignItems: 'center',
+          overflow: 'hidden',
         }}
       >
-        <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text-faint)' }}>
-            Dry run finished · nothing saved yet
-          </span>
-          <span style={{ fontFamily: 'var(--font-heading)', fontSize: 18, fontWeight: 800 }}>
-            assets_dubai_floor3.xlsx
-          </span>
-          <span style={{ fontSize: 13, color: 'var(--c-text-muted)' }}>
-            12,400 rows · 14 columns mapped · 2.1 MB
-          </span>
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--c-border)' }}>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>
+            Recent import batches &amp; revert window
+          </h2>
         </div>
-        <div style={{ flex: '2 1 420px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10 }}>
-          <div style={{ padding: 12, borderRadius: 'var(--r-lg)', background: '#EAF7EF' }}>
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#126B34' }}>Ready to import</span>
-            <span style={{ fontFamily: 'var(--font-heading)', fontSize: 22, fontWeight: 800 }}>12,289</span>
+        {batches.length === 0 ? (
+          <div style={{ padding: 18, fontSize: 13, color: 'var(--c-text-muted)' }}>
+            No CSV asset imports committed yet.
           </div>
-          <div style={{ padding: 12, borderRadius: 'var(--r-lg)', background: '#FFF4E0' }}>
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#8A4B00' }}>With warnings (included)</span>
-            <span style={{ fontFamily: 'var(--font-heading)', fontSize: 22, fontWeight: 800 }}>16</span>
-          </div>
-          <div style={{ padding: 12, borderRadius: 'var(--r-lg)', background: '#FDEEEE' }}>
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#A61B1B' }}>Errors (skipped)</span>
-            <span style={{ fontFamily: 'var(--font-heading)', fontSize: 22, fontWeight: 800 }}>88</span>
-          </div>
-          <div style={{ padding: 12, borderRadius: 'var(--r-lg)', background: '#F7F9FC' }}>
-            <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#4A5A78' }}>Duplicates (your choice)</span>
-            <span style={{ fontFamily: 'var(--font-heading)', fontSize: 22, fontWeight: 800 }}>23</span>
-          </div>
-        </div>
-      </section>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-        <section
-          aria-label="Problems found"
-          style={{
-            flex: '999 1 600px',
-            minWidth: 0,
-            background: 'var(--c-card)',
-            border: '1px solid var(--c-border)',
-            borderRadius: 'var(--r-card)',
-            overflow: 'hidden',
-          }}
-        >
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '14px 16px' }}>
-            <h2 style={{ margin: 0, flex: 1, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>
-              Rows that need attention
-            </h2>
-            <button
-              type="button"
-              onClick={handleDownloadErrorFile}
-              style={{
-                height: 34,
-                padding: '0 12px',
-                border: '1px solid var(--c-border-input)',
-                borderRadius: 'var(--r-btn-sm)',
-                background: 'var(--c-card)',
-                font: '600 13px var(--font-body)',
-                color: 'var(--c-text)',
-              }}
-            >
-              Download error file (.xlsx)
-            </button>
-          </div>
+        ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse', fontSize: 13 }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
-                <tr style={{ background: 'var(--c-subtle)', textAlign: 'left', color: 'var(--c-text-muted)' }}>
-                  <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Row</th>
-                  <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Column</th>
-                  <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Value in file</th>
-                  <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Problem</th>
-                  <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Result</th>
+                <tr style={{ background: 'var(--c-subtle)', textAlign: 'left' }}>
+                  <th style={{ padding: '10px 14px' }}>File</th>
+                  <th style={{ padding: '10px 14px' }}>Imported</th>
+                  <th style={{ padding: '10px 14px' }}>Errors</th>
+                  <th style={{ padding: '10px 14px' }}>By / Date</th>
+                  <th style={{ padding: '10px 14px' }}>Status</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>Revert</th>
                 </tr>
               </thead>
               <tbody>
-                {PROBLEMS.map((p) => (
-                  <tr key={`${p.row}-${p.col}`} style={{ borderTop: '1px solid var(--c-row-divider)' }}>
-                    <td className="tabular-nums" style={{ padding: '10px 16px', color: 'var(--c-text-muted)' }}>{p.row}</td>
-                    <td style={{ padding: '10px 12px', fontWeight: 600 }}>{p.col}</td>
-                    <td className="mono" style={{ padding: '10px 12px', fontSize: 12, color: 'var(--c-text-2)' }}>{p.val}</td>
-                    <td style={{ padding: '10px 12px' }}>{p.msg}</td>
-                    <td style={{ padding: '10px 16px' }}>
-                      <span style={{ padding: '3px 8px', borderRadius: 'var(--r-pill)', background: p.bg, color: p.fg, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        {p.res}
+                {batches.map((b) => (
+                  <tr key={b.id} style={{ borderTop: '1px solid var(--c-row-divider)' }}>
+                    <td style={{ padding: '10px 14px', fontWeight: 600 }}>{b.fileName}</td>
+                    <td style={{ padding: '10px 14px' }}>{b.importedCount.toLocaleString('en-US')}</td>
+                    <td style={{ padding: '10px 14px' }}>{b.errorRows}</td>
+                    <td style={{ padding: '10px 14px', color: 'var(--c-text-muted)' }}>
+                      {b.createdByName} · {formatShortDate(b.createdAt)}
+                    </td>
+                    <td style={{ padding: '10px 14px' }}>
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: 'var(--r-pill)',
+                          background: b.status === 'reverted' ? '#EEF1F6' : '#E7F6EC',
+                          color: b.status === 'reverted' ? '#4A5A78' : '#126B34',
+                          fontSize: 11,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {b.status === 'reverted' ? `Reverted (${b.revertedCount})` : 'Completed'}
                       </span>
+                    </td>
+                    <td style={{ padding: '10px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {b.status === 'reverted' ? (
+                        <span style={{ fontSize: 12, color: 'var(--c-text-faint)' }}>
+                          Reverted by {b.revertedByName ?? 'Admin'}
+                        </span>
+                      ) : b.canRevert ? (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontSize: 11, color: '#8A4B00', fontWeight: 600 }}>
+                            {formatCountdown(b.secondsRemaining)}
+                          </span>
+                          <Button
+                            variant="destructive"
+                            onClick={() => {
+                              setRevertKeyInput('');
+                              setRevertReason('');
+                              setRevertError(null);
+                              setRevertTarget(b);
+                            }}
+                          >
+                            Revert import
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button variant="secondary" disabled>
+                          {b.revertExpired ? 'Revert expired' : 'Revert unavailable'}
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </section>
+        )}
+      </section>
 
-        <aside style={{ flex: '1 1 320px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <section
-            aria-label="Column mapping"
-            style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>Column mapping</h2>
-              <button type="button" style={{ border: 0, background: 'transparent', padding: 0, font: '600 13px var(--font-body)', color: 'var(--c-primary)' }}>
-                Edit
-              </button>
-            </div>
-            {MAPPING.map((m) => (
-              <div key={m.from} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                <span className="mono" style={{ flex: 1, fontSize: 12, color: 'var(--c-text-muted)' }}>{m.from}</span>
-                <span style={{ color: 'var(--c-text-disabled)' }}>→</span>
-                <span style={{ flex: 1, fontWeight: 600 }}>{m.to}</span>
-              </div>
-            ))}
-            <span style={{ fontSize: 12, color: 'var(--c-text-faint)' }}>
-              + 8 more columns · saved as mapping &quot;Dubai format&quot;
-            </span>
-          </section>
-
-          <section style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16, fontWeight: 700 }}>Import options</h2>
-            <label style={{ display: 'flex', gap: 10, fontSize: 13 }}>
-              <input type="checkbox" checked={skipErrors} onChange={(e) => setSkipErrors(e.target.checked)} />
-              Skip rows with errors and import the rest
-            </label>
-            <label style={{ display: 'flex', gap: 10, fontSize: 13 }}>
-              <input type="checkbox" checked={updateExisting} onChange={(e) => setUpdateExisting(e.target.checked)} />
-              Update existing assets when the asset code matches
-            </label>
-            <label style={{ display: 'flex', gap: 10, fontSize: 13 }}>
-              <input type="checkbox" checked={queueTagging} onChange={(e) => setQueueTagging(e.target.checked)} />
-              Queue imported assets for tagging
-            </label>
-            <button
-              type="button"
-              disabled={started}
-              onClick={handleStartImport}
+      {/* Revert Key Confirmation Modal */}
+      <ModalWindow
+        open={revertTarget !== null}
+        onClose={() => {
+          if (!reverting) setRevertTarget(null);
+        }}
+        module="assets"
+        destructive
+        title={`Revert import: ${revertTarget?.fileName ?? ''}`}
+        subtitle={`Removes ${revertTarget?.importedCount ?? 0} imported asset(s) and frees their Asset Codes for re-import`}
+        width={480}
+        footer={
+          <>
+            <Button variant="secondary" disabled={reverting} onClick={() => setRevertTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={reverting || revertKeyInput.trim().length < 4}
+              onClick={() => void handleConfirmRevert()}
+            >
+              {reverting ? 'Reverting…' : 'Confirm revert'}
+            </Button>
+          </>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {revertError && (
+            <div
+              role="alert"
               style={{
-                height: 46,
-                border: 0,
-                borderRadius: 'var(--r-lg)',
-                background: 'var(--c-primary)',
-                font: '600 15px var(--font-body)',
-                color: '#FFFFFF',
+                padding: '10px 12px',
+                borderRadius: 'var(--r-md)',
+                background: 'var(--c-danger-bg)',
+                color: 'var(--c-danger-fg)',
+                fontSize: 13,
+                fontWeight: 600,
               }}
             >
-              {started ? 'Import queued in background…' : 'Import 12,289 assets'}
-            </button>
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--c-text-faint)' }}>
-              Runs in the background; you&apos;ll see progress in the job tray and get a notification when it&apos;s done. Formulas in the file are never run.
-            </p>
-          </section>
-        </aside>
-      </div>
+              {revertError}
+            </div>
+          )}
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Revert Key *
+            <input
+              type="text"
+              value={revertKeyInput}
+              onChange={(e) => setRevertKeyInput(e.target.value)}
+              placeholder="e.g. REV-XXXX-XXXX"
+              style={{
+                height: 40,
+                padding: '0 12px',
+                border: '1px solid var(--c-border-input)',
+                borderRadius: 'var(--r-md)',
+                fontFamily: 'monospace',
+                fontSize: 15,
+                letterSpacing: 1,
+              }}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+            Reason (optional, logged in activity history)
+            <input
+              type="text"
+              value={revertReason}
+              onChange={(e) => setRevertReason(e.target.value)}
+              placeholder="e.g. Wrong location codes in uploaded spreadsheet"
+              style={{
+                height: 40,
+                padding: '0 12px',
+                border: '1px solid var(--c-border-input)',
+                borderRadius: 'var(--r-md)',
+                fontSize: 14,
+              }}
+            />
+          </label>
+        </div>
+      </ModalWindow>
     </AppShell>
   );
 }
