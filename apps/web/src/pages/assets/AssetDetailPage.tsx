@@ -11,12 +11,202 @@ import { CardSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
 import {
+  formatDateTime,
   formatMoney,
   formatShortDate,
   statusBadgeStyle,
   tagBadgeStyle,
+  timelineBadgeStyle,
   type AssetDetailResponse,
+  type AssetTimelineEvent,
 } from './assetsApi';
+
+function AssetTimelineList({ events }: { events: AssetTimelineEvent[] }) {
+  if (events.length === 0) {
+    return (
+      <p style={{ margin: 0, fontSize: 13, color: 'var(--c-text-muted)' }}>
+        No timeline history entries yet.
+      </p>
+    );
+  }
+
+  return (
+    <ol
+      style={{
+        listStyle: 'none',
+        margin: 0,
+        padding: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 14,
+      }}
+    >
+      {events.map((ev, idx) => {
+        const st = timelineBadgeStyle(ev.category);
+        const isLast = idx === events.length - 1;
+        return (
+          <li
+            key={ev.id}
+            style={{
+              display: 'flex',
+              gap: 12,
+              position: 'relative',
+            }}
+          >
+            {/* Vertical timeline dot + connector */}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 16, flex: 'none' }}>
+              <span
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: '50%',
+                  background: st.dot,
+                  marginTop: 5,
+                  flex: 'none',
+                }}
+              />
+              {!isLast && (
+                <span
+                  style={{
+                    width: 2,
+                    flex: 1,
+                    background: 'var(--c-row-divider)',
+                    marginTop: 4,
+                  }}
+                />
+              )}
+            </div>
+
+            {/* Event content card */}
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                paddingBottom: isLast ? 0 : 12,
+                borderBottom: isLast ? 'none' : '1px solid var(--c-row-divider)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                  <span
+                    style={{
+                      padding: '2px 8px',
+                      borderRadius: 'var(--r-pill)',
+                      background: st.bg,
+                      color: st.fg,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {ev.badge}
+                  </span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-text)' }}>
+                    {ev.summary}
+                  </span>
+                </div>
+                <span style={{ fontSize: 12, color: 'var(--c-text-faint)', whiteSpace: 'nowrap' }}>
+                  {formatDateTime(ev.occurredAt)} · {ev.actor}
+                  {ev.source ? ` · ${ev.source}` : ''}
+                </span>
+              </div>
+
+              {/* Exact Field-by-Field Diffs for Edited / Updated events */}
+              {ev.changes && ev.changes.length > 0 && (
+                <div
+                  style={{
+                    marginTop: 2,
+                    padding: '10px 12px',
+                    borderRadius: 'var(--r-md)',
+                    background: 'var(--c-subtle)',
+                    border: '1px solid var(--c-row-divider)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    fontSize: 12,
+                  }}
+                >
+                  {ev.changes.map((ch) => (
+                    <div
+                      key={`${ev.id}-${ch.field}`}
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, color: 'var(--c-text-muted)', minWidth: 110 }}>
+                        {ch.label}:
+                      </span>
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: 4,
+                          background: '#FDECEC',
+                          color: '#A61B1B',
+                          textDecoration: 'line-through',
+                        }}
+                      >
+                        {ch.from ?? '(empty)'}
+                      </span>
+                      <span aria-hidden="true" style={{ color: 'var(--c-text-faint)' }}>
+                        →
+                      </span>
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: 4,
+                          background: '#E7F6EC',
+                          color: '#126B34',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {ch.to ?? '(empty)'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Structured metadata details (EPC, Audit session, Location, Reason, etc.) */}
+              {ev.details && ev.details.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                  {ev.details.map((item, i) => (
+                    <span
+                      key={`${ev.id}-d-${i}`}
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 'var(--r-sm)',
+                        background: 'var(--c-subtle)',
+                        border: '1px solid var(--c-row-divider)',
+                        fontSize: 11,
+                        color: 'var(--c-text-muted)',
+                      }}
+                    >
+                      <strong style={{ color: 'var(--c-text)' }}>{item.label}:</strong> {item.value}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 type DetailTab = 'overview' | 'financial' | 'tags' | 'timeline';
 
@@ -341,6 +531,41 @@ export function AssetDetailPage() {
                   <dd style={{ margin: 0 }}>{formatShortDate(asset.amcEnd)}</dd>
                 </dl>
               </section>
+
+              <section
+                style={{
+                  gridColumn: '1 / -1',
+                  background: 'var(--c-card)',
+                  border: '1px solid var(--c-border)',
+                  borderRadius: 'var(--r-card)',
+                  padding: 18,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 14,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 15 }}>
+                    Asset Timeline ({asset.timeline.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/assets/${asset.id}/timeline`)}
+                    style={{
+                      border: 0,
+                      background: 'transparent',
+                      color: 'var(--c-primary)',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: 0,
+                    }}
+                  >
+                    View full timeline →
+                  </button>
+                </div>
+                <AssetTimelineList events={asset.timeline.slice(0, 6)} />
+              </section>
             </div>
           )}
 
@@ -446,35 +671,15 @@ export function AssetDetailPage() {
                 border: '1px solid var(--c-border)',
                 borderRadius: 'var(--r-card)',
                 padding: 18,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
               }}
             >
-              <h2 style={{ margin: '0 0 12px', fontFamily: 'var(--font-heading)', fontSize: 16 }}>
-                Activity &amp; History
+              <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>
+                Activity &amp; History ({asset.timeline.length})
               </h2>
-              {asset.timeline.length === 0 ? (
-                <p style={{ margin: 0, fontSize: 13, color: 'var(--c-text-muted)' }}>No history entries yet.</p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {asset.timeline.map((ev) => (
-                    <div
-                      key={ev.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        paddingBottom: 10,
-                        borderBottom: '1px solid var(--c-row-divider)',
-                        fontSize: 13,
-                      }}
-                    >
-                      <span style={{ fontWeight: 500 }}>{ev.summary}</span>
-                      <span style={{ color: 'var(--c-text-faint)', whiteSpace: 'nowrap', fontSize: 12 }}>
-                        {formatShortDate(ev.occurredAt)} · {ev.actor}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <AssetTimelineList events={asset.timeline} />
             </section>
           )}
         </>

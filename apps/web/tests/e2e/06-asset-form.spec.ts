@@ -37,6 +37,14 @@ test.describe('06 · Live Add, Edit, Soft Delete & Recover Asset', () => {
     await page.getByRole('button', { name: 'Save changes' }).first().click();
     await expect(page.getByRole('heading', { name: /E2E Rugged Handheld Dock v2/ })).toBeVisible({ timeout: 10_000 });
 
+    // Verify Timeline displays exact Edited field-level diff (Old -> New) and Added entry!
+    await page.getByRole('tab', { name: /Timeline/i }).click();
+    await expect(page.getByText('Edited', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Asset name:').first()).toBeVisible();
+    await expect(page.getByText('E2E Rugged Handheld Dock', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('E2E Rugged Handheld Dock v2', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Added', { exact: true }).first()).toBeVisible();
+
     // Soft Delete from Detail page
     await page.getByRole('button', { name: 'Soft delete' }).click();
     const delDialog = page.getByRole('dialog', { name: new RegExp(`Soft delete ${code}`) });

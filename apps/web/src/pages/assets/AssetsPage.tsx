@@ -59,6 +59,13 @@ export function AssetsPage() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [previewOffsetY, setPreviewOffsetY] = useState(0);
+
+  const listLayoutRef = useRef<HTMLDivElement | null>(null);
+  const tableContainerRef = useRef<HTMLDivElement | null>(null);
+  const previewRailRef = useRef<HTMLDivElement | null>(null);
+  const previewCardRef = useRef<HTMLElement | null>(null);
+  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   // Soft delete modal state
   const [deleteTarget, setDeleteTarget] = useState<{ mode: 'single'; item: AssetListItem } | { mode: 'bulk'; count: number } | null>(null);
@@ -173,6 +180,49 @@ export function AssetsPage() {
   const items = data?.items ?? [];
   const allOnPageChecked = items.length > 0 && items.every((r) => selectedIds.has(r.id));
   const focusedAsset = items.find((i) => i.id === focusedId) ?? null;
+
+  // Keep the right-side preview card vertically aligned adjacent to the active row
+  const alignPreviewToRow = useCallback((assetId: string | null) => {
+    if (!assetId) {
+      setPreviewOffsetY(0);
+      return;
+    }
+    const layoutEl = listLayoutRef.current;
+    const tableEl = tableContainerRef.current;
+    const railEl = previewRailRef.current;
+    const cardEl = previewCardRef.current;
+    const rowEl = rowRefs.current[assetId];
+    if (!layoutEl || !tableEl || !railEl || !cardEl || !rowEl) {
+      setPreviewOffsetY(0);
+      return;
+    }
+
+    const layoutRect = layoutEl.getBoundingClientRect();
+    const tableRect = tableEl.getBoundingClientRect();
+    const railRect = railEl.getBoundingClientRect();
+
+    // If preview wrapped below the table on narrow viewports, keep offset at 0
+    if (railRect.left <= tableRect.left + 100) {
+      setPreviewOffsetY(0);
+      return;
+    }
+
+    const rowRect = rowEl.getBoundingClientRect();
+    const cardHeight = cardEl.offsetHeight;
+    const rawOffset = rowRect.top - layoutRect.top;
+    const maxOffset = Math.max(0, tableEl.offsetHeight - cardHeight);
+    setPreviewOffsetY(Math.max(0, Math.min(Math.round(rawOffset), maxOffset)));
+  }, []);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => alignPreviewToRow(focusedId));
+    const onResize = () => alignPreviewToRow(focusedId);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [focusedId, items, alignPreviewToRow]);
 
   function toggleAllOnPage(checked: boolean) {
     setSelectedIds(checked ? new Set(items.map((r) => r.id)) : new Set());
@@ -595,9 +645,13 @@ export function AssetsPage() {
           }
         />
       ) : (
-        <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div
+          ref={listLayoutRef}
+          style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap' }}
+        >
           {/* Main Table */}
           <div
+            ref={tableContainerRef}
             style={{
               flex: '1 1 700px',
               minWidth: 0,
@@ -645,10 +699,16 @@ export function AssetsPage() {
                     return (
                       <tr
                         key={row.id}
+                        ref={(el) => {
+                          rowRefs.current[row.id] = el;
+                        }}
+                        tabIndex={0}
                         onClick={() => setFocusedId(row.id)}
+                        onFocus={() => setFocusedId(row.id)}
                         style={{
                           borderBottom: '1px solid var(--c-row-divider)',
                           background: focused ? 'var(--c-primary-tint)' : 'transparent',
+                          boxShadow: focused ? 'inset 3px 0 0 var(--c-primary)' : undefined,
                           cursor: 'pointer',
                         }}
                       >
@@ -899,21 +959,33 @@ export function AssetsPage() {
             </div>
           </div>
 
-          {/* Focused Asset Side Preview */}
+          {/* Focused Asset Side Preview — aligned vertically adjacent to the selected row */}
           {focusedAsset && (
-            <aside
-              aria-label="Selected asset preview"
+            <div
+              ref={previewRailRef}
               style={{
                 flex: '0 0 300px',
-                background: 'var(--c-card)',
-                border: '1px solid var(--c-border)',
-                borderRadius: 'var(--r-card)',
-                padding: 16,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
+                position: 'relative',
               }}
             >
+              <aside
+                ref={previewCardRef}
+                aria-label="Selected asset preview"
+                data-testid="asset-adjacent-preview"
+                style={{
+                  transform: `translateY(${previewOffsetY}px)`,
+                  transition: 'transform 160ms ease',
+                  background: 'var(--c-card)',
+                  border: '1px solid var(--c-border)',
+                  borderLeft: '3px solid var(--c-primary)',
+                  borderRadius: 'var(--r-card)',
+                  padding: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  boxShadow: '0 4px 14px rgba(11, 27, 63, 0.06)',
+                }}
+              >
               <div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-primary)' }}>
                   {focusedAsset.assetCode}
@@ -976,7 +1048,8 @@ export function AssetsPage() {
                   )
                 )}
               </div>
-            </aside>
+              </aside>
+            </div>
           )}
         </div>
       )}

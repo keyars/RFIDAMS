@@ -143,6 +143,225 @@ function formatTagStateLabel(tagState: string): string {
   return map[tagState] ?? tagState;
 }
 
+interface TimelineFieldChange {
+  field: string;
+  label: string;
+  from: string | null;
+  to: string | null;
+  financial?: boolean;
+}
+
+interface TimelineDetailItem {
+  label: string;
+  value: string;
+}
+
+interface AssetTimelineEvent {
+  id: string;
+  category:
+    | 'added'
+    | 'edited'
+    | 'tagged'
+    | 'verified'
+    | 'audited_found'
+    | 'audited_missing'
+    | 'audited_misplaced'
+    | 'printed'
+    | 'checkout'
+    | 'transfer'
+    | 'deleted'
+    | 'recovered';
+  badge: string;
+  summary: string;
+  actor: string;
+  source?: string;
+  occurredAt: string;
+  changes?: TimelineFieldChange[];
+  details?: TimelineDetailItem[];
+}
+
+interface AssetDiffSnapshot {
+  name: string;
+  description: string | null;
+  category: string;
+  subCategory: string | null;
+  manufacturer: string | null;
+  model: string | null;
+  serialNumber: string | null;
+  branch: string;
+  location: string;
+  custodian: string | null;
+  status: string;
+  condition: string | null;
+  vendor: string | null;
+  poNumber: string | null;
+  invoiceNumber: string | null;
+  purchaseDate: string | null;
+  cost: string | null;
+  glAccount: string | null;
+  costCentre: string | null;
+  depreciationMethod: string | null;
+  usefulLifeMonths: string | null;
+  salvageValue: string | null;
+  warrantyStart: string | null;
+  warrantyEnd: string | null;
+  amcEnd: string | null;
+}
+
+const DIFF_FIELD_DEFS: Array<{
+  key: keyof AssetDiffSnapshot;
+  label: string;
+  financial?: boolean;
+}> = [
+  { key: 'name', label: 'Asset name' },
+  { key: 'category', label: 'Category' },
+  { key: 'subCategory', label: 'Sub-category' },
+  { key: 'manufacturer', label: 'Manufacturer' },
+  { key: 'model', label: 'Model' },
+  { key: 'serialNumber', label: 'Serial number' },
+  { key: 'branch', label: 'Branch' },
+  { key: 'location', label: 'Location' },
+  { key: 'custodian', label: 'Custodian' },
+  { key: 'status', label: 'Status' },
+  { key: 'condition', label: 'Condition' },
+  { key: 'description', label: 'Description' },
+  { key: 'vendor', label: 'Vendor' },
+  { key: 'poNumber', label: 'PO number' },
+  { key: 'invoiceNumber', label: 'Invoice number' },
+  { key: 'purchaseDate', label: 'Purchase date' },
+  { key: 'cost', label: 'Purchase cost', financial: true },
+  { key: 'glAccount', label: 'GL account', financial: true },
+  { key: 'costCentre', label: 'Cost centre' },
+  { key: 'depreciationMethod', label: 'Depreciation method', financial: true },
+  { key: 'usefulLifeMonths', label: 'Useful life (months)', financial: true },
+  { key: 'salvageValue', label: 'Salvage value', financial: true },
+  { key: 'warrantyStart', label: 'Warranty start' },
+  { key: 'warrantyEnd', label: 'Warranty end' },
+  { key: 'amcEnd', label: 'AMC end' },
+];
+
+async function loadAssetDiffSnapshot(
+  client: PoolClient,
+  assetId: string,
+): Promise<AssetDiffSnapshot | null> {
+  const res = await client.query<{
+    name: string;
+    description: string | null;
+    category_name: string;
+    sub_category_name: string | null;
+    manufacturer_name: string | null;
+    model_name: string | null;
+    serial_number: string | null;
+    branch_name: string;
+    location_name: string;
+    location_code: string;
+    custodian_name: string | null;
+    status: string;
+    condition: string | null;
+    vendor_name: string | null;
+    po_number: string | null;
+    invoice_number: string | null;
+    purchase_date: string | null;
+    cost: string | null;
+    currency: string | null;
+    gl_code: string | null;
+    gl_name: string | null;
+    cc_code: string | null;
+    cc_name: string | null;
+    depreciation_method: string | null;
+    useful_life_months: number | null;
+    salvage_value: string | null;
+    warranty_start: string | null;
+    warranty_end: string | null;
+    amc_end: string | null;
+  }>(
+    `SELECT
+       a.name, a.description,
+       c.name AS category_name, sc.name AS sub_category_name,
+       mfg.name AS manufacturer_name, mdl.name AS model_name,
+       a.serial_number,
+       b.name AS branch_name, l.name AS location_name, l.code AS location_code,
+       e.full_name AS custodian_name,
+       a.status, a.condition, v.name AS vendor_name,
+       a.po_number, a.invoice_number, a.purchase_date::text,
+       a.cost::text, a.currency,
+       gl.code AS gl_code, gl.name AS gl_name,
+       cc.code AS cc_code, cc.name AS cc_name,
+       a.depreciation_method::text, a.useful_life_months, a.salvage_value::text,
+       a.warranty_start::text, a.warranty_end::text, a.amc_end::text
+     FROM app.assets a
+     JOIN app.branches b ON b.id = a.branch_id
+     JOIN app.locations l ON l.id = a.location_id
+     JOIN app.categories c ON c.id = a.category_id
+     LEFT JOIN app.sub_categories sc ON sc.id = a.sub_category_id
+     LEFT JOIN app.manufacturers mfg ON mfg.id = a.manufacturer_id
+     LEFT JOIN app.models mdl ON mdl.id = a.model_id
+     LEFT JOIN app.vendors v ON v.id = a.vendor_id
+     LEFT JOIN app.employees e ON e.id = a.custodian_employee_id
+     LEFT JOIN app.gl_accounts gl ON gl.id = a.gl_account_id
+     LEFT JOIN app.cost_centres cc ON cc.id = a.cost_centre_id
+     WHERE a.id = $1`,
+    [assetId],
+  );
+  const r = res.rows[0];
+  if (!r) return null;
+  const cur = r.currency ?? 'AED';
+  return {
+    name: r.name,
+    description: r.description,
+    category: r.category_name,
+    subCategory: r.sub_category_name,
+    manufacturer: r.manufacturer_name,
+    model: r.model_name,
+    serialNumber: r.serial_number,
+    branch: r.branch_name,
+    location: `${r.location_name} (${r.location_code})`,
+    custodian: r.custodian_name,
+    status: formatStatusLabel(r.status),
+    condition: r.condition,
+    vendor: r.vendor_name,
+    poNumber: r.po_number,
+    invoiceNumber: r.invoice_number,
+    purchaseDate: r.purchase_date,
+    cost:
+      r.cost !== null
+        ? `${cur} ${Number(r.cost).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        : null,
+    glAccount: r.gl_code ? `${r.gl_code} · ${r.gl_name}` : null,
+    costCentre: r.cc_code ? `${r.cc_code} · ${r.cc_name}` : null,
+    depreciationMethod: r.depreciation_method,
+    usefulLifeMonths: r.useful_life_months !== null ? String(r.useful_life_months) : null,
+    salvageValue:
+      r.salvage_value !== null
+        ? `${cur} ${Number(r.salvage_value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        : null,
+    warrantyStart: r.warranty_start,
+    warrantyEnd: r.warranty_end,
+    amcEnd: r.amc_end,
+  };
+}
+
+function computeAssetFieldDiffs(
+  before: AssetDiffSnapshot,
+  after: AssetDiffSnapshot,
+): TimelineFieldChange[] {
+  const diffs: TimelineFieldChange[] = [];
+  for (const def of DIFF_FIELD_DEFS) {
+    const prev = before[def.key] ?? null;
+    const next = after[def.key] ?? null;
+    if (prev !== next) {
+      diffs.push({
+        field: def.key,
+        label: def.label,
+        from: prev,
+        to: next,
+        ...(def.financial ? { financial: true } : {}),
+      });
+    }
+  }
+  return diffs;
+}
+
 interface FilterClauseResult {
   whereSql: string;
   params: unknown[];
@@ -810,8 +1029,13 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             insurance_end: string | null;
             custom: Record<string, unknown>;
             import_batch_id: string | null;
+            import_file_name: string | null;
+            missing_since: Date | null;
             last_audited_at: Date | null;
             last_seen_at: Date | null;
+            last_seen_location_name: string | null;
+            last_seen_device_name: string | null;
+            created_by_name: string | null;
             is_active: boolean;
             version: number;
             created_at: Date;
@@ -844,7 +1068,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                a.depreciation_method::text, a.useful_life_months,
                a.salvage_value::text, a.book_value::text,
                a.warranty_start::text, a.warranty_end::text, a.amc_end::text, a.insurance_end::text,
-               a.custom, a.import_batch_id, a.last_audited_at, a.last_seen_at,
+               a.custom, a.import_batch_id,
+               ib.options->>'fileName' AS import_file_name,
+               a.missing_since, a.last_audited_at, a.last_seen_at,
+               ls_loc.name AS last_seen_location_name,
+               ls_dev.name AS last_seen_device_name,
+               cu.full_name AS created_by_name,
                a.is_active, a.version, a.created_at, a.updated_at,
                b.name AS branch_name, b.code AS branch_code,
                l.name AS location_name, l.code AS location_code,
@@ -867,6 +1096,10 @@ export async function registerAssetRoutes(app: FastifyInstance) {
              LEFT JOIN app.employees e ON e.id = a.custodian_employee_id
              LEFT JOIN app.gl_accounts gl ON gl.id = a.gl_account_id
              LEFT JOIN app.cost_centres cc ON cc.id = a.cost_centre_id
+             LEFT JOIN app.users cu ON cu.id = a.created_by
+             LEFT JOIN app.import_batches ib ON ib.id = a.import_batch_id
+             LEFT JOIN app.locations ls_loc ON ls_loc.id = a.last_seen_location_id
+             LEFT JOIN app.devices ls_dev ON ls_dev.id = a.last_seen_device_id
              WHERE ${whereMatch}`,
             [rawParam],
           );
@@ -902,7 +1135,8 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             [a.id],
           );
 
-          // Fetch recent timeline events from asset_history + activity_log
+          // Fetch full live lifecycle timeline across asset_history, asset_tags, print batches,
+          // audit_results, missing_cases, checkouts, and transfers
           const histRes = await client.query<{
             id: string;
             event_type: string;
@@ -915,47 +1149,494 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                LEFT JOIN app.users u ON u.id = h.actor_user_id
               WHERE h.asset_id = $1
               ORDER BY h.occurred_at DESC
-              LIMIT 25`,
+              LIMIT 40`,
             [a.id],
           );
 
-          const actRes = await client.query<{
+          const printRes = await client.query<{
             id: string;
-            action: string;
-            summary: string;
-            occurred_at: Date;
-            actor_name: string | null;
+            batch_code: string;
+            state: string;
+            created_at: Date;
+            created_by_name: string | null;
           }>(
-            `SELECT al.id, al.action, al.summary, al.occurred_at, u.full_name AS actor_name
-               FROM app.activity_log al
-               LEFT JOIN app.users u ON u.id = al.actor_user_id
-              WHERE al.entity_type = 'asset' AND al.entity_id = $1
-              ORDER BY al.occurred_at DESC
-              LIMIT 25`,
+            `SELECT pbi.id, pb.batch_code, pbi.state::text, pbi.created_at, u.full_name AS created_by_name
+               FROM app.print_batch_items pbi
+               JOIN app.print_batches pb ON pb.id = pbi.print_batch_id
+               LEFT JOIN app.users u ON u.id = pb.created_by
+              WHERE pbi.asset_id = $1
+              ORDER BY pbi.created_at DESC
+              LIMIT 10`,
             [a.id],
           );
 
-          const timeline = [
-            ...actRes.rows.map((r) => ({
-              id: `act-${r.id}`,
-              kind: r.action,
-              summary: r.summary,
-              actor: r.actor_name ?? 'System',
-              occurredAt: r.occurred_at,
-            })),
-            ...histRes.rows.map((r) => ({
-              id: `hist-${r.id}`,
-              kind: r.event_type,
-              summary:
-                typeof r.payload?.summary === 'string'
-                  ? r.payload.summary
-                  : r.event_type.replace(/_/g, ' '),
-              actor: r.actor_name ?? 'System',
-              occurredAt: r.occurred_at,
-            })),
-          ]
-            .sort((x, y) => new Date(y.occurredAt).getTime() - new Date(x.occurredAt).getTime())
-            .slice(0, 30);
+          const auditRes = await client.query<{
+            id: string;
+            result: string;
+            action_taken: string;
+            created_at: Date;
+            session_code: string;
+            location_name: string;
+            device_name: string | null;
+            auditor_name: string | null;
+          }>(
+            `SELECT
+               ar.id, ar.result::text, ar.action_taken::text,
+               COALESCE(ss.finished_at, ss.started_at, ar.created_at) AS created_at,
+               ss.session_code, l.name AS location_name,
+               d.name AS device_name, u.full_name AS auditor_name
+             FROM app.audit_results ar
+             JOIN app.scan_sessions ss ON ss.id = ar.session_id
+             JOIN app.locations l ON l.id = ss.location_id
+             LEFT JOIN app.devices d ON d.id = ss.device_id
+             LEFT JOIN app.users u ON u.id = ss.started_by
+             WHERE ar.asset_id = $1
+             ORDER BY COALESCE(ss.finished_at, ss.started_at, ar.created_at) DESC
+             LIMIT 20`,
+            [a.id],
+          );
+
+          const missingRes = await client.query<{
+            id: string;
+            missing_since: Date;
+            status: string;
+            reason_code: string | null;
+            last_seen_loc: string | null;
+            session_code: string | null;
+            recovered_at: Date | null;
+            recovered_method: string | null;
+            recovered_loc: string | null;
+            recovered_by_name: string | null;
+          }>(
+            `SELECT
+               mc.id, mc.missing_since, mc.status::text, mc.reason_code,
+               l1.name AS last_seen_loc, ss.session_code,
+               mc.recovered_at, mc.recovered_method::text,
+               l2.name AS recovered_loc, ru.full_name AS recovered_by_name
+             FROM app.missing_cases mc
+             LEFT JOIN app.locations l1 ON l1.id = mc.last_seen_location_id
+             LEFT JOIN app.locations l2 ON l2.id = mc.recovered_location_id
+             LEFT JOIN app.scan_sessions ss ON ss.id = mc.opened_by_session_id
+             LEFT JOIN app.users ru ON ru.id = mc.recovered_by
+             WHERE mc.asset_id = $1
+             ORDER BY mc.missing_since DESC
+             LIMIT 10`,
+            [a.id],
+          );
+
+          const checkoutRes = await client.query<{
+            id: string;
+            checkout_code: string;
+            checked_out_at: Date;
+            due_at: Date | null;
+            checked_in_at: Date | null;
+            status: string;
+            checkin_condition: string | null;
+            emp_name: string;
+            emp_code: string;
+            out_by_name: string | null;
+            in_by_name: string | null;
+          }>(
+            `SELECT
+               co.id, co.checkout_code, co.checked_out_at, co.due_at, co.checked_in_at,
+               co.status::text, co.checkin_condition,
+               e.full_name AS emp_name, e.employee_code AS emp_code,
+               u1.full_name AS out_by_name, u2.full_name AS in_by_name
+             FROM app.checkouts co
+             JOIN app.employees e ON e.id = co.employee_id
+             LEFT JOIN app.users u1 ON u1.id = co.checked_out_by
+             LEFT JOIN app.users u2 ON u2.id = co.checked_in_by
+             WHERE co.asset_id = $1
+             ORDER BY co.checked_out_at DESC
+             LIMIT 10`,
+            [a.id],
+          );
+
+          const transferRes = await client.query<{
+            id: string;
+            transfer_code: string;
+            from_branch: string;
+            to_branch: string;
+            status: string;
+            dispatched_at: Date | null;
+            received_at: Date | null;
+            created_at: Date;
+            requester_name: string | null;
+          }>(
+            `SELECT
+               ti.id, tr.transfer_code, bf.name AS from_branch, bt.name AS to_branch,
+               tr.status::text, COALESCE(ti.dispatched_at, tr.dispatched_at) AS dispatched_at,
+               COALESCE(ti.received_at, tr.received_at) AS received_at, tr.created_at,
+               u.full_name AS requester_name
+             FROM app.transfer_items ti
+             JOIN app.transfers tr ON tr.id = ti.transfer_id
+             JOIN app.branches bf ON bf.id = tr.from_branch_id
+             JOIN app.branches bt ON bt.id = tr.to_branch_id
+             LEFT JOIN app.users u ON u.id = tr.requested_by
+             WHERE ti.asset_id = $1
+             ORDER BY tr.created_at DESC
+             LIMIT 10`,
+            [a.id],
+          );
+
+          const timeline: AssetTimelineEvent[] = [];
+          let hasExplicitAdded = false;
+          let hasAuditFound = false;
+          let hasAuditMissing = false;
+
+          // 1. Explicit asset_history entries (Added, Edited with field diffs, Soft Delete, Recover, etc.)
+          for (const h of histRes.rows) {
+            const p = h.payload ?? {};
+            const rawChanges = Array.isArray(p.changes) ? (p.changes as TimelineFieldChange[]) : [];
+            const safeChanges = rawChanges.filter((c) => canViewFinancial || !c.financial);
+            const summaryText =
+              typeof p.summary === 'string' && p.summary.trim() !== ''
+                ? p.summary
+                : h.event_type.replace(/_/g, ' ');
+
+            if (h.event_type === 'created') {
+              hasExplicitAdded = true;
+              timeline.push({
+                id: `hist-${h.id}`,
+                category: 'added',
+                badge: 'Added',
+                summary: summaryText,
+                actor: h.actor_name ?? a.created_by_name ?? 'System',
+                source: a.import_batch_id ? 'CSV Import' : 'Web admin',
+                occurredAt: new Date(h.occurred_at).toISOString(),
+                details: [
+                  { label: 'Asset code', value: a.asset_code },
+                  { label: 'Location', value: `${a.branch_name} › ${a.location_name}` },
+                  { label: 'Category', value: a.sub_category_name ? `${a.category_name} › ${a.sub_category_name}` : a.category_name },
+                  ...(a.import_file_name ? [{ label: 'Import file', value: a.import_file_name }] : []),
+                ],
+              });
+            } else if (h.event_type === 'updated') {
+              timeline.push({
+                id: `hist-${h.id}`,
+                category: 'edited',
+                badge: 'Edited',
+                summary:
+                  safeChanges.length > 0
+                    ? `Updated ${safeChanges.map((c) => c.label).join(', ')}`
+                    : summaryText,
+                actor: h.actor_name ?? 'Admin',
+                source: 'Web admin',
+                occurredAt: new Date(h.occurred_at).toISOString(),
+                changes: safeChanges.length > 0 ? safeChanges : undefined,
+              });
+            } else if (
+              h.event_type === 'status_changed' &&
+              summaryText.toLowerCase().includes('soft deleted')
+            ) {
+              timeline.push({
+                id: `hist-${h.id}`,
+                category: 'deleted',
+                badge: 'Soft deleted',
+                summary: summaryText,
+                actor: h.actor_name ?? 'Admin',
+                source: 'Web admin',
+                occurredAt: new Date(h.occurred_at).toISOString(),
+                details:
+                  typeof p.reason === 'string' && p.reason
+                    ? [{ label: 'Reason', value: p.reason }]
+                    : undefined,
+              });
+            } else if (h.event_type === 'recovered') {
+              timeline.push({
+                id: `hist-${h.id}`,
+                category: 'recovered',
+                badge: 'Recovered',
+                summary: summaryText,
+                actor: h.actor_name ?? 'Admin',
+                source: 'Web admin',
+                occurredAt: new Date(h.occurred_at).toISOString(),
+              });
+            } else if (h.event_type === 'audited_found') {
+              hasAuditFound = true;
+              timeline.push({
+                id: `hist-${h.id}`,
+                category: 'audited_found',
+                badge: 'Audited · Found',
+                summary: summaryText,
+                actor: h.actor_name ?? 'Auditor',
+                source: 'Chainway handheld',
+                occurredAt: new Date(h.occurred_at).toISOString(),
+              });
+            } else if (h.event_type === 'audited_missing') {
+              hasAuditMissing = true;
+              timeline.push({
+                id: `hist-${h.id}`,
+                category: 'audited_missing',
+                badge: 'Audited · Missing',
+                summary: summaryText,
+                actor: h.actor_name ?? 'Auditor',
+                source: 'Chainway handheld',
+                occurredAt: new Date(h.occurred_at).toISOString(),
+              });
+            } else {
+              timeline.push({
+                id: `hist-${h.id}`,
+                category: 'edited',
+                badge: h.event_type.replace(/_/g, ' '),
+                summary: summaryText,
+                actor: h.actor_name ?? 'System',
+                occurredAt: new Date(h.occurred_at).toISOString(),
+                changes: safeChanges.length > 0 ? safeChanges : undefined,
+              });
+            }
+          }
+
+          // 2. Guaranteed "Added" event for EVERY asset (even seeded assets without asset_history rows!)
+          if (!hasExplicitAdded) {
+            timeline.push({
+              id: `added-${a.id}`,
+              category: 'added',
+              badge: 'Added',
+              summary: a.import_file_name
+                ? `Added via import (${a.import_file_name})`
+                : `Added ${a.asset_code} to asset register`,
+              actor: a.created_by_name ?? 'System Seed / Admin',
+              source: a.import_batch_id ? 'CSV Import' : 'Asset Register',
+              occurredAt: new Date(a.created_at).toISOString(),
+              details: [
+                { label: 'Asset code', value: a.asset_code },
+                { label: 'Location', value: `${a.branch_name} › ${a.location_name}` },
+                {
+                  label: 'Category',
+                  value: a.sub_category_name
+                    ? `${a.category_name} › ${a.sub_category_name}`
+                    : a.category_name,
+                },
+                ...(a.serial_number ? [{ label: 'Serial number', value: a.serial_number }] : []),
+              ],
+            });
+          }
+
+          // 3. ZPL Label Printed events from app.print_batch_items
+          for (const pbi of printRes.rows) {
+            timeline.push({
+              id: `print-${pbi.id}`,
+              category: 'printed',
+              badge: 'Tag printed',
+              summary: `RFID label printed in batch ${pbi.batch_code}`,
+              actor: pbi.created_by_name ?? 'Admin',
+              source: 'ZPL Print Batch',
+              occurredAt: new Date(pbi.created_at).toISOString(),
+              details: [
+                { label: 'Print batch', value: pbi.batch_code },
+                { label: 'Label state', value: pbi.state },
+              ],
+            });
+          }
+
+          // 4. RFID Tag Bound / Replaced events from app.asset_tags (guaranteed for every Tagged / Verified asset!)
+          if (tagsRes.rows.length > 0) {
+            for (const t of tagsRes.rows) {
+              timeline.push({
+                id: `tag-bind-${t.id}`,
+                category: 'tagged',
+                badge: 'Tagged',
+                summary: `RFID tag bound (${t.epc})`,
+                actor: t.user_name ?? 'Tagging operator',
+                source: t.device_name ? `Handheld ${t.device_name}` : 'Chainway handheld',
+                occurredAt: new Date(t.bound_at).toISOString(),
+                details: [
+                  { label: 'EPC', value: t.epc },
+                  ...(t.tid ? [{ label: 'TID', value: t.tid }] : []),
+                  { label: 'Method', value: t.method.replace(/_/g, ' ') },
+                  ...(t.tag_type_name ? [{ label: 'Tag type', value: t.tag_type_name }] : []),
+                  ...(t.device_name ? [{ label: 'Handheld', value: t.device_name }] : []),
+                ],
+              });
+              if (t.ended_at) {
+                timeline.push({
+                  id: `tag-end-${t.id}`,
+                  category: 'tagged',
+                  badge: t.state === 'replaced' ? 'Tag replaced' : 'Tag voided',
+                  summary: `RFID tag ${t.epc} ${t.state}${t.end_reason ? ` (${t.end_reason})` : ''}`,
+                  actor: t.user_name ?? 'Operator',
+                  source: t.device_name ? `Handheld ${t.device_name}` : 'Chainway handheld',
+                  occurredAt: new Date(t.ended_at).toISOString(),
+                });
+              }
+            }
+          } else if (a.tag_state === 'tagged' || a.tag_state === 'verified') {
+            // Fallback if asset is marked tagged/verified via direct seed without asset_tags row
+            timeline.push({
+              id: `tag-state-${a.id}`,
+              category: 'tagged',
+              badge: 'Tagged',
+              summary: a.current_epc ? `RFID tag bound (${a.current_epc})` : 'RFID tag bound on handheld',
+              actor: 'Tagging operator',
+              source: 'Chainway handheld',
+              occurredAt: new Date(a.created_at).toISOString(),
+              details: a.current_epc ? [{ label: 'EPC', value: a.current_epc }] : undefined,
+            });
+          } else if (a.tag_state === 'printed' && printRes.rows.length === 0) {
+            timeline.push({
+              id: `print-state-${a.id}`,
+              category: 'printed',
+              badge: 'Tag printed',
+              summary: 'RFID label printed and awaiting handheld scan-to-bind',
+              actor: a.created_by_name ?? 'Admin',
+              source: 'ZPL Print Batch',
+              occurredAt: new Date(a.updated_at).toISOString(),
+            });
+          }
+
+          // 5. Audit Results (Found / Missing / Misplaced) from app.audit_results
+          for (const ar of auditRes.rows) {
+            const isMiss = ar.result === 'missing';
+            const isMisplaced = ar.result === 'misplaced';
+            if (isMiss) hasAuditMissing = true;
+            else hasAuditFound = true;
+            timeline.push({
+              id: `audit-${ar.id}`,
+              category: isMiss ? 'audited_missing' : isMisplaced ? 'audited_misplaced' : 'audited_found',
+              badge: isMiss
+                ? 'Audited · Missing'
+                : isMisplaced
+                ? 'Audited · Misplaced'
+                : 'Audited · Found',
+              summary: isMiss
+                ? `Not found during audit ${ar.session_code} at ${ar.location_name}`
+                : isMisplaced
+                ? `Found misplaced during audit ${ar.session_code} at ${ar.location_name}`
+                : `Verified found during audit ${ar.session_code} at ${ar.location_name}`,
+              actor: ar.auditor_name ?? 'Auditor',
+              source: ar.device_name ? `Handheld ${ar.device_name}` : 'Chainway handheld',
+              occurredAt: new Date(ar.created_at).toISOString(),
+              details: [
+                { label: 'Audit session', value: ar.session_code },
+                { label: 'Audit location', value: ar.location_name },
+                { label: 'Result', value: ar.result.toUpperCase() },
+                ...(ar.action_taken && ar.action_taken !== 'none'
+                  ? [{ label: 'Action taken', value: ar.action_taken.replace(/_/g, ' ') }]
+                  : []),
+              ],
+            });
+          }
+
+          // 6. Missing Cases (ensures EVERY missing asset has an Audited · Missing timeline entry!)
+          for (const mc of missingRes.rows) {
+            hasAuditMissing = true;
+            timeline.push({
+              id: `missing-${mc.id}`,
+              category: 'audited_missing',
+              badge: 'Audited · Missing',
+              summary: mc.session_code
+                ? `Marked missing in audit ${mc.session_code}${mc.last_seen_loc ? ` (last seen at ${mc.last_seen_loc})` : ''}`
+                : `Marked missing during audit${mc.last_seen_loc ? ` (last seen at ${mc.last_seen_loc})` : ''}`,
+              actor: 'Audit review',
+              source: 'Chainway audit',
+              occurredAt: new Date(mc.missing_since).toISOString(),
+              details: [
+                { label: 'Case status', value: mc.status.replace(/_/g, ' ') },
+                ...(mc.last_seen_loc ? [{ label: 'Last seen location', value: mc.last_seen_loc }] : []),
+                ...(mc.reason_code ? [{ label: 'Reason', value: mc.reason_code }] : []),
+              ],
+            });
+            if (mc.recovered_at) {
+              timeline.push({
+                id: `missing-rec-${mc.id}`,
+                category: 'recovered',
+                badge: 'Recovered',
+                summary: `Missing asset recovered${mc.recovered_loc ? ` at ${mc.recovered_loc}` : ''}`,
+                actor: mc.recovered_by_name ?? 'Auditor',
+                source: mc.recovered_method ? mc.recovered_method.replace(/_/g, ' ') : 'Handheld scan',
+                occurredAt: new Date(mc.recovered_at).toISOString(),
+              });
+            }
+          }
+
+          if (!hasAuditMissing && (a.status === 'missing' || a.missing_since)) {
+            timeline.push({
+              id: `missing-asset-${a.id}`,
+              category: 'audited_missing',
+              badge: 'Audited · Missing',
+              summary: `Marked missing during audit at ${a.last_seen_location_name ?? a.location_name}`,
+              actor: 'Audit team',
+              source: a.last_seen_device_name ? `Handheld ${a.last_seen_device_name}` : 'Chainway audit',
+              occurredAt: new Date(a.missing_since ?? a.last_audited_at ?? a.updated_at).toISOString(),
+              details: [
+                { label: 'Expected location', value: `${a.branch_name} › ${a.location_name}` },
+                { label: 'Result', value: 'MISSING' },
+              ],
+            });
+          }
+
+          // 7. Guaranteed Verified / Audited Found entry when asset is verified or has last_audited_at
+          if (!hasAuditFound && (a.tag_state === 'verified' || (a.last_audited_at && a.status !== 'missing'))) {
+            const auditedTs = a.last_audited_at ?? a.last_seen_at ?? a.updated_at;
+            timeline.push({
+              id: `verified-${a.id}`,
+              category: 'verified',
+              badge: 'Verified · Found',
+              summary: `Verified found in RFID audit at ${a.last_seen_location_name ?? a.location_name}`,
+              actor: 'Audit team',
+              source: a.last_seen_device_name ? `Handheld ${a.last_seen_device_name}` : 'Chainway handheld',
+              occurredAt: new Date(auditedTs).toISOString(),
+              details: [
+                { label: 'Location', value: `${a.branch_name} › ${a.last_seen_location_name ?? a.location_name}` },
+                { label: 'Audit result', value: 'Found & verified' },
+                ...(a.current_epc ? [{ label: 'Verified EPC', value: a.current_epc }] : []),
+              ],
+            });
+          }
+
+          // 8. Check-outs & Check-ins
+          for (const co of checkoutRes.rows) {
+            timeline.push({
+              id: `co-out-${co.id}`,
+              category: 'checkout',
+              badge: 'Checked out',
+              summary: `Checked out to ${co.emp_name} (${co.emp_code}) · ${co.checkout_code}`,
+              actor: co.out_by_name ?? 'Store keeper',
+              source: 'Operations',
+              occurredAt: new Date(co.checked_out_at).toISOString(),
+              details: [
+                { label: 'Custodian', value: `${co.emp_name} (${co.emp_code})` },
+                { label: 'Status', value: co.status.replace(/_/g, ' ') },
+              ],
+            });
+            if (co.checked_in_at) {
+              timeline.push({
+                id: `co-in-${co.id}`,
+                category: 'checkout',
+                badge: 'Checked in',
+                summary: `Checked in from ${co.emp_name} · ${co.checkout_code}`,
+                actor: co.in_by_name ?? 'Store keeper',
+                source: 'Operations',
+                occurredAt: new Date(co.checked_in_at).toISOString(),
+                details: co.checkin_condition
+                  ? [{ label: 'Return condition', value: co.checkin_condition }]
+                  : undefined,
+              });
+            }
+          }
+
+          // 9. Transfers
+          for (const tr of transferRes.rows) {
+            timeline.push({
+              id: `tr-${tr.id}`,
+              category: 'transfer',
+              badge: 'Transfer',
+              summary: `Transfer ${tr.transfer_code}: ${tr.from_branch} → ${tr.to_branch} (${tr.status.replace(/_/g, ' ')})`,
+              actor: tr.requester_name ?? 'Operations',
+              source: 'Transfer',
+              occurredAt: new Date(tr.received_at ?? tr.dispatched_at ?? tr.created_at).toISOString(),
+              details: [
+                { label: 'Transfer code', value: tr.transfer_code },
+                { label: 'Route', value: `${tr.from_branch} → ${tr.to_branch}` },
+                { label: 'Status', value: tr.status.replace(/_/g, ' ') },
+              ],
+            });
+          }
+
+          timeline.sort(
+            (x, y) => new Date(y.occurredAt).getTime() - new Date(x.occurredAt).getTime(),
+          );
 
           const softMeta = (a.custom?._softDelete ?? null) as {
             deletedAt?: string;
@@ -1284,6 +1965,9 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               );
             }
 
+            // Capture human-readable BEFORE snapshot for field-level timeline diffing
+            const beforeSnap = await loadAssetDiffSnapshot(client, cur.id);
+
             let nextBranchId = cur.branch_id;
             let nextLocationId = cur.location_id;
             if (d.locationId) {
@@ -1412,6 +2096,14 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             );
 
             const row = upRes.rows[0];
+            const afterSnap = await loadAssetDiffSnapshot(client, row.id);
+            const fieldChanges =
+              beforeSnap && afterSnap ? computeAssetFieldDiffs(beforeSnap, afterSnap) : [];
+            const changedLabels = fieldChanges.map((c) => c.label);
+            const editSummary =
+              changedLabels.length > 0
+                ? `Updated ${row.asset_code}: ${changedLabels.join(', ')}`
+                : `Updated asset ${row.asset_code} (${row.name})`;
 
             await client.query(
               `INSERT INTO app.asset_history (
@@ -1420,26 +2112,33 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               [
                 auth.companyId,
                 row.id,
-                JSON.stringify({ summary: `Updated asset ${row.asset_code} (${row.name})` }),
+                JSON.stringify({ summary: editSummary, changes: fieldChanges }),
                 auth.userId,
               ],
             );
 
             await client.query(
               `INSERT INTO app.activity_log (
-                 company_id, actor_user_id, branch_id, ip, category, module, action, entity_type, entity_id, summary
-               ) VALUES ($1, $2, $3, $4::inet, 'data', 'assets', 'asset.update', 'asset', $5, $6)`,
+                 company_id, actor_user_id, branch_id, ip, category, module, action, entity_type, entity_id, summary, after
+               ) VALUES ($1, $2, $3, $4::inet, 'data', 'assets', 'asset.update', 'asset', $5, $6, $7::jsonb)`,
               [
                 auth.companyId,
                 auth.userId,
                 nextBranchId,
                 ip,
                 row.id,
-                `Updated asset ${row.asset_code} (${row.name})`,
+                editSummary,
+                JSON.stringify({ changes: fieldChanges }),
               ],
             );
 
-            return { id: row.id, assetCode: row.asset_code, name: row.name, version: row.version };
+            return {
+              id: row.id,
+              assetCode: row.asset_code,
+              name: row.name,
+              version: row.version,
+              changes: fieldChanges,
+            };
           },
         );
 

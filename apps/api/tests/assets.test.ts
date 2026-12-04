@@ -164,7 +164,7 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
     expect(detRes.json().cost).toBe(4250);
     expect(detRes.json().isActive).toBe(true);
 
-    // 3. Edit asset
+    // 3. Edit asset -> verify exact field-by-field diffs in Timeline!
     const editRes = await app.inject({
       method: 'PUT',
       url: `/api/assets/${createdId}`,
@@ -178,6 +178,68 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
     });
     expect(editRes.statusCode).toBe(200);
     expect(editRes.json().asset.name).toBe('Vitest Rugged Tablet Pro');
+
+    const detAfterEdit = await app.inject({
+      method: 'GET',
+      url: `/api/assets/${createdId}`,
+      headers: { cookie: cookieHeader(saraCookies) },
+    });
+    const tl = detAfterEdit.json().timeline as Array<{
+      category: string;
+      changes?: Array<{ field: string; from: string | null; to: string | null }>;
+    }>;
+    expect(tl.some((e) => e.category === 'added')).toBe(true);
+    const editEv = tl.find((e) => e.category === 'edited');
+    expect(editEv).toBeTruthy();
+    expect(editEv?.changes?.some((c) => c.field === 'name' && c.from === 'Vitest Rugged Tablet' && c.to === 'Vitest Rugged Tablet Pro')).toBe(true);
+    expect(editEv?.changes?.some((c) => c.field === 'condition' && c.from === 'New' && c.to === 'Good')).toBe(true);
+
+    // Also verify seeded Tagged/Verified, Missing, and Non-Tagged assets all have expected Timeline events
+    const verifiedDet = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/assets/AST-000412',
+        headers: { cookie: cookieHeader(saraCookies) },
+      })
+    ).json();
+    const verCats = verifiedDet.timeline.map((e: { category: string }) => e.category);
+    expect(verCats).toContain('added');
+    expect(verCats).toContain('tagged');
+    expect(verCats.some((c: string) => c === 'verified' || c === 'audited_found')).toBe(true);
+
+    const missingOne = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/assets?view=missing&pageSize=1',
+        headers: { cookie: cookieHeader(saraCookies) },
+      })
+    ).json().items[0];
+    const missDet = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/assets/${missingOne.id}`,
+        headers: { cookie: cookieHeader(saraCookies) },
+      })
+    ).json();
+    const missCats = missDet.timeline.map((e: { category: string }) => e.category);
+    expect(missCats).toContain('added');
+    expect(missCats).toContain('audited_missing');
+
+    const untaggedOne = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/assets?view=untagged&pageSize=1',
+        headers: { cookie: cookieHeader(saraCookies) },
+      })
+    ).json().items[0];
+    const untagDet = (
+      await app.inject({
+        method: 'GET',
+        url: `/api/assets/${untaggedOne.id}`,
+        headers: { cookie: cookieHeader(saraCookies) },
+      })
+    ).json();
+    expect(untagDet.timeline.some((e: { category: string }) => e.category === 'added')).toBe(true);
 
     // 4. Soft Delete
     const delRes = await app.inject({

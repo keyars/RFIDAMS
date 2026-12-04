@@ -19,6 +19,26 @@ test.describe('04 · Live PostgreSQL Asset Register & Export', () => {
     await assertNoHorizontalOverflow(page);
     await assertNoSeriousA11yViolations(page);
 
+    // 1b. Clicking a bottom row aligns the right-side preview card adjacent to that row
+    const previewCard = page.getByTestId('asset-adjacent-preview');
+    await expect(previewCard).toBeVisible();
+    const rows = page.locator('tbody tr');
+    await expect(rows.nth(19)).toBeVisible();
+    await rows.nth(19).click();
+    await page.waitForTimeout(250);
+    const [rowTop, previewTop, previewTranslateY] = await Promise.all([
+      rows.nth(19).evaluate((el) => Math.round(el.getBoundingClientRect().top)),
+      previewCard.evaluate((el) => Math.round(el.getBoundingClientRect().top)),
+      previewCard.evaluate((el) => {
+        const m = getComputedStyle(el).transform;
+        const match = m.match(/matrix\([^,]+,[^,]+,[^,]+,[^,]+,[^,]+,\s*([^)]+)\)/);
+        return match ? Math.round(Number(match[1])) : 0;
+      }),
+    ]);
+    // Preview card translated down to sit right beside row #20 (within clamped bottom margin)
+    expect(previewTranslateY).toBeGreaterThan(500);
+    expect(Math.abs(previewTop - rowTop)).toBeLessThan(260);
+
     // 2. Search live PostgreSQL by asset code
     await page.getByRole('searchbox', { name: 'Search assets' }).fill('AST-000412');
     await expect(page.getByRole('link', { name: 'AST-000412' })).toBeVisible({ timeout: 10_000 });

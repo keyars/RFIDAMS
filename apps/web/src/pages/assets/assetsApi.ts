@@ -81,6 +81,42 @@ export interface SoftDeleteMeta {
   reason?: string;
 }
 
+export interface TimelineFieldChange {
+  field: string;
+  label: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface TimelineDetailItem {
+  label: string;
+  value: string;
+}
+
+export interface AssetTimelineEvent {
+  id: string;
+  category:
+    | 'added'
+    | 'edited'
+    | 'tagged'
+    | 'verified'
+    | 'audited_found'
+    | 'audited_missing'
+    | 'audited_misplaced'
+    | 'printed'
+    | 'checkout'
+    | 'transfer'
+    | 'deleted'
+    | 'recovered';
+  badge: string;
+  summary: string;
+  actor: string;
+  source?: string;
+  occurredAt: string;
+  changes?: TimelineFieldChange[];
+  details?: TimelineDetailItem[];
+}
+
 export interface AssetListItem {
   id: string;
   assetCode: string;
@@ -209,13 +245,7 @@ export interface AssetDetailResponse {
     boundBy: string | null;
     tagTypeName: string | null;
   }>;
-  timeline: Array<{
-    id: string;
-    kind: string;
-    summary: string;
-    actor: string;
-    occurredAt: string;
-  }>;
+  timeline: AssetTimelineEvent[];
 }
 
 export interface ImportProblem {
@@ -334,4 +364,47 @@ export function formatShortDate(iso: string | null | undefined): string {
     month: 'short',
     year: 'numeric',
   }).format(d);
+}
+
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+}
+
+export function timelineBadgeStyle(category: AssetTimelineEvent['category']): {
+  dot: string;
+  bg: string;
+  fg: string;
+} {
+  switch (category) {
+    case 'added':
+      return { dot: '#0284C7', bg: '#EAF5FC', fg: '#035C8F' };
+    case 'edited':
+      return { dot: '#1F5EFF', bg: '#EEF2FF', fg: '#1E40AF' };
+    case 'tagged':
+    case 'printed':
+      return { dot: '#7C3AED', bg: '#F1ECFE', fg: '#5B21B6' };
+    case 'verified':
+    case 'audited_found':
+    case 'recovered':
+      return { dot: '#16A34A', bg: '#E7F6EC', fg: '#126B34' };
+    case 'audited_missing':
+    case 'deleted':
+      return { dot: '#DC2626', bg: '#FDECEC', fg: '#A61B1B' };
+    case 'audited_misplaced':
+    case 'checkout':
+      return { dot: '#D97706', bg: '#FFF4E0', fg: '#8A4B00' };
+    case 'transfer':
+      return { dot: '#0D9488', bg: '#E6F7F5', fg: '#0F766E' };
+    default:
+      return { dot: '#64748B', bg: '#EEF1F6', fg: '#4A5A78' };
+  }
 }
