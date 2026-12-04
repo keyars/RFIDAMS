@@ -109,6 +109,9 @@ export function TopBar() {
                 View exports
               </LinkButton>
             </div>
+            {jobs.length === 0 && (
+              <span style={{ fontSize: 13, color: 'var(--c-text-muted)' }}>No background jobs in this session.</span>
+            )}
             {jobs.map((job) => (
               <div key={job.id} className={styles.jobItem}>
                 <span className={styles.jobItemTitle}>{job.title}</span>
@@ -116,7 +119,34 @@ export function TopBar() {
                 {job.status === 'running' && (
                   <ProgressBar value={job.progress} module="reports" />
                 )}
-                {job.status === 'ready' && job.downloadUrl && (
+                {job.status === 'failed' && (
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-danger-fg)' }}>Failed</span>
+                )}
+                {job.status === 'ready' && job.onDownload && (
+                  <button
+                    type="button"
+                    onClick={() => void job.onDownload!().catch(() => {})}
+                    style={{
+                      alignSelf: 'flex-start',
+                      border: 0,
+                      background: 'transparent',
+                      padding: 0,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--c-primary)',
+                      cursor: 'pointer',
+                      marginTop: 2,
+                    }}
+                  >
+                    Download {job.format ?? 'file'} ↓
+                  </button>
+                )}
+                {job.linkTo && (
+                  <LinkButton to={job.linkTo} onClick={() => setJobsOpen(false)}>
+                    {job.linkLabel ?? 'Open'}
+                  </LinkButton>
+                )}
+                {job.status === 'ready' && !job.onDownload && job.downloadUrl && (
                   <a
                     href={job.downloadUrl}
                     download={job.fileName ?? true}

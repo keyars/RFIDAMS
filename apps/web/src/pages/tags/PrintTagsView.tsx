@@ -6,6 +6,7 @@ import { useJobs } from '../../context/JobsContext';
 import { useAuth } from '../../context/AuthContext';
 import { SessionExpiredError } from '../../lib/apiClient';
 import { CardSkeleton } from '../../components/feedback/Skeleton';
+import { ModalWindow } from '../../components/overlay/ModalWindow';
 import type { AssetsLookupsResponse } from '../assets/assetsApi';
 import {
   downloadBatchFile,
@@ -42,6 +43,15 @@ const TAG_STATE_OPTIONS = [
 ];
 
 const LABELS_PER_FILE = [100, 250, 500, 1000];
+const AUTO_DOWNLOAD_MAX_FILES = 5;
+const LARGE_BATCH_WARNING = 1000;
+
+type GenPhase =
+  | { step: 'confirm' }
+  | { step: 'generating' }
+  | { step: 'downloading'; code: string; done: number; total: number }
+  | { step: 'done'; code: string; assetCount: number; fileCount: number; jobCode: string; downloaded: number; downloadError?: string }
+  | { step: 'error'; message: string };
 
 function splitParam(v: string | null): string[] {
   return (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -52,7 +62,7 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
   const navigate = useNavigate();
   const { selectedBranch } = useBranch();
   const { recordActivity } = useActivity();
-  const { enqueueJob } = useJobs();
+  const { enqueueJob, updateJob } = useJobs();
   const { user } = useAuth();
 
   const initialIds = splitParam(searchParams.get('ids'));
@@ -81,6 +91,7 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [recent, setRecent] = useState<BatchListResponse | null>(null);
   const [busy, setBusy] = useState<'generate' | 'job' | null>(null);
+  const [gen, setGen] = useState<GenPhase | null>(null);
   const [result, setResult] = useState<{ tone: 'success' | 'error'; text: string; batchCode?: string; fileCount?: number } | null>(null);
   const seq = useRef(0);
 
@@ -184,18 +195,28 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
     if (!tagTypeId || printable === 0 || busy) return;
     setBusy('generate');
     setResult(null);
+    setGen({ step: 'generating' });
+    const job = enqueueJob({
+      title: `Print batch · ${printable.toLocaleString('en-US')} labels (.zpl)`,
+      kind: 'zpl',
+      status: 'running',
+      progress: 30,
+      detail: `${selectedType?.name ?? 'Tag'} · generating ZPL on the server…`,
+      format: 'ZPL',
+    });
     try {
       const res = await tagsJson<{ code: string; assetCount: number; fileCount: number; taggingJobCode: string; scopeLabel: string }>(
         '/api/tags/batches',
         { body: { ...selection, tagTypeId, sortOrder, labelsPerFile } },
       );
-      enqueueJob({
+      updateJob(job.id, {
         title: `Print batch ${res.code} · ${res.assetCount.toLocaleString('en-US')} labels (.zpl)`,
-        kind: 'zpl',
         status: 'ready',
         progress: 100,
-        detail: `${selectedType?.name ?? 'Tag'} · ${res.fileCount} file(s) · tagging job ${res.taggingJobCode}`,
-        format: 'ZPL',
+        detail: `${selectedType?.name ?? 'Tag'} · ${res.fileCount} file(s) · tagging job ${res.taggingJobCode} · each download makes a fresh 5-minute link`,
+        onDownload: () => downloadBatchFile(res.code, 1),
+        linkTo: `/tags/batches/${res.code}`,
+        linkLabel: `Open ${res.code}`,
       });
       recordActivity({
         who: user?.name ?? 'Admin',
@@ -205,19 +226,46 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
         relatedPath: `/tags/batches/${res.code}`,
         relatedLabel: res.code,
       });
+      loadRecent();
+      onChanged();
+      setIds([]);
+      setAssetCodes([]);
+
+      // Start the download(s) straight away
+      let downloaded = 0;
+      let downloadError: string | undefined;
+      const toDownload = res.fileCount <= AUTO_DOWNLOAD_MAX_FILES ? res.fileCount : 0;
+      for (let i = 1; i <= toDownload; i++) {
+        setGen({ step: 'downloading', code: res.code, done: i - 1, total: toDownload });
+        try {
+          await downloadBatchFile(res.code, i);
+          downloaded += 1;
+          if (i < toDownload) await new Promise((r) => window.setTimeout(r, 400));
+        } catch (err) {
+          if (err instanceof SessionExpiredError) return;
+          downloadError = (err as Error).message;
+          break;
+        }
+      }
+      setGen({
+        step: 'done',
+        code: res.code,
+        assetCount: res.assetCount,
+        fileCount: res.fileCount,
+        jobCode: res.taggingJobCode,
+        downloaded,
+        downloadError,
+      });
       setResult({
         tone: 'success',
         text: `Created ${res.code}: ${res.assetCount.toLocaleString('en-US')} labels in ${res.fileCount} file(s), and tagging job ${res.taggingJobCode} for the handhelds.`,
         batchCode: res.code,
         fileCount: res.fileCount,
       });
-      loadRecent();
-      onChanged();
-      setIds([]);
-      setAssetCodes([]);
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
-      setResult({ tone: 'error', text: (err as Error).message });
+      updateJob(job.id, { status: 'failed', progress: 100, detail: (err as Error).message });
+      setGen({ step: 'error', message: (err as Error).message });
     } finally {
       setBusy(null);
     }
@@ -577,7 +625,7 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
             </button>
             <button
               type="button"
-              onClick={() => void handleGenerate()}
+              onClick={() => setGen({ step: 'confirm' })}
               disabled={!canPrint || printable === 0 || !tagTypeId || busy !== null}
               style={disabledStyle({ ...primaryBtn, height: 44, padding: '0 20px' }, !canPrint || printable === 0 || !tagTypeId || busy !== null)}
             >
@@ -633,6 +681,127 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
           })
         )}
       </aside>
+
+      <ModalWindow
+        open={gen !== null}
+        onClose={() => {
+          if (gen?.step === 'generating' || gen?.step === 'downloading') return;
+          setGen(null);
+        }}
+        module="tags"
+        title={
+          gen?.step === 'confirm'
+            ? `Generate ${printable.toLocaleString('en-US')} labels?`
+            : gen?.step === 'generating'
+              ? 'Generating ZPL labels…'
+              : gen?.step === 'downloading'
+                ? `Downloading ${gen.code}…`
+                : gen?.step === 'done'
+                  ? `${gen.code} is ready`
+                  : 'Could not generate labels'
+        }
+        footer={
+          gen?.step === 'confirm' ? (
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" style={secondaryBtn} onClick={() => setGen(null)}>
+                Cancel
+              </button>
+              <button type="button" style={primaryBtn} onClick={() => void handleGenerate()}>
+                Generate and download
+              </button>
+            </div>
+          ) : gen?.step === 'done' ? (
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <button type="button" style={secondaryBtn} onClick={() => setGen(null)}>
+                Close
+              </button>
+              {gen.fileCount <= AUTO_DOWNLOAD_MAX_FILES && (
+                <button type="button" style={secondaryBtn} onClick={() => void handleDownload(gen.code, 1)}>
+                  Download again
+                </button>
+              )}
+              <button type="button" style={primaryBtn} onClick={() => navigate(`/tags/batches/${gen.code}`)}>
+                Open {gen.code}
+              </button>
+            </div>
+          ) : gen?.step === 'error' ? (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" style={secondaryBtn} onClick={() => setGen(null)}>
+                Close
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
+        {gen?.step === 'confirm' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
+            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px' }}>
+              <dt style={{ color: '#6B7A95' }}>Assets</dt>
+              <dd style={{ margin: 0, fontWeight: 600 }}>{preview?.scopeLabel ?? '—'}</dd>
+              <dt style={{ color: '#6B7A95' }}>Labels</dt>
+              <dd style={{ margin: 0, fontWeight: 600 }}>{printable.toLocaleString('en-US')}</dd>
+              <dt style={{ color: '#6B7A95' }}>Tag type</dt>
+              <dd style={{ margin: 0 }}>
+                {selectedType?.name} · template v{selectedType?.currentTemplate?.version}
+                {selectedType?.currentTemplate?.encodesEpc ? ' · writes EPC' : ''}
+              </dd>
+              <dt style={{ color: '#6B7A95' }}>Files</dt>
+              <dd style={{ margin: 0 }}>
+                {fileCount} file{fileCount === 1 ? '' : 's'} of up to {labelsPerFile} labels ·{' '}
+                {sortOrder === 'walk' ? 'walk order' : 'asset code order'}
+              </dd>
+            </dl>
+            {printable > LARGE_BATCH_WARNING && (
+              <Notice tone="error">
+                This is a large batch ({printable.toLocaleString('en-US')} labels). All these assets will be marked “Tag printed”. Narrow the
+                selection in step 1 if you only meant to print some of them.
+              </Notice>
+            )}
+            <p style={{ margin: 0, color: '#4A5A78' }}>
+              {fileCount <= AUTO_DOWNLOAD_MAX_FILES
+                ? 'The .zpl file(s) will download automatically when ready.'
+                : `With ${fileCount} files, download them one by one from the batch page.`}{' '}
+              A tagging job is created so handhelds can confirm each label.
+            </p>
+          </div>
+        )}
+        {gen?.step === 'generating' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }} role="status">
+            <span>Reserving EPCs, rendering and escaping {printable.toLocaleString('en-US')} labels on the server…</span>
+            <div className="rfid-indeterminate" style={{ height: 6, borderRadius: 999, background: '#EEF1F6', overflow: 'hidden' }}>
+              <div style={{ width: '40%', height: '100%', background: '#7C3AED', animation: 'rfidSlide 1.1s ease-in-out infinite' }} />
+            </div>
+            <style>{'@keyframes rfidSlide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}'}</style>
+          </div>
+        )}
+        {gen?.step === 'downloading' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }} role="status">
+            <span>
+              Downloading file {gen.done + 1} of {gen.total}…
+            </span>
+            <ProgressBar pct={(100 * gen.done) / gen.total} label="Download progress" />
+          </div>
+        )}
+        {gen?.step === 'done' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }} role="status">
+            <span>
+              Created <strong>{gen.code}</strong> with {gen.assetCount.toLocaleString('en-US')} labels in {gen.fileCount} file(s), and tagging job{' '}
+              <strong>{gen.jobCode}</strong>.
+            </span>
+            {gen.downloaded > 0 && (
+              <span style={{ color: '#126B34', fontWeight: 600 }}>
+                ✓ Downloaded {gen.downloaded} file{gen.downloaded === 1 ? '' : 's'} — check your browser’s downloads.
+              </span>
+            )}
+            {gen.fileCount > AUTO_DOWNLOAD_MAX_FILES && (
+              <span>Open the batch to download each of the {gen.fileCount} files.</span>
+            )}
+            {gen.downloadError && <Notice tone="error">{gen.downloadError}</Notice>}
+            <span style={{ color: '#6B7A95' }}>You can also download it later from the jobs tray (top bar) or the batch page.</span>
+          </div>
+        )}
+        {gen?.step === 'error' && <Notice tone="error">{gen.message}</Notice>}
+      </ModalWindow>
     </div>
   );
 }

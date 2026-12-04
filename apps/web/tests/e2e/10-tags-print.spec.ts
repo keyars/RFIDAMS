@@ -16,12 +16,12 @@ test.describe.serial('10 · Live Tags & Printing (Print tags, batches, batch det
 
     await page.getByRole('tab', { name: 'Print batches' }).click();
     await expect(page.getByRole('heading', { name: 'Print batches' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'PB-2041' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'PB-2041', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Tagging jobs' })).toBeVisible();
     await assertNoHorizontalOverflow(page);
     await assertNoSeriousA11yViolations(page);
 
-    await page.getByRole('button', { name: 'PB-2041' }).click();
+    await page.getByRole('button', { name: 'PB-2041', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'PB-2041', exact: true })).toBeVisible();
     await expect(page.getByTestId('batch-tiles')).toContainText('Confirmed on handheld');
     await expect(page.getByRole('heading', { name: 'Labels in print order' })).toBeVisible();
@@ -41,7 +41,7 @@ test.describe.serial('10 · Live Tags & Printing (Print tags, batches, batch det
     // Pick a not-tagged asset from the live Assets register API
     await page.goto('/assets?view=untagged');
     await waitForFonts(page);
-    const res = await page.request.get('/api/assets?view=untagged&pageSize=10&sortBy=asset_code&sortDir=desc');
+    const res = await page.request.get('/api/assets?tagState=not_tagged,printed&pageSize=10&sortBy=asset_code&sortDir=desc');
     expect(res.ok()).toBe(true);
     const assetCode: string = (await res.json()).items[0].assetCode;
 
@@ -53,13 +53,27 @@ test.describe.serial('10 · Live Tags & Printing (Print tags, batches, batch det
     await expect(page.getByTestId('label-preview')).toContainText(assetCode);
 
     await page.getByRole('button', { name: 'Generate 1 labels (.zpl)' }).click();
-    const status = page.getByRole('status').filter({ hasText: /Created PB-\d+/ });
-    await expect(status).toBeVisible({ timeout: 15_000 });
-    const batchCode = (/PB-\d+/.exec((await status.innerText()) ?? '') ?? [''])[0];
-    expect(batchCode).toMatch(/^PB-\d+$/);
+    const confirm = page.getByRole('dialog', { name: 'Generate 1 labels?' });
+    await expect(confirm).toBeVisible();
+    await assertNoSeriousA11yViolations(page);
 
-    const [download] = await Promise.all([page.waitForEvent('download'), status.getByRole('button', { name: /Download \.zpl/ }).click()]);
+    // Generating starts the .zpl download automatically
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 20_000 }),
+      confirm.getByRole('button', { name: 'Generate and download' }).click(),
+    ]);
+    const doneDialog = page.getByRole('dialog', { name: /PB-\d+ is ready/ });
+    await expect(doneDialog).toBeVisible({ timeout: 15_000 });
+    await expect(doneDialog).toContainText('Downloaded 1 file');
+    const batchCode = (/PB-\d+/.exec(download.suggestedFilename()) ?? [''])[0];
+    expect(batchCode).toMatch(/^PB-\d+$/);
     expect(download.suggestedFilename()).toBe(`${batchCode}.zpl`);
+    await doneDialog.getByText('Close', { exact: true }).click();
+
+    // Jobs tray lists the batch with a working download
+    await page.getByRole('button', { name: 'Background jobs' }).click();
+    await expect(page.getByRole('dialog', { name: 'Background jobs' })).toContainText(batchCode);
+    await page.keyboard.press('Escape');
     const text = await readFile((await download.path())!, 'utf8');
     expect(text.startsWith('^XA')).toBe(true);
     expect(text).toContain(assetCode);

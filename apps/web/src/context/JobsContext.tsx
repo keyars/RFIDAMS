@@ -11,36 +11,21 @@ export interface BackgroundJob {
   format?: 'Excel' | 'PDF' | 'CSV' | 'ZPL' | 'JSON';
   downloadUrl?: string;
   fileName?: string;
+  /** Custom download action (e.g. mint a fresh 5-minute ZPL link) shown as a button in the tray */
+  onDownload?: () => Promise<unknown>;
+  /** Optional in-app link shown in the tray, e.g. the print batch page */
+  linkTo?: string;
+  linkLabel?: string;
 }
 
 interface JobsContextValue {
   jobs: BackgroundJob[];
   activeCount: number;
   enqueueJob: (job: Omit<BackgroundJob, 'id' | 'createdAt'>) => BackgroundJob;
+  updateJob: (id: string, patch: Partial<Omit<BackgroundJob, 'id'>>) => void;
 }
 
-const INITIAL_JOBS: BackgroundJob[] = [
-  {
-    id: 'job-2041',
-    title: 'Print batch PB-2041 · 412 labels (.zpl)',
-    kind: 'zpl',
-    status: 'ready',
-    progress: 100,
-    createdAt: '8 min ago',
-    detail: 'Sharjah DC · On-metal 50 × 20 mm · link expires in 5 min',
-    format: 'ZPL',
-  },
-  {
-    id: 'job-2040',
-    title: 'Audit coverage by branch · November 2026',
-    kind: 'export',
-    status: 'running',
-    progress: 64,
-    createdAt: '2 min ago',
-    detail: 'Excel · 1,248,560 asset rows',
-    format: 'Excel',
-  },
-];
+const INITIAL_JOBS: BackgroundJob[] = [];
 
 const JobsContext = createContext<JobsContextValue | null>(null);
 
@@ -55,11 +40,14 @@ export function JobsProvider({ children }: { children: React.ReactNode }) {
       enqueueJob: (input) => {
         const created: BackgroundJob = {
           ...input,
-          id: `job-${Date.now()}`,
+          id: `job-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           createdAt: 'Just now',
         };
         setJobs((prev) => [created, ...prev]);
         return created;
+      },
+      updateJob: (id, patch) => {
+        setJobs((prev) => prev.map((j) => (j.id === id ? { ...j, ...patch } : j)));
       },
     };
   }, [jobs]);
