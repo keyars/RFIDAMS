@@ -207,6 +207,22 @@ describe('RFIDAMS Tags & Printing API (live ZPL, batches, downloads, templates, 
     const after = (await app.inject({ method: 'GET', url: `/api/tags/batches/${batch.code}`, headers: { cookie } })).json();
     expect(after.downloads.length).toBe(1);
 
+    // File missing from disk (cache cleared / seeded batch) -> rebuilt from the database, identical labels
+    const { rm } = await import('node:fs/promises');
+    const { resolve } = await import('node:path');
+    await rm(resolve(process.cwd(), '.exports', 'zpl', `${batch.id}-1.zpl`), { force: true });
+    const link3 = await app.inject({ method: 'POST', url: `/api/tags/batches/${batch.code}/download-link`, headers: { cookie }, payload: { fileIndex: 1 } });
+    const rebuilt = await app.inject({ method: 'GET', url: link3.json().downloadUrl, headers: { cookie } });
+    expect(rebuilt.statusCode).toBe(200);
+    expect(rebuilt.body).toBe(zpl);
+
+    // Seeded PB-2041 (never had a file on disk) downloads too
+    const seeded = await app.inject({ method: 'POST', url: `/api/tags/batches/PB-2041/download-link`, headers: { cookie }, payload: { fileIndex: 1 } });
+    expect(seeded.statusCode).toBe(200);
+    const seededDl = await app.inject({ method: 'GET', url: seeded.json().downloadUrl, headers: { cookie } });
+    expect(seededDl.statusCode).toBe(200);
+    expect(seededDl.body.startsWith('^XA')).toBe(true);
+
     const list = (await app.inject({ method: 'GET', url: `/api/tags/batches?q=${batch.code}`, headers: { cookie } })).json();
     expect(list.items[0]).toMatchObject({ code: batch.code, labels: 3, status: 'ready' });
   });

@@ -310,6 +310,66 @@ async function writeZplFiles(
   return { fileIds, fileCount: index };
 }
 
+/**
+ * Rebuild one .zpl file from the database when it is not on disk (e.g. seeded batches,
+ * a cleared cache, or another server). Uses the batch's own template version and each
+ * label's stored planned EPC, so the output matches the original. Voided labels are skipped.
+ */
+async function regenerateBatchFile(client: PoolClient, batchId: string, fileIndex: number): Promise<Buffer | null> {
+  const meta = (
+    await client.query<{ body: string; labels_per_file: number; encodes_epc: boolean }>(
+      `SELECT zt.body, pb.labels_per_file, zt.encodes_epc
+         FROM app.print_batches pb
+         JOIN app.zpl_templates zt ON zt.id = pb.template_id
+        WHERE pb.id = $1`,
+      [batchId],
+    )
+  ).rows[0];
+  if (!meta) return null;
+  const rows = (
+    await client.query<{
+      id: string;
+      state: string;
+      epc_planned: string | null;
+      asset_code: string;
+      name: string;
+      barcode_value: string;
+      qr_value: string | null;
+      branch_name: string;
+      location_name: string;
+    }>(
+      `SELECT i.id, i.state::text, i.epc_planned, a.asset_code, a.name, a.barcode_value, a.qr_value,
+              br.name AS branch_name, l.name AS location_name
+         FROM app.print_batch_items i
+         JOIN app.assets a ON a.id = i.asset_id
+         JOIN app.branches br ON br.id = a.branch_id
+         JOIN app.locations l ON l.id = a.location_id
+        WHERE i.print_batch_id = $1
+        ORDER BY i.sequence ASC
+        LIMIT $2 OFFSET $3`,
+      [batchId, meta.labels_per_file, (fileIndex - 1) * meta.labels_per_file],
+    )
+  ).rows.filter((r) => r.state !== 'voided');
+  if (rows.length === 0) return null;
+
+  // Older labels without a planned EPC get one now (stored, so reprints stay consistent)
+  if (meta.encodes_epc) {
+    const missing = rows.filter((r) => !r.epc_planned);
+    if (missing.length > 0) {
+      const epcs = await reserveEpcs(client, missing.length);
+      for (let i = 0; i < missing.length; i++) {
+        missing[i].epc_planned = epcs[i];
+        await client.query(`UPDATE app.print_batch_items SET epc_planned = $2 WHERE id = $1`, [missing[i].id, epcs[i]]);
+      }
+    }
+  }
+
+  const text = rows.map((r) => renderLabel(meta.body, labelValues(r, r.epc_planned))).join('\n') + '\n';
+  await mkdir(ZPL_DIR, { recursive: true });
+  await writeFile(path.join(ZPL_DIR, `${batchId}-${fileIndex}.zpl`), text, 'utf8');
+  return Buffer.from(text, 'utf8');
+}
+
 function batchScopeClause(auth: AuthSessionContext, alias: string, startIndex: number) {
   if (auth.scopeAll) return { sql: 'true', params: [] as unknown[] };
   return {
@@ -1155,8 +1215,9 @@ export async function registerTagRoutes(app: FastifyInstance) {
         if (!d || d.user_id !== auth.userId) throw new HttpError(404, 'Download link not found.');
         if (d.downloaded_at) throw new HttpError(410, 'This download link was already used. Generate a new one.');
         if (new Date(d.expires_at).getTime() < Date.now()) throw new HttpError(410, 'Download link expired (5 minutes). Generate a new one.');
-        const buffer = await readFile(path.join(ZPL_DIR, `${d.print_batch_id}-${d.file_index}.zpl`)).catch(() => null);
-        if (!buffer) throw new HttpError(404, 'The ZPL file is no longer cached. Reprint the batch to regenerate it.');
+        const buffer = await readFile(path.join(ZPL_DIR, `${d.print_batch_id}-${d.file_index}.zpl`)).catch(() => null)
+          ?? (await regenerateBatchFile(client, d.print_batch_id, d.file_index));
+        if (!buffer) throw new HttpError(404, 'This batch has no labels to print.');
         await client.query(
           `UPDATE app.print_batch_downloads SET downloaded_at = now(), ip = $2::inet WHERE id = $1`,
           [d.id, request.ip || null],
