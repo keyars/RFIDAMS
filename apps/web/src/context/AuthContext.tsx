@@ -4,6 +4,12 @@ import {
   type PermissionKey,
   type RoleId,
 } from '../config/permissions';
+import {
+  getLastRefreshTimestamp,
+  notifySessionExpired,
+  onSessionExpired,
+  refreshAccessToken,
+} from '../lib/apiClient';
 
 export interface AuthUser {
   id: string;
@@ -66,9 +72,14 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   explicitlySignedOut: boolean;
+  sessionExpired: boolean;
   hasPermission: (permission: PermissionKey | string) => boolean;
   setRole: (roleId: RoleId) => void;
-  loginWithPassword: (email: string, password: string) => Promise<LoginPasswordResult>;
+  loginWithPassword: (
+    email: string,
+    password: string,
+    rememberMe?: boolean,
+  ) => Promise<LoginPasswordResult>;
   verifyMfa: (code: string, useRecoveryCode?: boolean) => Promise<MfaVerifyResult>;
   startMfaSetup: () => Promise<MfaSetupStartResult>;
   confirmMfaSetup: (code: string) => Promise<MfaSetupConfirmResult>;
@@ -150,6 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [explicitlySignedOut, setExplicitlySignedOut] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const fetchMe = useCallback(async (): Promise<AuthUser | null> => {
     try {
@@ -162,14 +174,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return mapApiUser(data.user);
       }
       if (res.status === 401) {
-        // Attempt silent refresh using HttpOnly refresh token cookie
-        const refRes = await fetch('/api/auth/refresh', {
-          method: 'POST',
-          credentials: 'include',
-        });
-        if (refRes.ok) {
-          const refData = (await refRes.json()) as { user: ApiUserPayload };
-          return mapApiUser(refData.user);
+        // Attempt deduplicated silent refresh using HttpOnly refresh token cookie
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          const retry = await fetch('/api/auth/me', {
+            method: 'GET',
+            credentials: 'include',
+          });
+          if (retry.ok) {
+            const data = (await retry.json()) as { user: ApiUserPayload };
+            return mapApiUser(data.user);
+          }
         }
       }
     } catch {
@@ -182,8 +197,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const hydrated = await fetchMe();
     setUser(hydrated);
     setIsLoading(false);
+    if (hydrated) {
+      setSessionExpired(false);
+    }
     return Boolean(hydrated && hydrated.mfaVerified);
   }, [fetchMe]);
+
+  // Listen for global 401 session-expired events from apiFetch
+  useEffect(() => {
+    return onSessionExpired(() => {
+      setUser(null);
+      setExplicitlySignedOut(false);
+      setSessionExpired(true);
+      setIsLoading(false);
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -197,14 +225,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [fetchMe]);
 
+  // Proactive keep-alive refresh while authenticated (keeps Remember Me sessions alive
+  // seamlessly across idle/sleep, and redirects immediately to Login if session was revoked/expired)
+  useEffect(() => {
+    if (!user || !user.mfaVerified) return;
+
+    const REFRESH_INTERVAL_MS = 12 * 60 * 1000; // 12 min (before 15 min access cookie expires)
+    const VISIBILITY_STALE_MS = 10 * 60 * 1000;
+
+    const runSilentRefresh = async () => {
+      const ok = await refreshAccessToken();
+      if (!ok) {
+        void fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
+        notifySessionExpired();
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      void runSilentRefresh();
+    }, REFRESH_INTERVAL_MS);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        const elapsed = Date.now() - getLastRefreshTimestamp();
+        if (elapsed >= VISIBILITY_STALE_MS) {
+          void runSilentRefresh();
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [user]);
+
   const loginWithPassword = useCallback(
-    async (email: string, password: string): Promise<LoginPasswordResult> => {
+    async (
+      email: string,
+      password: string,
+      rememberMe = false,
+    ): Promise<LoginPasswordResult> => {
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, rememberMe }),
         });
         const data = (await res.json().catch(() => ({}))) as {
           next?: 'mfa_verify' | 'mfa_setup';
@@ -259,6 +327,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         setUser(mapApiUser(data.user));
         setExplicitlySignedOut(false);
+        setSessionExpired(false);
         setIsLoading(false);
         return { ok: true };
       } catch {
@@ -315,6 +384,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setUser(mapApiUser(data.user));
       setExplicitlySignedOut(false);
+      setSessionExpired(false);
       setIsLoading(false);
       return { ok: true, recoveryCodes: data.recoveryCodes ?? [] };
     } catch {
@@ -348,6 +418,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Clear local state regardless
     } finally {
       setExplicitlySignedOut(true);
+      setSessionExpired(false);
       setUser(null);
       setIsLoading(false);
     }
@@ -362,6 +433,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isLoading,
       isAuthenticated,
       explicitlySignedOut,
+      sessionExpired,
       hasPermission: (permission: PermissionKey | string) => {
         if (!user) return false;
         if (dbPerms.has(permission)) return true;
@@ -394,6 +466,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     user,
     isLoading,
     explicitlySignedOut,
+    sessionExpired,
     loginWithPassword,
     verifyMfa,
     startMfaSetup,

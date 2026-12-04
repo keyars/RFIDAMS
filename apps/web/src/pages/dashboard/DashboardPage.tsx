@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MODULES, type ModuleKey } from '../../config/modules';
 import { useAuth } from '../../context/AuthContext';
@@ -15,6 +15,7 @@ import { CardSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { ModuleIcon, UiIcon } from '../../components/icons/Icons';
+import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import styles from './DashboardPage.module.css';
 
 interface DashboardApiResponse {
@@ -174,35 +175,47 @@ export function DashboardPage() {
   const [data, setData] = useState<DashboardApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
 
-  const loadDashboard = useCallback(async (branchId: string) => {
+  const loadDashboard = useCallback(async (branchId: string, signal?: AbortSignal) => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
       const qs = branchId && branchId !== 'all' ? `?branch=${encodeURIComponent(branchId)}` : '';
-      const res = await fetch(`/api/dashboard${qs}`, { credentials: 'include' });
+      const res = await apiFetch(`/api/dashboard${qs}`, { signal });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error || `Failed to load dashboard (${res.status})`);
       }
       const json = (await res.json()) as DashboardApiResponse;
-      setData(json);
+      if (seq === loadSeqRef.current) {
+        setData(json);
+      }
     } catch (err) {
-      setError((err as Error).message || 'Unable to load dashboard data from PostgreSQL.');
+      if (err instanceof SessionExpiredError) return;
+      if ((err as DOMException)?.name === 'AbortError') return;
+      if (seq === loadSeqRef.current) {
+        setError((err as Error).message || 'Unable to load dashboard data from PostgreSQL.');
+      }
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   // Load live PostgreSQL metrics whenever the selected branch changes
   useEffect(() => {
-    void loadDashboard(selectedBranch.id);
+    const controller = new AbortController();
+    void loadDashboard(selectedBranch.id, controller.signal);
+    return () => controller.abort();
   }, [selectedBranch.id, loadDashboard]);
 
   // Load user's saved widget layout from app.dashboard_layouts
   useEffect(() => {
     let active = true;
-    fetch('/api/dashboard/layout', { credentials: 'include' })
+    apiFetch('/api/dashboard/layout')
       .then(async (res) => {
         if (!res.ok) return;
         const json = (await res.json()) as {
@@ -255,10 +268,9 @@ export function DashboardPage() {
         visible: Boolean(nextVisible[w.id]),
         order: idx,
       }));
-      const res = await fetch('/api/dashboard/layout', {
+      const res = await apiFetch('/api/dashboard/layout', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ preset: nextPreset, widgets }),
       });
       if (!res.ok) {
@@ -268,6 +280,7 @@ export function DashboardPage() {
       window.setTimeout(() => setToast(null), 3500);
       closeCustomize();
     } catch (err) {
+      if (err instanceof SessionExpiredError) return;
       setError((err as Error).message);
     } finally {
       setSavingLayout(false);
@@ -315,10 +328,9 @@ export function DashboardPage() {
     setExporting(true);
     setExportError(null);
     try {
-      const res = await fetch('/api/dashboard/export', {
+      const res = await apiFetch('/api/dashboard/export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({
           mode: exportMode,
           branchIds: exportMode === 'selected' ? exportBranchIds : ['all'],
@@ -339,7 +351,7 @@ export function DashboardPage() {
       };
 
       // Fetch real PDF bytes and trigger immediate browser download
-      const dlRes = await fetch(created.downloadUrl, { credentials: 'include' });
+      const dlRes = await apiFetch(created.downloadUrl);
       if (!dlRes.ok) {
         throw new Error('PDF was generated but download failed. Retry from Background jobs.');
       }
@@ -375,6 +387,7 @@ export function DashboardPage() {
       window.setTimeout(() => setToast(null), 5000);
       void loadDashboard(selectedBranch.id);
     } catch (err) {
+      if (err instanceof SessionExpiredError) return;
       setExportError((err as Error).message);
     } finally {
       setExporting(false);

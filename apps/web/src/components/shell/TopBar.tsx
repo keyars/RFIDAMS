@@ -116,6 +116,21 @@ export function TopBar() {
                 {job.status === 'running' && (
                   <ProgressBar value={job.progress} module="reports" />
                 )}
+                {job.status === 'ready' && job.downloadUrl && (
+                  <a
+                    href={job.downloadUrl}
+                    download={job.fileName ?? true}
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: 'var(--c-primary)',
+                      textDecoration: 'none',
+                      marginTop: 2,
+                    }}
+                  >
+                    Download {job.format ?? 'file'} ↓
+                  </a>
+                )}
               </div>
             ))}
           </div>

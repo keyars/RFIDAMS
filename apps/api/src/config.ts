@@ -17,7 +17,9 @@ export const config = {
     process.env.AUTH_ENCRYPTION_KEY ||
     'dev-rfidams-mfa-aes256gcm-key-change-in-production',
   isProd: process.env.NODE_ENV === 'production',
-  accessTokenTtlSeconds: 15 * 60, // 15 minutes
+  accessTokenTtlSeconds: 15 * 60, // 15 minutes (auto-refreshed transparently by client)
+  standardSessionTtlHours: 8, // 8 hours when "Remember me" is unchecked
+  rememberMeTtlDays: 365, // 365-day sliding session when "Remember me" is checked (until manual logout)
   refreshTokenTtlDays: 7,
   mfaChallengeTtlSeconds: 5 * 60, // 5 minutes
   maxFailedAttempts: 5,

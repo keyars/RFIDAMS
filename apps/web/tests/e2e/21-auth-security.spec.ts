@@ -148,4 +148,43 @@ test.describe('21 · Authentication & Route Protection Security', () => {
       await expect(sidebar.getByRole('link', { name: new RegExp(label) })).toBeVisible();
     }
   });
+
+  test('Remember me creates 365-day session with silent refresh, and expired session auto-redirects to Login', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/login');
+    await page.getByRole('button', { name: /Sara · Company Admin/ }).click();
+    await page.getByRole('checkbox', { name: /Remember me/i }).check();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/login\?step=2fa/);
+
+    await page.getByRole('button', { name: 'Auto-fill 6-digit code' }).click();
+    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText('105,018', { exact: true })).toBeVisible({ timeout: 10_000 });
+
+    // 1. Verify persistent Remember Me refresh cookie expires > 300 days from now
+    const cookies = await context.cookies();
+    const refreshCookie = cookies.find((c) => c.name === 'rfid_refresh');
+    expect(refreshCookie).toBeTruthy();
+    const nowSec = Math.floor(Date.now() / 1000);
+    expect(refreshCookie!.expires - nowSec).toBeGreaterThan(300 * 24 * 60 * 60);
+
+    // 2. Expire ONLY the short-lived access cookie -> Dashboard silently refreshes via rfid_refresh
+    await context.clearCookies({ name: 'rfid_access' });
+    await page.getByRole('button', { name: /All branches/ }).click();
+    await page.getByRole('menuitem', { name: /Dubai HQ/ }).click();
+    await expect(page.getByText('38,369', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page).toHaveURL(/\/$/);
+
+    // 3. Expire the ENTIRE session (both cookies cleared) -> auto-logout & redirect to /login?reason=session-expired
+    //    NEVER stays on Dashboard showing "Authentication required"
+    await context.clearCookies();
+    await page.getByRole('button', { name: /Dubai HQ/ }).click();
+    await page.getByRole('menuitem', { name: /All branches/ }).click();
+    await expect(page).toHaveURL(/\/login\?reason=session-expired/);
+    await expect(page.getByRole('status')).toContainText('Your session has timed out');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  });
 });

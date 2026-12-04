@@ -26,12 +26,14 @@ interface MfaChallengePayload extends Record<string, unknown> {
   cid: string;
   mode: 'verify' | 'setup';
   email: string;
+  rememberMe?: boolean;
   pendingSecret?: string;
 }
 
 const loginSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(1),
+  rememberMe: z.boolean().optional().default(false),
 });
 
 const mfaVerifySchema = z.object({
@@ -51,6 +53,7 @@ function setAuthCookies(
   reply: FastifyReply,
   accessJwt: string,
   refreshOpaque: string,
+  refreshMaxAgeSeconds: number,
 ) {
   const base = {
     httpOnly: true,
@@ -65,7 +68,7 @@ function setAuthCookies(
   reply.setCookie(config.cookieNames.refresh, refreshOpaque, {
     ...base,
     path: '/api/auth',
-    maxAge: config.refreshTokenTtlDays * 24 * 60 * 60,
+    maxAge: Math.max(60, Math.floor(refreshMaxAgeSeconds)),
   });
   reply.clearCookie(config.cookieNames.mfaChallenge, { path: '/api/auth' });
 }
@@ -99,12 +102,16 @@ async function issueSessionAndCookies(
   userId: string,
   email: string,
   actionSummary: string,
+  rememberMe = false,
 ) {
   const ip = getClientIp(request);
   const userAgent = request.headers['user-agent'] ?? null;
   const refreshRaw = generateOpaqueToken(32);
   const refreshHash = sha256Hex(refreshRaw);
   const familyId = crypto.randomUUID();
+  const sessionTtlSeconds = rememberMe
+    ? config.rememberMeTtlDays * 24 * 60 * 60
+    : config.standardSessionTtlHours * 60 * 60;
 
   const sessionId = await withTenantContext(
     { companyId, userId, scopeAll: true },
@@ -113,9 +120,9 @@ async function issueSessionAndCookies(
         `INSERT INTO app.sessions (
            company_id, user_id, client, last_seen_at, expires_at, ip, user_agent, mfa_passed_at
          ) VALUES (
-           $1, $2, 'web', now(), now() + make_interval(days => $3), $4::inet, $5, now()
+           $1, $2, 'web', now(), now() + make_interval(secs => $3), $4::inet, $5, now()
          ) RETURNING id`,
-        [companyId, userId, config.refreshTokenTtlDays, ip, userAgent],
+        [companyId, userId, sessionTtlSeconds, ip, userAgent],
       );
       const sid = sessRes.rows[0].id;
 
@@ -123,9 +130,9 @@ async function issueSessionAndCookies(
         `INSERT INTO app.refresh_tokens (
            company_id, session_id, token_hash, family_id, issued_at, expires_at
          ) VALUES (
-           $1, $2, $3, $4, now(), now() + make_interval(days => $5)
+           $1, $2, $3, $4, now(), now() + make_interval(secs => $5)
          )`,
-        [companyId, sid, refreshHash, familyId, config.refreshTokenTtlDays],
+        [companyId, sid, refreshHash, familyId, sessionTtlSeconds],
       );
 
       await client.query(
@@ -145,7 +152,12 @@ async function issueSessionAndCookies(
         `INSERT INTO app.activity_log (
            company_id, actor_user_id, ip, category, module, action, entity_type, entity_id, summary
          ) VALUES ($1, $2, $3::inet, 'sign_in', 'users', 'user.sign_in', 'user', $2, $4)`,
-        [companyId, userId, ip, actionSummary],
+        [
+          companyId,
+          userId,
+          ip,
+          rememberMe ? `${actionSummary} (Remember me enabled)` : actionSummary,
+        ],
       );
 
       return sid;
@@ -156,10 +168,10 @@ async function issueSessionAndCookies(
     { typ: 'access', sid: sessionId, uid: userId, cid: companyId },
     config.accessTokenTtlSeconds,
   );
-  setAuthCookies(reply, accessJwt, refreshRaw);
+  setAuthCookies(reply, accessJwt, refreshRaw, sessionTtlSeconds);
 
   const ctx = await loadSessionContext(sessionId);
-  return { sessionId, ctx };
+  return { sessionId, ctx, rememberMe };
 }
 
 export async function registerAuthRoutes(app: FastifyInstance) {
@@ -308,6 +320,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       cid: user.company_id,
       mode: needsSetup ? 'setup' : 'verify',
       email: user.email,
+      rememberMe: parsed.data.rememberMe,
     });
 
     return reply.send({
@@ -406,11 +419,13 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       challenge.uid,
       challenge.email,
       'Signed in to web admin after two-step verification setup',
+      Boolean(challenge.rememberMe),
     );
 
     return reply.send({
       recoveryCodes, // Shown ONCE; only SHA-256 hashes are persisted
       user: ctx,
+      rememberMe: Boolean(challenge.rememberMe),
     });
   });
 
@@ -491,9 +506,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       challenge.uid,
       challenge.email,
       `Signed in to web admin with ${methodLabel}`,
+      Boolean(challenge.rememberMe),
     );
 
-    return reply.send({ user: ctx });
+    return reply.send({ user: ctx, rememberMe: Boolean(challenge.rememberMe) });
   });
 
   // ---- 5. POST /api/auth/refresh (Rotate refresh token; detect reuse & revoke family) ----
@@ -564,25 +580,69 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     const nextRefreshRaw = generateOpaqueToken(32);
     const nextRefreshHash = sha256Hex(nextRefreshRaw);
+    const rememberMeSeconds = config.rememberMeTtlDays * 24 * 60 * 60;
 
-    await withTenantContext(
+    const { nextMaxAgeSeconds, isRememberMe } = await withTenantContext(
       { companyId: found.company_id, userId: found.user_id, scopeAll: true },
       async (client) => {
+        const sessMeta = await client.query<{ created_at: Date; expires_at: Date }>(
+          `SELECT created_at, expires_at FROM app.sessions WHERE id = $1`,
+          [found.session_id],
+        );
+        const sRow = sessMeta.rows[0];
+        const spanMs = sRow
+          ? new Date(sRow.expires_at).getTime() - new Date(sRow.created_at).getTime()
+          : 0;
+        const longLived = spanMs > 30 * 24 * 60 * 60 * 1000;
+
         await client.query(`UPDATE app.refresh_tokens SET used_at = now() WHERE id = $1`, [
           found.token_id,
+        ]);
+
+        if (longLived) {
+          // Remember Me session: slide expiry forward by 365 days on every refresh until manual logout
+          await client.query(
+            `UPDATE app.sessions
+                SET last_seen_at = now(),
+                    expires_at = now() + make_interval(secs => $2)
+              WHERE id = $1`,
+            [found.session_id, rememberMeSeconds],
+          );
+          await client.query(
+            `INSERT INTO app.refresh_tokens (
+               company_id, session_id, token_hash, family_id, issued_at, expires_at
+             ) VALUES ($1, $2, $3, $4, now(), now() + make_interval(secs => $5))`,
+            [
+              found.company_id,
+              found.session_id,
+              nextRefreshHash,
+              found.family_id,
+              rememberMeSeconds,
+            ],
+          );
+          return { nextMaxAgeSeconds: rememberMeSeconds, isRememberMe: true };
+        }
+
+        const remainingSeconds = sRow
+          ? Math.max(60, Math.floor((new Date(sRow.expires_at).getTime() - Date.now()) / 1000))
+          : config.standardSessionTtlHours * 60 * 60;
+
+        await client.query(`UPDATE app.sessions SET last_seen_at = now() WHERE id = $1`, [
+          found.session_id,
         ]);
         await client.query(
           `INSERT INTO app.refresh_tokens (
              company_id, session_id, token_hash, family_id, issued_at, expires_at
-           ) VALUES ($1, $2, $3, $4, now(), now() + make_interval(days => $5))`,
+           ) VALUES ($1, $2, $3, $4, now(), now() + make_interval(secs => $5))`,
           [
             found.company_id,
             found.session_id,
             nextRefreshHash,
             found.family_id,
-            config.refreshTokenTtlDays,
+            remainingSeconds,
           ],
         );
+        return { nextMaxAgeSeconds: remainingSeconds, isRememberMe: false };
       },
     );
 
@@ -590,9 +650,9 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       { typ: 'access', sid: found.session_id, uid: found.user_id, cid: found.company_id },
       config.accessTokenTtlSeconds,
     );
-    setAuthCookies(reply, accessJwt, nextRefreshRaw);
+    setAuthCookies(reply, accessJwt, nextRefreshRaw, nextMaxAgeSeconds);
 
-    return reply.send({ user: ctx });
+    return reply.send({ user: ctx, rememberMe: isRememberMe });
   });
 
   // ---- 6. GET /api/auth/me (Protected: returns live user, permissions, and branches) ----
@@ -632,26 +692,53 @@ export async function registerAuthRoutes(app: FastifyInstance) {
   // ---- 7. POST /api/auth/logout (Revoke session & refresh tokens, clear cookies) ----
   app.post('/api/auth/logout', async (request, reply) => {
     const accessToken = request.cookies[config.cookieNames.access];
+    const refreshRaw = request.cookies[config.cookieNames.refresh];
     const payload = verifyJwt<{ typ: string; sid: string; uid: string; cid: string }>(accessToken);
     const ip = getClientIp(request);
 
-    if (payload?.typ === 'access' && payload.sid && payload.cid) {
+    let sessionToRevoke: { sid: string; uid: string; cid: string } | null =
+      payload?.typ === 'access' && payload.sid && payload.cid
+        ? { sid: payload.sid, uid: payload.uid, cid: payload.cid }
+        : null;
+
+    // Even if access cookie already expired, still revoke the session & refresh family via refresh cookie
+    if (!sessionToRevoke && refreshRaw) {
+      const found = await withAppApi(async (client) => {
+        const res = await client.query<{
+          company_id: string;
+          session_id: string;
+          user_id: string;
+        }>(`SELECT company_id, session_id, user_id FROM app.auth_find_refresh_token($1)`, [
+          sha256Hex(refreshRaw),
+        ]);
+        return res.rows[0] ?? null;
+      });
+      if (found) {
+        sessionToRevoke = {
+          sid: found.session_id,
+          uid: found.user_id,
+          cid: found.company_id,
+        };
+      }
+    }
+
+    if (sessionToRevoke) {
       await withTenantContext(
-        { companyId: payload.cid, userId: payload.uid, scopeAll: true },
+        { companyId: sessionToRevoke.cid, userId: sessionToRevoke.uid, scopeAll: true },
         async (client) => {
           await client.query(
             `UPDATE app.sessions SET revoked_at = now(), revoked_reason = 'user_logout' WHERE id = $1 AND revoked_at IS NULL`,
-            [payload.sid],
+            [sessionToRevoke.sid],
           );
           await client.query(
             `UPDATE app.refresh_tokens SET revoked_at = now() WHERE session_id = $1 AND revoked_at IS NULL`,
-            [payload.sid],
+            [sessionToRevoke.sid],
           );
           await client.query(
             `INSERT INTO app.activity_log (
                company_id, actor_user_id, ip, category, module, action, entity_type, entity_id, summary
              ) VALUES ($1, $2, $3::inet, 'sign_in', 'users', 'user.sign_out', 'session', $4, 'Signed out of web admin')`,
-            [payload.cid, payload.uid, ip, payload.sid],
+            [sessionToRevoke.cid, sessionToRevoke.uid, ip, sessionToRevoke.sid],
           );
         },
       );

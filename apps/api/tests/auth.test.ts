@@ -274,4 +274,79 @@ describe('RFIDAMS Auth API Security Suite', () => {
       );
     }
   });
+
+  it('issues 365-day sliding Remember Me sessions and revokes via refresh cookie on manual logout', async () => {
+    const sara = DEV_ACCOUNTS[0];
+
+    // 1. Standard session (rememberMe = false) -> 8-hour Max-Age (28800s)
+    const stdLogin = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: sara.email, password: DEV_PASSWORD, rememberMe: false },
+    });
+    expect(stdLogin.statusCode).toBe(200);
+    const stdMfa = await app.inject({
+      method: 'POST',
+      url: '/api/auth/mfa/verify',
+      headers: { cookie: cookieHeader(parseSetCookies(stdLogin)) },
+      payload: { code: generateTotpCode(sara.totpSecret!) },
+    });
+    expect(stdMfa.statusCode).toBe(200);
+    expect(stdMfa.json().rememberMe).toBe(false);
+    const stdSetCookies = Array.isArray(stdMfa.headers['set-cookie'])
+      ? stdMfa.headers['set-cookie'].join('\n')
+      : String(stdMfa.headers['set-cookie'] ?? '');
+    expect(stdSetCookies).toContain('Max-Age=28800');
+
+    // 2. Remember Me session (rememberMe = true) -> 365-day Max-Age (31536000s)
+    const remLogin = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: sara.email, password: DEV_PASSWORD, rememberMe: true },
+    });
+    expect(remLogin.statusCode).toBe(200);
+    const remMfa = await app.inject({
+      method: 'POST',
+      url: '/api/auth/mfa/verify',
+      headers: { cookie: cookieHeader(parseSetCookies(remLogin)) },
+      payload: { code: generateTotpCode(sara.totpSecret!) },
+    });
+    expect(remMfa.statusCode).toBe(200);
+    expect(remMfa.json().rememberMe).toBe(true);
+    const remSetCookies = Array.isArray(remMfa.headers['set-cookie'])
+      ? remMfa.headers['set-cookie'].join('\n')
+      : String(remMfa.headers['set-cookie'] ?? '');
+    expect(remSetCookies).toContain('Max-Age=31536000');
+
+    // 3. Refresh slides Remember Me session forward with 365-day Max-Age
+    const remJar = parseSetCookies(remMfa);
+    const remRef = await app.inject({
+      method: 'POST',
+      url: '/api/auth/refresh',
+      headers: { cookie: cookieHeader({ rfid_refresh: remJar.rfid_refresh }) },
+    });
+    expect(remRef.statusCode).toBe(200);
+    expect(remRef.json().rememberMe).toBe(true);
+    const remRefCookies = Array.isArray(remRef.headers['set-cookie'])
+      ? remRef.headers['set-cookie'].join('\n')
+      : String(remRef.headers['set-cookie'] ?? '');
+    expect(remRefCookies).toContain('Max-Age=31536000');
+
+    // 4. Logout with ONLY refresh cookie (simulating expired access cookie) still revokes session
+    const nextJar = parseSetCookies(remRef);
+    const outRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/logout',
+      headers: { cookie: cookieHeader({ rfid_refresh: nextJar.rfid_refresh }) },
+    });
+    expect(outRes.statusCode).toBe(200);
+
+    // Subsequent refresh MUST fail with 401
+    const afterOut = await app.inject({
+      method: 'POST',
+      url: '/api/auth/refresh',
+      headers: { cookie: cookieHeader({ rfid_refresh: nextJar.rfid_refresh }) },
+    });
+    expect(afterOut.statusCode).toBe(401);
+  });
 });

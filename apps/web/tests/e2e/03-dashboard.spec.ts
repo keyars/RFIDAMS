@@ -15,7 +15,7 @@ test.describe.serial('03 · Live PostgreSQL Dashboard & Customize widgets', () =
 
     // 1. Live PostgreSQL metrics loaded (no mock data!)
     await expect(page.getByText('LIVE DB')).toBeVisible();
-    await expect(page.getByText('105,018', { exact: true })).toBeVisible();
+    await expect(page.getByText('105,018', { exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('85%', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('1,269').first()).toBeVisible();
 

@@ -271,19 +271,23 @@ async function loadDashboardSnapshot(
   const devOnline = Number(devAgg.online);
   const devOffline = Number(devAgg.offline);
 
-  // 5. Audit activity · last 14 days from app.summary_audit_daily
+  // 5. Audit activity · last 14 days from app.summary_audit_daily (full 14-day calendar spine)
   const dailyRows = (
     await client.query<{ day: Date; found: number; missing: number; sessions: number }>(
-      `SELECT
-         day,
-         sum(found)::int AS found,
-         sum(missing)::int AS missing,
-         sum(sessions)::int AS sessions
-       FROM app.summary_audit_daily
-       WHERE branch_id = ANY($1::uuid[])
-         AND day >= current_date - 13
-       GROUP BY day
-       ORDER BY day ASC`,
+      `WITH days AS (
+         SELECT generate_series(current_date - 13, current_date, interval '1 day')::date AS day
+       )
+       SELECT
+         d.day,
+         COALESCE(sum(s.found), 0)::int AS found,
+         COALESCE(sum(s.missing), 0)::int AS missing,
+         COALESCE(sum(s.sessions), 0)::int AS sessions
+       FROM days d
+       LEFT JOIN app.summary_audit_daily s
+         ON s.day = d.day
+        AND s.branch_id = ANY($1::uuid[])
+       GROUP BY d.day
+       ORDER BY d.day ASC`,
       [branchFilterArray],
     )
   ).rows;

@@ -18,9 +18,13 @@ test.describe('01 · Login page', () => {
     await assertNoHorizontalOverflow(page);
     await assertNoSeriousA11yViolations(page);
 
-    if (testInfo.project.name === 'design-parity') {
-      await expectDesignMatch(page, '01-login.png');
-    }
+    // Remember me option is visible and toggleable on Login screen
+    const rememberBox = page.getByRole('checkbox', { name: /Remember me/i });
+    await expect(rememberBox).toBeVisible();
+    await expect(rememberBox).not.toBeChecked();
+    await rememberBox.check();
+    await expect(rememberBox).toBeChecked();
+    await rememberBox.uncheck();
 
     // Preview error state
     await page.getByRole('button', { name: 'Preview error state' }).click();

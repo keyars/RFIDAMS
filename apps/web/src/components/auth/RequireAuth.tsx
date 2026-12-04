@@ -13,7 +13,7 @@ interface RequireAuthProps {
  * - Users missing a route-level permission are shown an access-denied message.
  */
 export function RequireAuth({ requiredPermission }: RequireAuthProps) {
-  const { isLoading, isAuthenticated, explicitlySignedOut, user, hasPermission } = useAuth();
+  const { isLoading, isAuthenticated, explicitlySignedOut, sessionExpired, user, hasPermission } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -39,6 +39,9 @@ export function RequireAuth({ requiredPermission }: RequireAuthProps) {
   }
 
   if (!isAuthenticated || !user || !user.mfaVerified) {
+    if (sessionExpired) {
+      return <Navigate to="/login?reason=session-expired" replace />;
+    }
     const requested = `${location.pathname}${location.search}`;
     const nextParam =
       !explicitlySignedOut && requested && requested !== '/'

@@ -24,9 +24,11 @@ export function LoginPage() {
   const step: LoginStep =
     stepParam === '2fa' || stepParam === 'forgot' ? stepParam : 'login';
   const nextPath = sanitizeNextPath(searchParams.get('next'));
+  const sessionExpiredNotice = searchParams.get('reason') === 'session-expired';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [showError, setShowError] = useState(searchParams.get('error') === '1');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -76,7 +78,7 @@ export function LoginPage() {
     setShowError(false);
     setErrorMessage(null);
     try {
-      const res = await loginWithPassword(email.trim(), password);
+      const res = await loginWithPassword(email.trim(), password, rememberMe);
       if (!res.ok) {
         if (typeof res.attemptsLeft === 'number') setAttemptsLeft(res.attemptsLeft);
         if (res.locked) setLockedOut(true);
@@ -201,6 +203,23 @@ export function LoginPage() {
             </p>
           </div>
 
+          {sessionExpiredNotice && !showError && (
+            <div
+              role="status"
+              style={{
+                padding: '12px 14px',
+                borderRadius: 'var(--r-md)',
+                background: 'var(--c-primary-tint)',
+                border: '1px solid var(--c-border)',
+                color: 'var(--c-text)',
+                fontSize: 13,
+                fontWeight: 500,
+              }}
+            >
+              Your session has timed out. Please sign in again to continue.
+            </div>
+          )}
+
           {showError && (
             <div
               role="alert"
@@ -320,6 +339,37 @@ export function LoginPage() {
               </button>
             </div>
           </div>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 10,
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              style={{
+                width: 16,
+                height: 16,
+                marginTop: 2,
+                accentColor: 'var(--c-primary)',
+                cursor: 'pointer',
+              }}
+            />
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-text)' }}>
+                Remember me
+              </span>
+              <span style={{ fontSize: 12, color: 'var(--c-text-muted)' }}>
+                Keep me signed in on this browser until I log out
+              </span>
+            </span>
+          </label>
 
           <button
             type="button"

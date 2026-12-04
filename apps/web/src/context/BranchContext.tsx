@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext';
+import { apiFetch } from '../lib/apiClient';
 
 export interface BranchOption {
   id: string;
@@ -36,7 +37,7 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
     }
 
     let active = true;
-    fetch('/api/branches', { credentials: 'include' })
+    apiFetch('/api/branches')
       .then(async (res) => {
         if (!res.ok) return;
         const data = (await res.json()) as {
