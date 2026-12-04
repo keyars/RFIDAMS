@@ -326,7 +326,7 @@ export function AssetDetailPage() {
         actions={
           asset ? (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button to="/tags/print" variant="secondary">
+              <Button to={`/tags/print?asset=${encodeURIComponent(asset.assetCode)}`} variant="secondary">
                 Print tag (ZPL)
               </Button>
               {canUpdate && asset.isActive && (
@@ -626,8 +626,8 @@ export function AssetDetailPage() {
                 <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>
                   RFID Tags (Handheld-Bound Only)
                 </h2>
-                <Link to="/tags/print" style={{ fontSize: 13, fontWeight: 600 }}>
-                  Download ZPL print batch →
+                <Link to={`/tags/print?asset=${encodeURIComponent(asset.assetCode)}`} style={{ fontSize: 13, fontWeight: 600 }}>
+                  Print a ZPL label for this asset →
                 </Link>
               </div>
               <p style={{ margin: 0, fontSize: 13, color: 'var(--c-text-muted)' }}>

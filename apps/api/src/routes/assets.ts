@@ -377,7 +377,7 @@ function computeAssetFieldDiffs(
   return diffs;
 }
 
-interface FilterClauseResult {
+export interface FilterClauseResult {
   whereSql: string;
   params: unknown[];
 }
@@ -400,7 +400,7 @@ function parseUuidList(raw: string | string[] | undefined): string[] {
   );
 }
 
-function buildAssetFilters(
+export function buildAssetFilters(
   query: {
     view?: string;
     branch?: string;

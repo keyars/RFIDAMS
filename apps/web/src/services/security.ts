@@ -56,6 +56,16 @@ const FORBIDDEN_ZPL_COMMANDS = [
   '^KP', // Define password
   '^KL', // Define language
   '~SD', // Set darkness globally
+  '~WC', // Print configuration label
+];
+
+export const KNOWN_ZPL_PLACEHOLDERS = [
+  'asset_name',
+  'asset_code',
+  'barcode_value',
+  'qr_value',
+  'epc',
+  'location',
 ];
 
 export interface ZplCheckItem {
@@ -96,7 +106,11 @@ export function validateZplTemplate(source: string): ZplValidationResult {
     l.toUpperCase().includes('^FH'),
   );
 
-  const hasValidPlaceholders = !/\{\{[^}]*\s[^}]*\}\}/.test(source);
+  const hasValidPlaceholders =
+    !/\{\{[^}]*\s[^}]*\}\}/.test(source) &&
+    Array.from(source.matchAll(/\{\{([a-z0-9_]+)\}\}/g)).every((m) =>
+      KNOWN_ZPL_PLACEHOLDERS.includes(m[1]),
+    );
 
   const checks: ZplCheckItem[] = [
     {

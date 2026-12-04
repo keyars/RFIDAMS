@@ -10,6 +10,8 @@ import { registerAssetImportRoutes } from './routes/asset-imports.js';
 import { registerAssetRoutes } from './routes/assets.js';
 import { registerLocationRoutes } from './routes/locations.js';
 import { registerMasterRoutes } from './routes/masters.js';
+import { registerTagRoutes } from './routes/tags.js';
+import { registerHandheldTagRoutes } from './routes/handheld-tags.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -40,6 +42,8 @@ export async function buildApp() {
   await registerAssetRoutes(app);
   await registerLocationRoutes(app);
   await registerMasterRoutes(app);
+  await registerTagRoutes(app);
+  await registerHandheldTagRoutes(app);
 
   return app;
 }

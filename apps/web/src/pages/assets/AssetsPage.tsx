@@ -599,6 +599,17 @@ export function AssetsPage() {
     tagState !== 'all' ||
     statusFilter !== 'all';
 
+  const printTagsHref = useMemo(() => {
+    const qs = new URLSearchParams();
+    if (categoryId) qs.set('categoryId', categoryId);
+    if (departmentId) qs.set('departmentId', departmentId);
+    if (tagState !== 'all') qs.set('tagState', tagState);
+    else if (activeView === 'untagged') qs.set('tagState', 'not_tagged');
+    if (debouncedQ) qs.set('q', debouncedQ);
+    const str = qs.toString();
+    return str ? `/tags/print?${str}` : '/tags/print';
+  }, [categoryId, departmentId, tagState, activeView, debouncedQ]);
+
   function clearAllFilters() {
     setSearchInput('');
     setDebouncedQ('');
@@ -920,7 +931,7 @@ export function AssetsPage() {
         hideSampleLabel
         actions={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Button to="/tags/print" variant="secondary">
+            <Button to={printTagsHref} variant="secondary">
               Print tags (ZPL)
             </Button>
             {canImport && (
@@ -1279,7 +1290,14 @@ export function AssetsPage() {
             )
           ) : (
             <>
-              <Link to="/tags/print" style={bulkActionBtnStyle}>
+              <Link
+                to={
+                  allMatchingSelected || selectedIds.size > 500
+                    ? printTagsHref
+                    : `/tags/print?ids=${Array.from(selectedIds).join(',')}`
+                }
+                style={bulkActionBtnStyle}
+              >
                 Download ZPL tags
               </Link>
               <button
