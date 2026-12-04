@@ -170,4 +170,38 @@ test.describe.serial('03 · Live PostgreSQL Dashboard & Customize widgets', () =
     await expect(page).toHaveURL(/\/assets$/);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
+
+  test('every Dashboard card and item drills into the right filtered list (incl. "Other" category)', async ({
+    page,
+  }) => {
+    // KPI card -> Missing assets view
+    await page.goto('/');
+    await waitForFonts(page);
+    await page.getByTestId('dashboard-kpi-grid').getByRole('link', { name: /Missing assets/ }).click();
+    await expect(page).toHaveURL(/\/assets\?view=missing/);
+    await expect(page.getByRole('tab', { name: /Missing/ })).toHaveAttribute('aria-selected', 'true');
+
+    // Tagging donut legend -> Not tagged
+    await page.goto('/');
+    await waitForFonts(page);
+    await page.getByRole('link', { name: /Not tagged/ }).first().click();
+    await expect(page).toHaveURL(/\/assets\?view=untagged/);
+
+    // Assets by category -> "Other" -> Assets filtered by the grouped categories
+    await page.goto('/');
+    await waitForFonts(page);
+    await page.getByRole('link', { name: /^Other\b/ }).first().click();
+    await expect(page).toHaveURL(/\/assets\?categoryIds=.+&categoryLabel=Other/);
+    await expect(page.getByText(/Categories/).first()).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Filter by category' })).toContainText(/Category: Other/);
+    await assertNoHorizontalOverflow(page);
+    await assertNoSeriousA11yViolations(page);
+
+    // "Other includes" chip -> single category
+    await page.goto('/');
+    await waitForFonts(page);
+    const chip = page.getByTestId('dashboard-other-breakdown').getByRole('link').first();
+    await chip.click();
+    await expect(page).toHaveURL(/\/assets\?categoryId=/);
+  });
 });

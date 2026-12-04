@@ -68,13 +68,24 @@ export function AssetsPage() {
   const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '');
   const [debouncedQ, setDebouncedQ] = useState(searchParams.get('q') ?? '');
   const [categoryId, setCategoryId] = useState(searchParams.get('categoryId') ?? '');
+  const [categoryIds, setCategoryIds] = useState<string[]>(() =>
+    (searchParams.get('categoryIds') ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+  const [categoryGroupLabel, setCategoryGroupLabel] = useState(
+    searchParams.get('categoryLabel') ?? '',
+  );
+  const [glAccountId, setGlAccountId] = useState(searchParams.get('glAccountId') ?? '');
+  const [warrantyDue, setWarrantyDue] = useState(searchParams.get('warrantyDue') ?? '');
   const [departmentId, setDepartmentId] = useState(
     searchParams.get('departmentId') ?? searchParams.get('locationId') ?? '',
   );
   const [manufacturerId, setManufacturerId] = useState(searchParams.get('manufacturerId') ?? '');
   const [vendorId, setVendorId] = useState(searchParams.get('vendorId') ?? '');
-  const [tagState, setTagState] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [tagState, setTagState] = useState(searchParams.get('tagState') ?? 'all');
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') ?? 'all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -170,6 +181,9 @@ export function AssetsPage() {
         qs.set('view', activeView);
         if (selectedBranch.id !== 'all') qs.set('branch', selectedBranch.id);
         if (categoryId) qs.set('categoryId', categoryId);
+        else if (categoryIds.length > 0) qs.set('categoryIds', categoryIds.join(','));
+        if (glAccountId) qs.set('glAccountId', glAccountId);
+        if (warrantyDue) qs.set('warrantyDue', warrantyDue);
         if (departmentId) qs.set('departmentId', departmentId);
         if (manufacturerId) qs.set('manufacturerId', manufacturerId);
         if (vendorId) qs.set('vendorId', vendorId);
@@ -205,6 +219,9 @@ export function AssetsPage() {
       activeView,
       selectedBranch.id,
       categoryId,
+      categoryIds,
+      glAccountId,
+      warrantyDue,
       departmentId,
       manufacturerId,
       vendorId,
@@ -377,10 +394,43 @@ export function AssetsPage() {
   }, [data?.facets?.statuses]);
 
   const selectedCategory = categoryFacets.find((c) => c.id === categoryId) ?? null;
+  const selectedCategoryGroup = useMemo(() => {
+    if (categoryId || categoryIds.length === 0) return null;
+    const idSet = new Set(categoryIds);
+    const matched = categoryFacets.filter((c) => idSet.has(c.id));
+    const totalCount = matched.reduce((acc, c) => acc + c.count, 0);
+    const names = matched.map((c) => c.name);
+    const displayLabel = categoryGroupLabel
+      ? `${categoryGroupLabel} (${names.length > 0 ? names.join(', ') : `${categoryIds.length} categories`})`
+      : names.join(', ') || `${categoryIds.length} categories`;
+    return {
+      shortLabel: categoryGroupLabel || `${categoryIds.length} categories`,
+      displayLabel,
+      count: totalCount,
+    };
+  }, [categoryId, categoryIds, categoryFacets, categoryGroupLabel]);
+  const selectedGlAccount = useMemo(
+    () => (glAccountId ? lookups?.glAccounts.find((g) => g.id === glAccountId) ?? null : null),
+    [glAccountId, lookups?.glAccounts],
+  );
   const selectedDepartment = departmentFacets.find((d) => d.id === departmentId) ?? null;
   const selectedManufacturer = manufacturerFacets.find((m) => m.id === manufacturerId) ?? null;
   const selectedVendor = vendorFacets.find((v) => v.id === vendorId) ?? null;
-  const selectedTagFacet = tagState !== 'all' ? tagStateFacets.find((t) => t.value === tagState) ?? null : null;
+  const selectedTagFacet = useMemo(() => {
+    if (tagState === 'all') return null;
+    const exact = tagStateFacets.find((t) => t.value === tagState);
+    if (exact) return exact;
+    const parts = tagState.split(',').map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 1) {
+      const matched = tagStateFacets.filter((t) => parts.includes(t.value));
+      return {
+        value: tagState,
+        label: matched.map((m) => m.label).join(' + ') || tagState,
+        count: matched.reduce((acc, m) => acc + m.count, 0),
+      };
+    }
+    return null;
+  }, [tagState, tagStateFacets]);
   const selectedStatusFacet =
     statusFilter !== 'all' ? statusFacets.find((s) => s.value === statusFilter) ?? null : null;
 
@@ -393,6 +443,39 @@ export function AssetsPage() {
         label: `${selectedCategory.name} (${selectedCategory.count.toLocaleString('en-US')})`,
         onRemove: () => {
           setCategoryId('');
+          setPage(1);
+        },
+      });
+    } else if (selectedCategoryGroup) {
+      pills.push({
+        key: 'categoryIds',
+        group: 'Categories',
+        label: `${selectedCategoryGroup.displayLabel} · ${selectedCategoryGroup.count.toLocaleString('en-US')}`,
+        onRemove: () => {
+          setCategoryIds([]);
+          setCategoryGroupLabel('');
+          setPage(1);
+        },
+      });
+    }
+    if (glAccountId) {
+      pills.push({
+        key: 'glAccountId',
+        group: 'GL account',
+        label: selectedGlAccount ? `${selectedGlAccount.code} · ${selectedGlAccount.name}` : 'Selected GL account',
+        onRemove: () => {
+          setGlAccountId('');
+          setPage(1);
+        },
+      });
+    }
+    if (warrantyDue) {
+      pills.push({
+        key: 'warrantyDue',
+        group: 'Warranty',
+        label: `Expiring in ${warrantyDue} days`,
+        onRemove: () => {
+          setWarrantyDue('');
           setPage(1);
         },
       });
@@ -467,6 +550,10 @@ export function AssetsPage() {
     return pills;
   }, [
     selectedCategory,
+    selectedCategoryGroup,
+    glAccountId,
+    selectedGlAccount,
+    warrantyDue,
     selectedDepartment,
     selectedManufacturer,
     selectedVendor,
@@ -476,7 +563,16 @@ export function AssetsPage() {
   ]);
 
   const hasAnyFilter =
-    Boolean(searchInput || categoryId || departmentId || manufacturerId || vendorId) ||
+    Boolean(
+      searchInput ||
+        categoryId ||
+        categoryIds.length > 0 ||
+        glAccountId ||
+        warrantyDue ||
+        departmentId ||
+        manufacturerId ||
+        vendorId,
+    ) ||
     tagState !== 'all' ||
     statusFilter !== 'all';
 
@@ -484,6 +580,10 @@ export function AssetsPage() {
     setSearchInput('');
     setDebouncedQ('');
     setCategoryId('');
+    setCategoryIds([]);
+    setCategoryGroupLabel('');
+    setGlAccountId('');
+    setWarrantyDue('');
     setDepartmentId('');
     setManufacturerId('');
     setVendorId('');
@@ -492,6 +592,9 @@ export function AssetsPage() {
     setSelectedIds(new Set());
     setAllMatchingSelected(false);
     setPage(1);
+    const next = new URLSearchParams();
+    if (activeView !== 'all') next.set('view', activeView);
+    setSearchParams(next, { replace: true });
   }
 
   async function confirmSoftDelete() {
@@ -694,6 +797,9 @@ export function AssetsPage() {
           view: activeView,
           branch: selectedBranch.id,
           categoryId: categoryId || undefined,
+          categoryIds: !categoryId && categoryIds.length > 0 ? categoryIds : undefined,
+          glAccountId: glAccountId || undefined,
+          warrantyDue: warrantyDue || undefined,
           departmentId: departmentId || undefined,
           manufacturerId: manufacturerId || undefined,
           vendorId: vendorId || undefined,
@@ -883,14 +989,23 @@ export function AssetsPage() {
 
           <select
             aria-label="Filter by category"
-            value={categoryId}
+            value={categoryId || (selectedCategoryGroup ? '__group__' : '')}
             onChange={(e) => {
-              setCategoryId(e.target.value);
+              const val = e.target.value;
+              if (val === '__group__') return;
+              setCategoryId(val);
+              setCategoryIds([]);
+              setCategoryGroupLabel('');
               setPage(1);
             }}
-            style={selectStyle(Boolean(categoryId))}
+            style={selectStyle(Boolean(categoryId || selectedCategoryGroup))}
           >
             <option value="">Category: All ({activeViewTotal.toLocaleString('en-US')})</option>
+            {selectedCategoryGroup && (
+              <option value="__group__">
+                Category: {selectedCategoryGroup.shortLabel} ({selectedCategoryGroup.count.toLocaleString('en-US')})
+              </option>
+            )}
             {categoryFacets.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name} ({c.count.toLocaleString('en-US')})
@@ -978,6 +1093,13 @@ export function AssetsPage() {
                 style={selectStyle(tagState !== 'all')}
               >
                 <option value="all">Tag status: All ({activeViewTotal.toLocaleString('en-US')})</option>
+                {tagState !== 'all' &&
+                  !tagStateFacets.some((t) => t.value === tagState) &&
+                  selectedTagFacet && (
+                    <option value={tagState}>
+                      {selectedTagFacet.label} ({selectedTagFacet.count.toLocaleString('en-US')})
+                    </option>
+                  )}
                 {tagStateFacets.map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label} ({t.count.toLocaleString('en-US')})

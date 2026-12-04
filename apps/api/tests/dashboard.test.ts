@@ -235,4 +235,50 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
     });
     expect(forbiddenExp.statusCode).toBe(403);
   });
+
+  it('exposes drill-down links for every widget, and "Other" category drills into an exact Assets list', async () => {
+    const sara = DEV_ACCOUNTS[0];
+    const cookies = await loginAs(app, sara.email, sara.totpSecret!);
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/dashboard?branch=all',
+      headers: { cookie: cookieHeader(cookies) },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+
+    for (const k of body.kpis) expect(k.to).toMatch(/^\//);
+    for (const s of body.tagSegments) expect(s.to).toMatch(/^\/assets\?/);
+    for (const a of body.aging) expect(a.to).toMatch(/^\/missing\/workbench/);
+    for (const h of body.heatmap) expect(h.to).toMatch(/^\/locations\//);
+    for (const g of body.glValues) expect(g.to).toMatch(/^\/assets\?glAccountId=/);
+
+    const top = body.categories.find((c: { name: string }) => c.name !== 'Other');
+    expect(top.id).toBeTruthy();
+    expect(top.to).toBe(`/assets?categoryId=${top.id}`);
+
+    const other = body.categories.find((c: { name: string }) => c.name === 'Other');
+    expect(other).toBeTruthy();
+    expect(other.categoryIds.length).toBeGreaterThanOrEqual(1);
+    expect(other.otherBreakdown.length).toBe(other.categoryIds.length);
+    expect(other.to).toContain('categoryLabel=Other');
+
+    // Drill into Assets using the "Other" category IDs -> total equals the dashboard count
+    const listRes = await app.inject({
+      method: 'GET',
+      url: `/api/assets?pageSize=10&categoryIds=${other.categoryIds.join(',')}`,
+      headers: { cookie: cookieHeader(cookies) },
+    });
+    expect(listRes.statusCode).toBe(200);
+    expect(listRes.json().total).toBe(other.count);
+
+    // Multi tag-state filter (Tagged KPI) works
+    const taggedRes = await app.inject({
+      method: 'GET',
+      url: '/api/assets?pageSize=10&tagState=verified,tagged',
+      headers: { cookie: cookieHeader(cookies) },
+    });
+    expect(taggedRes.statusCode).toBe(200);
+    expect(taggedRes.json().total).toBeGreaterThan(0);
+  }, 30_000);
 });

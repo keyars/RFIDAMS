@@ -321,10 +321,10 @@ async function loadDashboardSnapshot(
     )
   ).rows[0];
   const ageCounts = [
-    { name: '0–7 days', count: Number(agingRow.b0_7), color: '#FCA5A5' },
-    { name: '8–30 days', count: Number(agingRow.b8_30), color: '#F87171' },
-    { name: '31–90 days', count: Number(agingRow.b31_90), color: '#DC2626' },
-    { name: 'Over 90 days', count: Number(agingRow.b90p), color: '#991B1B' },
+    { name: '0–7 days', count: Number(agingRow.b0_7), color: '#FCA5A5', to: '/missing/workbench?age=0-7' },
+    { name: '8–30 days', count: Number(agingRow.b8_30), color: '#F87171', to: '/missing/workbench?age=8-30' },
+    { name: '31–90 days', count: Number(agingRow.b31_90), color: '#DC2626', to: '/missing/workbench?age=31-90' },
+    { name: 'Over 90 days', count: Number(agingRow.b90p), color: '#991B1B', to: '/missing/workbench?age=90-plus' },
   ];
   const maxAge = Math.max(...ageCounts.map((a) => a.count), 1);
   const aging = ageCounts.map((a) => ({
@@ -333,36 +333,49 @@ async function loadDashboardSnapshot(
     count: a.count,
     pct: `${Math.round((100 * a.count) / maxAge)}%`,
     color: a.color,
+    to: a.to,
   }));
 
-  // 7. Assets by category (top 5 + Other)
+  // 7. Assets by category (top 5 + Other, with real category IDs and clickable drill-downs)
   const catRows = (
-    await client.query<{ name: string; colour: string | null; cnt: string }>(
-      `SELECT c.name, c.colour, count(a.id)::text AS cnt
+    await client.query<{ id: string; name: string; colour: string | null; cnt: string }>(
+      `SELECT c.id, c.name, c.colour, count(a.id)::text AS cnt
          FROM app.assets a
          JOIN app.categories c ON c.id = a.category_id
         WHERE a.is_active = true
           AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1::uuid[]))
-        GROUP BY c.name, c.colour
-        ORDER BY count(a.id) DESC`,
+        GROUP BY c.id, c.name, c.colour
+        ORDER BY count(a.id) DESC, c.name ASC`,
       [filterBranchIds],
     )
   ).rows;
   const top5 = catRows.slice(0, 5);
-  const otherCount = catRows.slice(5).reduce((acc, r) => acc + Number(r.cnt), 0);
-  const categories = top5.map((r) => ({
+  const otherRows = catRows.slice(5);
+  const otherCount = otherRows.reduce((acc, r) => acc + Number(r.cnt), 0);
+  const categories: DashboardPdfPayload['categories'] = top5.map((r) => ({
+    id: r.id,
     name: r.name === 'Medical equipment' ? 'Medical' : r.name,
     count: Number(r.cnt),
     pct: totalAssets > 0 ? Math.round((100 * Number(r.cnt)) / totalAssets) : 0,
     color: CATEGORY_COLORS[r.name] ?? r.colour ?? '#0284C7',
+    to: `/assets?categoryId=${encodeURIComponent(r.id)}`,
   }));
   if (otherCount > 0) {
     const sumTop = categories.reduce((acc, c) => acc + c.pct, 0);
+    const otherIds = otherRows.map((r) => r.id);
     categories.push({
+      categoryIds: otherIds,
       name: 'Other',
       count: otherCount,
       pct: Math.max(1, 100 - sumTop),
       color: '#94A3B8',
+      to: `/assets?categoryIds=${encodeURIComponent(otherIds.join(','))}&categoryLabel=Other`,
+      otherBreakdown: otherRows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        count: Number(r.cnt),
+        to: `/assets?categoryId=${encodeURIComponent(r.id)}`,
+      })),
     });
   }
 
@@ -406,6 +419,7 @@ async function loadDashboardSnapshot(
       place: `${r.branch_name} · ${r.location_name}`,
       meta: `${r.device_name} · ${r.found_count.toLocaleString('en-US')} of ${r.expected_count.toLocaleString('en-US')} · ${mins} min`,
       kind: isTagging ? 'Tagging' : 'Audit',
+      to: isTagging ? '/tags/print' : `/audits/sessions/${encodeURIComponent(r.id)}`,
     };
   });
 
@@ -449,8 +463,10 @@ async function loadDashboardSnapshot(
     }
     return {
       branchId: b.id,
+      branchCode: b.code,
       name: b.name,
       avg: `${Math.round(sum / 12)}%`,
+      to: `/locations/${encodeURIComponent(b.code)}`,
       cells,
     };
   });
@@ -491,7 +507,7 @@ async function loadDashboardSnapshot(
   const dueSoon = [
     { n: Number(dueAgg.audits_due).toLocaleString('en-US'), name: 'Audits due today', module: 'audits', to: '/audits/today' },
     { n: Number(dueAgg.maint_week).toLocaleString('en-US'), name: 'Maintenance due this week', module: 'operations', to: '/operations/maintenance' },
-    { n: warranties30d.toLocaleString('en-US'), name: 'Warranties expiring in 30 days', module: 'masters', to: '/assets' },
+    { n: warranties30d.toLocaleString('en-US'), name: 'Warranties expiring in 30 days', module: 'masters', to: '/assets?warrantyDue=30' },
     { n: Number(dueAgg.overdue_checkouts).toLocaleString('en-US'), name: 'Overdue check-outs', module: 'missing', to: '/operations/check-outs' },
   ];
 
@@ -500,13 +516,15 @@ async function loadDashboardSnapshot(
     await client.query<{
       id: string;
       module: string;
+      entity_type: string | null;
+      entity_id: string | null;
       summary: string;
       occurred_at: Date;
       branch_name: string | null;
       actor_name: string | null;
     }>(
       `SELECT
-         al.id, al.module, al.summary, al.occurred_at,
+         al.id, al.module, al.entity_type, al.entity_id, al.summary, al.occurred_at,
          b.name AS branch_name, u.full_name AS actor_name
        FROM app.activity_log al
        LEFT JOIN app.branches b ON b.id = al.branch_id
@@ -522,24 +540,39 @@ async function loadDashboardSnapshot(
     'dashboard', 'assets', 'locations', 'masters', 'tags', 'audits',
     'missing', 'operations', 'reports', 'devices', 'users', 'settings', 'activity',
   ]);
-  const recentActivity = actRows.map((r) => ({
-    id: r.id,
-    module: validModules.has(r.module) ? r.module : 'settings',
-    text: r.summary,
-    when: `${formatRelativeTime(r.occurred_at)} · ${r.branch_name ?? r.actor_name ?? 'System'}`,
-  }));
+  const recentActivity = actRows.map((r) => {
+    let to = '/activity';
+    if (r.entity_type === 'asset' && r.entity_id && isUuid(r.entity_id)) {
+      to = `/assets/${encodeURIComponent(r.entity_id)}`;
+    } else if (r.entity_type === 'location' && r.entity_id && isUuid(r.entity_id)) {
+      to = `/locations/${encodeURIComponent(r.entity_id)}`;
+    } else if (r.module === 'masters') {
+      to = '/masters/categories';
+    } else if (r.module === 'locations') {
+      to = '/locations';
+    } else if (r.module === 'assets') {
+      to = '/assets';
+    }
+    return {
+      id: r.id,
+      module: validModules.has(r.module) ? r.module : 'settings',
+      text: r.summary,
+      when: `${formatRelativeTime(r.occurred_at)} · ${r.branch_name ?? r.actor_name ?? 'System'}`,
+      to,
+    };
+  });
 
   // 12. Value by GL account (ONLY returned if user has asset.view_financial!)
   let glValues: DashboardPdfPayload['glValues'] = null;
   if (canViewFinancial) {
     const glRows = (
-      await client.query<{ code: string; name: string; total_val: string }>(
-        `SELECT g.code, g.name, COALESCE(sum(a.book_value), 0)::text AS total_val
+      await client.query<{ id: string; code: string; name: string; total_val: string }>(
+        `SELECT g.id, g.code, g.name, COALESCE(sum(a.book_value), 0)::text AS total_val
            FROM app.assets a
            JOIN app.gl_accounts g ON g.id = a.gl_account_id
           WHERE a.is_active = true AND a.status <> 'disposed'
             AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1::uuid[]))
-          GROUP BY g.code, g.name
+          GROUP BY g.id, g.code, g.name
           ORDER BY sum(a.book_value) DESC`,
         [filterBranchIds],
       )
@@ -548,11 +581,13 @@ async function loadDashboardSnapshot(
     glValues = glRows.map((g) => {
       const val = Number(g.total_val);
       return {
+        id: g.id,
         code: g.code,
         name: `${g.code} · ${g.name}`,
         valueAed: val,
         display: formatCompactAed(val),
         pct: `${Math.round((100 * val) / maxGl)}%`,
+        to: `/assets?glAccountId=${encodeURIComponent(g.id)}`,
       };
     });
   }
@@ -569,6 +604,7 @@ async function loadDashboardSnapshot(
       delta: `+${added7d.toLocaleString('en-US')} this week`,
       good: true,
       spark: [92, 94, 95, 96, 98, 99, 101, 102, 104, 105],
+      to: '/assets',
     },
     {
       module: 'tags',
@@ -577,6 +613,7 @@ async function loadDashboardSnapshot(
       delta: `${taggedTotal.toLocaleString('en-US')} tagged`,
       good: taggedPct >= 75,
       spark: [72, 74, 76, 78, 79, 81, 82, 83, 84, Math.round(taggedPct)],
+      to: '/assets?tagState=verified,tagged',
     },
     {
       module: 'audits',
@@ -585,6 +622,7 @@ async function loadDashboardSnapshot(
       delta: `${todayAudit.sessions} sessions`,
       good: true,
       spark: sparkPad(last10Found, [12, 15, 9, 4, 16, 18, 17, 8, 17, 18]),
+      to: '/audits/today',
     },
     {
       module: 'locations',
@@ -593,6 +631,7 @@ async function loadDashboardSnapshot(
       delta: `${audited30dLocs} of ${totalLocs} locations`,
       good: coverage30dPct >= 80,
       spark: [70, 74, 76, 79, 82, 85, 88, 91, 95, Math.max(10, coverage30dPct)],
+      to: '/locations',
     },
     {
       module: 'missing',
@@ -601,6 +640,7 @@ async function loadDashboardSnapshot(
       delta: canViewFinancial ? formatCompactAed(missingValueAed) : `${ageCounts[0].count} in last 7 d`,
       good: missingCount === 0,
       spark: [16, 15, 15, 14, 14, 13.5, 13.4, 13.1, 13, Math.max(1, Number((missingCount / 100).toFixed(1)))],
+      to: '/assets?view=missing',
     },
     {
       module: 'devices',
@@ -609,6 +649,7 @@ async function loadDashboardSnapshot(
       delta: `${devOffline} offline`,
       good: devOffline === 0,
       spark: [26, 28, 30, 29, 32, 31, 30, 31, 30, Math.max(1, devOnline)],
+      to: '/devices/handhelds',
     },
   ];
 
@@ -618,24 +659,28 @@ async function loadDashboardSnapshot(
       pct: totalAssets > 0 ? Number(((100 * verifiedCount) / totalAssets).toFixed(1)) : 0,
       display: verifiedCount.toLocaleString('en-US'),
       color: '#16A34A',
+      to: '/assets?tagState=verified',
     },
     {
       name: 'Tagged',
       pct: totalAssets > 0 ? Number(((100 * taggedOnlyCount) / totalAssets).toFixed(1)) : 0,
       display: taggedOnlyCount.toLocaleString('en-US'),
       color: '#0284C7',
+      to: '/assets?tagState=tagged',
     },
     {
       name: 'Tag printed',
       pct: totalAssets > 0 ? Number(((100 * printedCount) / totalAssets).toFixed(1)) : 0,
       display: printedCount.toLocaleString('en-US'),
       color: '#7C3AED',
+      to: '/assets?tagState=printed',
     },
     {
       name: 'Not tagged',
       pct: totalAssets > 0 ? Number(((100 * notTaggedCount) / totalAssets).toFixed(1)) : 0,
       display: notTaggedCount.toLocaleString('en-US'),
       color: '#D5DCE8',
+      to: '/assets?view=untagged',
     },
   ];
 

@@ -15,6 +15,7 @@ export interface DashboardPdfPayload {
     delta: string;
     good: boolean;
     spark: number[];
+    to?: string;
   }>;
   taggedPct: number;
   tagSegments: Array<{
@@ -22,6 +23,7 @@ export interface DashboardPdfPayload {
     pct: number;
     display: string;
     color: string;
+    to?: string;
   }>;
   auditDays: Array<{
     label: string;
@@ -39,12 +41,22 @@ export interface DashboardPdfPayload {
     count: number;
     pct: string;
     color: string;
+    to?: string;
   }>;
   categories: Array<{
+    id?: string;
+    categoryIds?: string[];
     name: string;
     count: number;
     pct: number;
     color: string;
+    to?: string;
+    otherBreakdown?: Array<{
+      id: string;
+      name: string;
+      count: number;
+      to: string;
+    }>;
   }>;
   liveSessions: Array<{
     id: string;
@@ -54,11 +66,14 @@ export interface DashboardPdfPayload {
     place: string;
     meta: string;
     kind: string;
+    to?: string;
   }>;
   heatmap: Array<{
     branchId: string;
+    branchCode?: string;
     name: string;
     avg: string;
+    to?: string;
     cells: Array<{ color: string; title: string; pct: number }>;
   }>;
   dueSoon: Array<{
@@ -72,13 +87,16 @@ export interface DashboardPdfPayload {
     module: string;
     text: string;
     when: string;
+    to?: string;
   }>;
   glValues: Array<{
+    id?: string;
     code: string;
     name: string;
     valueAed: number;
     display: string;
     pct: string;
+    to?: string;
   }> | null;
   shell: {
     missingCount: number;

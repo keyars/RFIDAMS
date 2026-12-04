@@ -14,6 +14,25 @@
   gap: 8px;
 }
 
+.clickable {
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+.clickable:hover {
+  border-color: var(--c-primary);
+  box-shadow: 0 4px 12px rgba(11, 27, 63, 0.08);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.clickable:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
 .topRow {
   display: flex;
   justify-content: space-between;

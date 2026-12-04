@@ -28,15 +28,25 @@ interface DashboardApiResponse {
     delta: string;
     good: boolean;
     spark: number[];
+    to?: string;
   }>;
   taggedPct: number;
-  tagSegments: Array<{ name: string; pct: number; display: string; color: string }>;
+  tagSegments: Array<{ name: string; pct: number; display: string; color: string; to?: string }>;
   auditDays: Array<{ label: string; found: number; missing: number; foundRaw: number; missingRaw: number }>;
   auditMaxY: number;
   missingTotal: number;
   missingValueDisplay: string | null;
-  aging: Array<{ name: string; value: string; count: number; pct: string; color: string }>;
-  categories: Array<{ name: string; count: number; pct: number; color: string }>;
+  aging: Array<{ name: string; value: string; count: number; pct: string; color: string; to?: string }>;
+  categories: Array<{
+    id?: string;
+    categoryIds?: string[];
+    name: string;
+    count: number;
+    pct: number;
+    color: string;
+    to?: string;
+    otherBreakdown?: Array<{ id: string; name: string; count: number; to: string }>;
+  }>;
   liveSessions: Array<{
     id: string;
     code: string;
@@ -45,11 +55,14 @@ interface DashboardApiResponse {
     place: string;
     meta: string;
     kind: string;
+    to?: string;
   }>;
   heatmap: Array<{
     branchId: string;
+    branchCode?: string;
     name: string;
     avg: string;
+    to?: string;
     cells: Array<{ color: string; title: string; pct: number }>;
   }>;
   dueSoon: Array<{
@@ -63,13 +76,16 @@ interface DashboardApiResponse {
     module: ModuleKey;
     text: string;
     when: string;
+    to?: string;
   }>;
   glValues: Array<{
+    id?: string;
     code: string;
     name: string;
     valueAed: number;
     display: string;
     pct: string;
+    to?: string;
   }> | null;
   shell: LiveShellStats & {
     auditsToReview: number;
@@ -533,6 +549,7 @@ export function DashboardPage() {
                     delta={k.delta}
                     deltaGood={k.good}
                     sparkData={k.spark}
+                    to={k.to}
                   />
                 ))}
               </div>
@@ -579,12 +596,15 @@ export function DashboardPage() {
                     strokeWidth={16}
                     centerValue={`${data.taggedPct}%`}
                     centerCaption="tagged"
+                    centerTo="/assets?tagState=verified,tagged"
                     ariaLabel={`Tagging progress donut: ${data.taggedPct} percent tagged or verified`}
                     segments={data.tagSegments.map((s) => ({
                       name: s.name,
                       value: s.pct,
                       displayValue: s.display,
                       color: s.color,
+                      to: s.to,
+                      title: `${s.name}: ${s.display} assets (${s.pct}%) — click to view in Assets`,
                     }))}
                   />
                 </section>
@@ -625,12 +645,16 @@ export function DashboardPage() {
                     <div
                       style={{
                         display: 'flex',
+                        alignItems: 'center',
                         gap: 14,
                         fontSize: 12,
                         color: 'var(--c-text-muted)',
                       }}
                     >
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Link
+                        to="/audits/today"
+                        style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none' }}
+                      >
                         <span
                           style={{
                             width: 10,
@@ -640,8 +664,11 @@ export function DashboardPage() {
                           }}
                         />
                         Found
-                      </span>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      </Link>
+                      <Link
+                        to="/assets?view=missing"
+                        style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none' }}
+                      >
                         <span
                           style={{
                             width: 10,
@@ -651,7 +678,10 @@ export function DashboardPage() {
                           }}
                         />
                         Missing
-                      </span>
+                      </Link>
+                      <Link to="/audits/today" style={{ fontSize: 13, fontWeight: 600 }}>
+                        View audits
+                      </Link>
                     </div>
                   </div>
                   <BarChart
@@ -771,15 +801,20 @@ export function DashboardPage() {
                     >
                       Missing assets by age
                     </h2>
-                    <span className="tabular-nums" style={{ fontSize: 13, color: 'var(--c-text-muted)' }}>
+                    <Link
+                      to="/assets?view=missing"
+                      className="tabular-nums"
+                      style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-text-muted)' }}
+                    >
                       {data.missingTotal.toLocaleString('en-US')}
                       {data.missingValueDisplay ? ` · ${data.missingValueDisplay}` : ''}
-                    </span>
+                    </Link>
                   </div>
                   {data.aging.map((ag) => (
-                    <div
+                    <Link
                       key={ag.name}
-                      style={{ display: 'flex', flexDirection: 'column', gap: 6 }}
+                      to={ag.to ?? '/missing/workbench'}
+                      className={styles.clickRow}
                     >
                       <div
                         style={{
@@ -789,7 +824,7 @@ export function DashboardPage() {
                         }}
                       >
                         <span style={{ color: 'var(--c-text-muted)' }}>{ag.name}</span>
-                        <span className="tabular-nums" style={{ fontWeight: 600 }}>
+                        <span className="tabular-nums" style={{ fontWeight: 600, color: 'var(--c-text)' }}>
                           {ag.value}
                         </span>
                       </div>
@@ -809,7 +844,7 @@ export function DashboardPage() {
                           }}
                         />
                       </div>
-                    </div>
+                    </Link>
                   ))}
                   <Link
                     to="/missing/workbench"
@@ -820,45 +855,81 @@ export function DashboardPage() {
                 </section>
               )}
 
-              {visible.categories && (
-                <section
-                  style={{
-                    flex: '1 1 338px',
-                    background: 'var(--c-card)',
-                    border: '1px solid var(--c-border)',
-                    borderRadius: 'var(--r-card)',
-                    padding: 18,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 14,
-                  }}
-                >
-                  <h2
+              {visible.categories && (() => {
+                const otherCategory = data.categories.find(
+                  (c) => c.name === 'Other' && c.otherBreakdown && c.otherBreakdown.length > 0,
+                );
+                return (
+                  <section
                     style={{
-                      margin: 0,
-                      fontFamily: 'var(--font-heading)',
-                      fontSize: 16,
-                      fontWeight: 700,
+                      flex: '1 1 338px',
+                      background: 'var(--c-card)',
+                      border: '1px solid var(--c-border)',
+                      borderRadius: 'var(--r-card)',
+                      padding: 18,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 14,
                     }}
                   >
-                    Assets by category
-                  </h2>
-                  <DonutChart
-                    size={140}
-                    radius={46}
-                    strokeWidth={36}
-                    gap={16}
-                    legendGap={8}
-                    ariaLabel="Pie chart of assets by category"
-                    segments={data.categories.map((c) => ({
-                      name: c.name,
-                      value: c.pct,
-                      displayValue: `${c.pct}%`,
-                      color: c.color,
-                    }))}
-                  />
-                </section>
-              )}
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <h2
+                        style={{
+                          margin: 0,
+                          fontFamily: 'var(--font-heading)',
+                          fontSize: 16,
+                          fontWeight: 700,
+                        }}
+                      >
+                        Assets by category
+                      </h2>
+                      <Link to="/masters/categories" style={{ fontSize: 13, fontWeight: 600 }}>
+                        All categories
+                      </Link>
+                    </div>
+                    <DonutChart
+                      size={140}
+                      radius={46}
+                      strokeWidth={36}
+                      gap={16}
+                      legendGap={8}
+                      ariaLabel="Pie chart of assets by category"
+                      segments={data.categories.map((c) => ({
+                        name: c.name,
+                        value: c.pct,
+                        displayValue: `${c.pct}%`,
+                        color: c.color,
+                        to: c.to,
+                        title: `${c.name}: ${c.count.toLocaleString('en-US')} assets (${c.pct}%) — click to view in Assets`,
+                      }))}
+                    />
+                    {otherCategory?.otherBreakdown && (
+                      <div className={styles.otherBreakdown} data-testid="dashboard-other-breakdown">
+                        <span style={{ fontWeight: 600 }}>Other includes:</span>
+                        {otherCategory.otherBreakdown.map((sub) => (
+                          <Link
+                            key={sub.id}
+                            to={sub.to}
+                            className={styles.otherChip}
+                            title={`View ${sub.name} (${sub.count.toLocaleString('en-US')}) in Assets`}
+                          >
+                            <span>{sub.name}</span>
+                            <span className="tabular-nums" style={{ color: 'var(--c-text-muted)' }}>
+                              ({sub.count.toLocaleString('en-US')})
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
               {visible.live && (
                 <section
@@ -890,7 +961,8 @@ export function DashboardPage() {
                     >
                       Live scan sessions
                     </h2>
-                    <span
+                    <Link
+                      to="/audits/today"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -898,6 +970,7 @@ export function DashboardPage() {
                         fontSize: 12,
                         fontWeight: 600,
                         color: 'var(--c-success-fg)',
+                        textDecoration: 'none',
                       }}
                     >
                       <span
@@ -909,7 +982,7 @@ export function DashboardPage() {
                         }}
                       />
                       Live
-                    </span>
+                    </Link>
                   </div>
                   {data.liveSessions.length === 0 ? (
                     <p style={{ margin: 0, fontSize: 13, color: 'var(--c-text-muted)' }}>
@@ -919,16 +992,10 @@ export function DashboardPage() {
                     data.liveSessions.map((lv) => {
                       const mod = MODULES[lv.module];
                       return (
-                        <div
+                        <Link
                           key={lv.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 12,
-                            padding: 10,
-                            border: '1px solid var(--c-row-divider)',
-                            borderRadius: 'var(--r-lg)',
-                          }}
+                          to={lv.to ?? (lv.module === 'tags' ? '/tags/print' : `/audits/sessions/${lv.id}`)}
+                          className={styles.sessionRow}
                         >
                           <RingProgress
                             percent={lv.percent}
@@ -944,7 +1011,7 @@ export function DashboardPage() {
                               gap: 3,
                             }}
                           >
-                            <div style={{ fontSize: 14, fontWeight: 600 }}>
+                            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-text)' }}>
                               {lv.place}
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--c-text-muted)' }}>
@@ -963,7 +1030,7 @@ export function DashboardPage() {
                           >
                             {lv.kind}
                           </span>
-                        </div>
+                        </Link>
                       );
                     })
                   )}
@@ -994,20 +1061,29 @@ export function DashboardPage() {
                   >
                     Value by GL account
                   </h2>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text-muted)' }}>
-                    Net book value (AED)
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text-muted)' }}>
+                      Net book value (AED)
+                    </span>
+                    <Link to="/masters/general-ledgers" style={{ fontSize: 13, fontWeight: 600 }}>
+                      Manage GL
+                    </Link>
+                  </div>
                 </div>
                 {data.glValues.map((g) => (
-                  <div key={g.code} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <Link
+                    key={g.code}
+                    to={g.to ?? '/assets'}
+                    className={styles.clickRow}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                       <span style={{ color: 'var(--c-text-muted)' }}>{g.name}</span>
-                      <span className="tabular-nums" style={{ fontWeight: 600 }}>{g.display}</span>
+                      <span className="tabular-nums" style={{ fontWeight: 600, color: 'var(--c-text)' }}>{g.display}</span>
                     </div>
                     <div style={{ height: 10, borderRadius: 'var(--r-pill)', background: 'var(--c-subtle-2)' }}>
                       <div style={{ height: 10, borderRadius: 'var(--r-pill)', width: g.pct, background: '#1F5EFF' }} />
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </section>
             )}
@@ -1049,26 +1125,37 @@ export function DashboardPage() {
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: 4,
-                        fontSize: 11,
-                        color: 'var(--c-text-muted)',
+                        gap: 10,
                       }}
                     >
-                      Low
-                      {['#EEF1F6', '#B9E5C8', '#6CC48D', '#2E9E58', '#146C37'].map(
-                        (c) => (
-                          <span
-                            key={c}
-                            style={{
-                              width: 14,
-                              height: 14,
-                              borderRadius: 3,
-                              background: c,
-                            }}
-                          />
-                        ),
-                      )}
-                      High
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: 11,
+                          color: 'var(--c-text-muted)',
+                        }}
+                      >
+                        Low
+                        {['#EEF1F6', '#B9E5C8', '#6CC48D', '#2E9E58', '#146C37'].map(
+                          (c) => (
+                            <span
+                              key={c}
+                              style={{
+                                width: 14,
+                                height: 14,
+                                borderRadius: 3,
+                                background: c,
+                              }}
+                            />
+                          ),
+                        )}
+                        High
+                      </div>
+                      <Link to="/locations" style={{ fontSize: 13, fontWeight: 600 }}>
+                        Locations
+                      </Link>
                     </div>
                   </div>
                   <div style={{ overflowX: 'auto' }}>
@@ -1076,14 +1163,16 @@ export function DashboardPage() {
                       style={{
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: 6,
+                        gap: 4,
                         minWidth: 480,
                       }}
                     >
                       {data.heatmap.map((h) => (
-                        <div
+                        <Link
                           key={h.branchId}
-                          style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                          to={h.to ?? '/locations'}
+                          className={styles.heatmapRow}
+                          title={`Open ${h.name} in Locations`}
                         >
                           <span
                             style={{
@@ -1115,11 +1204,12 @@ export function DashboardPage() {
                               textAlign: 'right',
                               fontSize: 13,
                               fontWeight: 600,
+                              color: 'var(--c-text)',
                             }}
                           >
                             {h.avg}
                           </span>
-                        </div>
+                        </Link>
                       ))}
                     </div>
                   </div>
@@ -1227,7 +1317,7 @@ export function DashboardPage() {
                     </p>
                   ) : (
                     data.recentActivity.map((r) => (
-                      <div key={r.id} style={{ display: 'flex', gap: 10 }}>
+                      <Link key={r.id} to={r.to ?? '/activity'} className={styles.activityRow}>
                         <span
                           style={{
                             width: 8,
@@ -1239,12 +1329,12 @@ export function DashboardPage() {
                           }}
                         />
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <span style={{ fontSize: 13, fontWeight: 500 }}>{r.text}</span>
+                          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--c-text)' }}>{r.text}</span>
                           <span style={{ fontSize: 12, color: 'var(--c-text-faint)' }}>
                             {r.when}
                           </span>
                         </div>
-                      </div>
+                      </Link>
                     ))
                   )}
                 </section>

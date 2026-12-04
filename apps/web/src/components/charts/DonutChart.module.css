@@ -1,0 +1,52 @@
+.sliceClickable {
+  cursor: pointer;
+  transition: opacity 140ms ease;
+}
+
+.sliceClickable:hover {
+  opacity: 0.84;
+}
+
+.legendRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 3px 4px;
+}
+
+.legendLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border-radius: var(--r-sm);
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 120ms ease;
+}
+
+.legendLink:hover {
+  background: var(--c-hover);
+  text-decoration: none;
+}
+
+.legendLink:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 1px;
+}
+
+.arrow {
+  font-size: 12px;
+  color: var(--c-text-faint);
+  opacity: 0.55;
+  transition: opacity 120ms ease, transform 120ms ease, color 120ms ease;
+}
+
+.legendLink:hover .arrow {
+  opacity: 1;
+  color: var(--c-primary);
+  transform: translateX(2px);
+}

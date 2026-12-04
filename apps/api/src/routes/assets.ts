@@ -86,6 +86,9 @@ const exportAssetsSchema = z.object({
   format: z.enum(['csv', 'pdf']).optional().default('csv'),
   branch: z.string().optional().default('all'),
   categoryId: z.string().optional(),
+  categoryIds: z.union([z.string(), z.array(z.string().uuid())]).optional(),
+  glAccountId: z.string().optional(),
+  warrantyDue: z.union([z.string(), z.number()]).optional(),
   departmentId: z.string().optional(),
   manufacturerId: z.string().optional(),
   vendorId: z.string().optional(),
@@ -378,11 +381,24 @@ interface FilterClauseResult {
   params: unknown[];
 }
 
+const VALID_TAG_STATES = new Set(['verified', 'tagged', 'printed', 'not_tagged', 'voided']);
+
+function parseUuidList(raw: string | string[] | undefined): string[] {
+  if (!raw) return [];
+  const arr = Array.isArray(raw) ? raw : raw.split(',');
+  return Array.from(
+    new Set(arr.map((s) => s.trim()).filter((s) => isUuid(s))),
+  );
+}
+
 function buildAssetFilters(
   query: {
     view?: string;
     branch?: string;
     categoryId?: string;
+    categoryIds?: string | string[];
+    glAccountId?: string;
+    warrantyDue?: string | number;
     subCategoryId?: string;
     locationId?: string;
     departmentId?: string;
@@ -424,6 +440,20 @@ function buildAssetFilters(
   }
   if (query.categoryId && isUuid(query.categoryId)) {
     clauses.push(`a.category_id = ${push(query.categoryId)}::uuid`);
+  } else {
+    const catIds = parseUuidList(query.categoryIds);
+    if (catIds.length > 0) {
+      clauses.push(`a.category_id = ANY(${push(catIds)}::uuid[])`);
+    }
+  }
+  if (query.glAccountId && isUuid(query.glAccountId)) {
+    clauses.push(`a.gl_account_id = ${push(query.glAccountId)}::uuid`);
+  }
+  if (query.warrantyDue !== undefined && query.warrantyDue !== '') {
+    const days = Number(query.warrantyDue);
+    if (Number.isInteger(days) && days > 0 && days <= 3650) {
+      clauses.push(`a.warranty_end BETWEEN current_date AND current_date + ${push(days)}::int`);
+    }
   }
   if (query.subCategoryId && isUuid(query.subCategoryId)) {
     clauses.push(`a.sub_category_id = ${push(query.subCategoryId)}::uuid`);
@@ -447,7 +477,19 @@ function buildAssetFilters(
     clauses.push(`a.status = ${push(query.status)}`);
   }
   if (query.tagState && query.tagState !== 'all') {
-    clauses.push(`a.tag_state = ${push(query.tagState)}::app.tag_state`);
+    const states = Array.from(
+      new Set(
+        query.tagState
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => VALID_TAG_STATES.has(s)),
+      ),
+    );
+    if (states.length === 1) {
+      clauses.push(`a.tag_state = ${push(states[0])}::app.tag_state`);
+    } else if (states.length > 1) {
+      clauses.push(`a.tag_state = ANY(${push(states)}::app.tag_state[])`);
+    }
   }
   if (query.ids && query.ids.length > 0) {
     clauses.push(`a.id = ANY(${push(query.ids)}::uuid[])`);
@@ -771,6 +813,9 @@ export async function registerAssetRoutes(app: FastifyInstance) {
         q?: string;
         branch?: string;
         categoryId?: string;
+        categoryIds?: string;
+        glAccountId?: string;
+        warrantyDue?: string;
         subCategoryId?: string;
         locationId?: string;
         departmentId?: string;
@@ -840,6 +885,9 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               view: qs.view ?? 'all',
               branch: qs.branch,
               categoryId: qs.categoryId,
+              categoryIds: qs.categoryIds,
+              glAccountId: canViewFinancial ? qs.glAccountId : undefined,
+              warrantyDue: qs.warrantyDue,
               subCategoryId: qs.subCategoryId,
               locationId: qs.locationId,
               departmentId: qs.departmentId,
@@ -2742,7 +2790,10 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           scopePaths: auth.scopePaths,
         },
         async (client) => {
-          const { whereSql, params } = buildAssetFilters(f, allowedBranches);
+          const { whereSql, params } = buildAssetFilters(
+            canViewFinancial ? f : { ...f, glAccountId: undefined },
+            allowedBranches,
+          );
           const totalRes = await client.query<{ cnt: string }>(
             `SELECT count(*)::text AS cnt FROM app.assets a WHERE ${whereSql}`,
             params,

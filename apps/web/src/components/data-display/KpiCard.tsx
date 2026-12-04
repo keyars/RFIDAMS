@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { MODULES, type ModuleKey } from '../../config/modules';
 import { ModuleIcon } from '../icons/Icons';
 import { Sparkline } from '../charts/Sparkline';
@@ -52,6 +53,7 @@ interface DashboardKpiCardProps {
   delta: string;
   deltaGood?: boolean;
   sparkData: number[];
+  to?: string;
 }
 
 export function DashboardKpiCard({
@@ -61,10 +63,11 @@ export function DashboardKpiCard({
   delta,
   deltaGood = true,
   sparkData,
+  to,
 }: DashboardKpiCardProps) {
   const mod = MODULES[module];
-  return (
-    <div className={`${styles.card} ${styles.dashboardCard}`}>
+  const body = (
+    <>
       <div className={styles.topRow}>
         <span className={styles.label}>{label}</span>
         <span
@@ -86,6 +89,24 @@ export function DashboardKpiCard({
         </span>
         <Sparkline data={sparkData} color={mod.colorVar} />
       </div>
+    </>
+  );
+
+  if (to) {
+    return (
+      <Link
+        to={to}
+        className={`${styles.card} ${styles.dashboardCard} ${styles.clickable}`}
+        aria-label={`${label}: ${value} (${delta})`}
+      >
+        {body}
+      </Link>
+    );
+  }
+
+  return (
+    <div className={`${styles.card} ${styles.dashboardCard}`}>
+      {body}
     </div>
   );
 }

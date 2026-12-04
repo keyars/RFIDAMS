@@ -27,3 +27,129 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.clickRow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 5px 8px;
+  margin: 0 -8px;
+  border-radius: var(--r-md);
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 120ms ease;
+}
+
+.clickRow:hover {
+  background: var(--c-hover);
+  text-decoration: none;
+}
+
+.clickRow:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 1px;
+}
+
+.sessionRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--c-row-divider);
+  border-radius: var(--r-lg);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.sessionRow:hover {
+  border-color: var(--c-primary);
+  background: var(--c-hover);
+  text-decoration: none;
+}
+
+.sessionRow:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 1px;
+}
+
+.heatmapRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border-radius: var(--r-sm);
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 120ms ease;
+}
+
+.heatmapRow:hover {
+  background: var(--c-hover);
+  text-decoration: none;
+}
+
+.heatmapRow:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 1px;
+}
+
+.activityRow {
+  display: flex;
+  gap: 10px;
+  padding: 5px 6px;
+  margin: 0 -6px;
+  border-radius: var(--r-sm);
+  text-decoration: none;
+  color: inherit;
+  transition: background-color 120ms ease;
+}
+
+.activityRow:hover {
+  background: var(--c-hover);
+  text-decoration: none;
+}
+
+.activityRow:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 1px;
+}
+
+.otherBreakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--c-row-divider);
+  font-size: 12px;
+  color: var(--c-text-muted);
+}
+
+.otherChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--c-border);
+  background: var(--c-subtle);
+  color: var(--c-text);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.otherChip:hover {
+  border-color: var(--c-primary);
+  background: var(--c-primary-tint);
+  color: var(--c-primary);
+  text-decoration: none;
+}
+
+.otherChip:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 1px;
+}
