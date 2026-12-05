@@ -7,6 +7,7 @@ import { withTenantContext } from '../db.js';
 import { ageBuckets, ageSql, getMissingSettings } from '../lib/missing-engine.js';
 import { generateDashboardPdf, type DashboardPdfPayload } from '../lib/dashboard-pdf.js';
 import { requireAuth, type AuthSessionContext } from '../middleware/auth.js';
+import { getOperationsSettings } from '../lib/operations-engine.js';
 
 const HEAT_COLORS = ['#EEF1F6', '#B9E5C8', '#6CC48D', '#2E9E58', '#146C37'];
 
@@ -471,6 +472,7 @@ async function loadDashboardSnapshot(
   });
 
   // 10. Due soon counters (all live DB counts!)
+  const maintenanceDays = (await getOperationsSettings(client)).maintenanceDueSoonDays;
   const dueAgg = (
     await client.query<{
       audits_due: string;
@@ -493,19 +495,22 @@ async function loadDashboardSnapshot(
             JOIN app.locations l ON l.id = t.location_id
            WHERE t.status = 'on_hold'
              AND ($1::uuid[] IS NULL OR l.branch_id = ANY($1::uuid[])))::text AS audits_on_hold,
-         (SELECT count(*) FROM app.maintenance_schedules
-           WHERE is_active = true AND next_due_date <= current_date + 7)::text AS maint_week,
+         (SELECT count(*) FROM app.maintenance_due d
+            JOIN app.maintenance_schedules s ON s.id = d.schedule_id AND s.is_active
+            JOIN app.assets a ON a.id = d.asset_id
+           WHERE d.next_due_date <= current_date + $2::int
+             AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1::uuid[])))::text AS maint_week,
          (SELECT count(*) FROM app.checkouts c
             JOIN app.assets a ON a.id = c.asset_id
-           WHERE (c.status = 'overdue' OR (c.status = 'checked_out' AND c.due_at < now()))
+           WHERE c.checked_in_at IS NULL AND c.status <> 'lost' AND c.due_at < now()
              AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1::uuid[])))::text AS overdue_checkouts`,
-      [filterBranchIds],
+      [filterBranchIds, maintenanceDays],
     )
   ).rows[0];
 
   const dueSoon = [
     { n: Number(dueAgg.audits_due).toLocaleString('en-US'), name: 'Audits due today', module: 'audits', to: '/audits/today' },
-    { n: Number(dueAgg.maint_week).toLocaleString('en-US'), name: 'Maintenance due this week', module: 'operations', to: '/operations/maintenance' },
+    { n: Number(dueAgg.maint_week).toLocaleString('en-US'), name: maintenanceDays === 7 ? 'Maintenance due this week' : `Maintenance due in ${maintenanceDays} days`, module: 'operations', to: '/operations/maintenance' },
     { n: warranties30d.toLocaleString('en-US'), name: 'Warranties expiring in 30 days', module: 'masters', to: '/assets?warrantyDue=30' },
     { n: Number(dueAgg.overdue_checkouts).toLocaleString('en-US'), name: 'Overdue check-outs', module: 'missing', to: '/operations/check-outs' },
   ];

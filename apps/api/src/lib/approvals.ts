@@ -7,7 +7,7 @@ import { AuditHttpError, type ActorContext } from './audit-engine.js';
  * may stand in only when no eligible person of the step's role covers the branch.
  */
 
-export type ApprovalEntity = 'write_off' | 'disposal';
+export type ApprovalEntity = 'write_off' | 'disposal' | 'transfer';
 
 export interface ChainStep {
   step: number;
@@ -24,7 +24,7 @@ export async function chainFor(client: PoolClient, entity: ApprovalEntity, value
       [entity, value],
     )
   ).rows[0];
-  if (!rule || rule.steps.length === 0) throw new AuditHttpError(409, 'No approval chain is set up. Ask an administrator to set the Missing rules.');
+  if (!rule || rule.steps.length === 0) throw new AuditHttpError(409, 'No approval chain is set up. Ask an administrator to set the rules.');
   const names = new Map(
     (await client.query<{ id: string; name: string }>(`SELECT id, name FROM app.roles WHERE id = ANY($1::uuid[])`, [rule.steps.map((s) => s.role_id)])).rows.map((r) => [r.id, r.name]),
   );

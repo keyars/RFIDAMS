@@ -29,6 +29,15 @@ const labelStyle: React.CSSProperties = {
   color: 'var(--c-text)',
 };
 
+// Statuses owned by another flow: shown, but never changed from this form
+const MANAGED_STATUS: Record<string, [string, string]> = {
+  missing: ['Missing', 'Cleared by a handheld read or from the Missing page.'],
+  checked_out: ['Checked out', 'Cleared when the asset is checked in.'],
+  in_transit: ['In transit', 'Cleared when the transfer is scanned in.'],
+  under_repair: ['Under maintenance', 'Cleared from Operations › Maintenance.'],
+  disposed: ['Disposed', 'Set by an approved disposal or write-off.'],
+};
+
 export function AssetFormPage() {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
@@ -535,16 +544,12 @@ export function AssetFormPage() {
 
               <label style={labelStyle}>
                 Status
-                <select value={status} disabled={status === 'missing'} onChange={(e) => setStatus(e.target.value)} style={inputStyle}>
+                <select value={status} disabled={Boolean(MANAGED_STATUS[status])} onChange={(e) => setStatus(e.target.value)} style={inputStyle}>
                   <option value="in_use">In use</option>
                   <option value="in_store">In store</option>
-                  <option value="checked_out">Checked out</option>
-                  <option value="under_maintenance">Under maintenance</option>
-                  {status === 'missing' && <option value="missing">Missing</option>}
+                  {MANAGED_STATUS[status] && <option value={status}>{MANAGED_STATUS[status][0]}</option>}
                 </select>
-                {status === 'missing' && (
-                  <span style={{ fontWeight: 400, fontSize: 12 }}>Cleared by a handheld read or from the Missing page.</span>
-                )}
+                {MANAGED_STATUS[status] && <span style={{ fontWeight: 400, fontSize: 12 }}>{MANAGED_STATUS[status][1]}</span>}
               </label>
             </div>
           </section>

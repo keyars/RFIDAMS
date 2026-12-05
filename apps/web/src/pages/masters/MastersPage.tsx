@@ -922,7 +922,7 @@ export function MastersPage() {
   }
 
   function renderChip(label: string) {
-    const colors = CHIP_COLORS[label] ?? ['#EEF1F6', '#3B4A63'];
+    const colors = CHIP_COLORS[label] ?? (label.startsWith('Leaving') ? ['#FFF4E0', '#8A4B00'] : ['#EEF1F6', '#3B4A63']);
     return (
       <span
         style={{

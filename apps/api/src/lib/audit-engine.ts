@@ -21,7 +21,7 @@ export interface ActorContext {
 // ---------------------------------------------------------------------------
 // Numbering ({seq}, {seq:N}, {yyyy})
 // ---------------------------------------------------------------------------
-export async function nextNumber(client: PoolClient, kind: 'audit_plan' | 'audit_session' | 'write_off', fallbackPrefix: string): Promise<string> {
+export async function nextNumber(client: PoolClient, kind: 'audit_plan' | 'audit_session' | 'write_off' | 'transfer' | 'checkout' | 'disposal', fallbackPrefix: string): Promise<string> {
   const res = await client.query<{ v: string; pattern: string }>(
     `UPDATE app.numbering_rules
         SET next_value = next_value + 1
@@ -97,7 +97,7 @@ export async function loadScopedLocations(
       `SELECT a.location_id, count(*)::int AS cnt, COALESCE(sum(a.book_value), 0)::text AS val,
               count(*) FILTER (WHERE a.status = 'missing')::int AS missing
          FROM app.assets a
-        WHERE a.is_active = true AND a.status NOT IN ('disposed', 'reverted')
+        WHERE a.is_active = true AND a.status NOT IN ('disposed', 'reverted', 'in_transit')
           AND a.location_path <@ ANY($1::ltree[])
           AND (cardinality($2::uuid[]) = 0 OR a.category_id = ANY($2::uuid[]))
         GROUP BY a.location_id`,
@@ -173,7 +173,7 @@ export async function expectedCountFor(client: PoolClient, locationId: string, c
     await client.query<{ n: number }>(
       `SELECT count(*)::int AS n
          FROM app.assets a
-        WHERE a.is_active = true AND a.status NOT IN ('disposed', 'reverted')
+        WHERE a.is_active = true AND a.status NOT IN ('disposed', 'reverted', 'in_transit')
           AND a.location_path <@ (SELECT path FROM app.locations WHERE id = $1)
           AND (cardinality($2::uuid[]) = 0 OR a.category_id = ANY($2::uuid[]))`,
       [locationId, categoryScope],
@@ -578,6 +578,8 @@ export async function applyApproval(
         WHERE r.session_id = $1 AND r.result IN ('misplaced', 'found_from_lost')
           AND r.action_taken IN ('department_changed', 'marked_misplaced')
           AND a.location_id IS DISTINCT FROM COALESCE(r.action_location_id, $2)
+          -- Assets on an open transfer or disposal are moved by that flow, not by a count
+          AND NOT EXISTS (SELECT 1 FROM app.operation_locks l WHERE l.asset_id = a.id AND l.op_type IN ('transfer', 'disposal'))
      )
      UPDATE app.assets a SET location_id = m.to_loc FROM m WHERE a.id = m.asset_id
      RETURNING a.id AS asset_id, m.from_loc`,

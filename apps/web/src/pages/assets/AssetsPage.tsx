@@ -40,8 +40,9 @@ const DEFAULT_STATUSES = [
   { value: 'in_use', label: 'In use' },
   { value: 'in_store', label: 'In store' },
   { value: 'checked_out', label: 'Checked out' },
+  { value: 'in_transit', label: 'In transit' },
   { value: 'missing', label: 'Missing' },
-  { value: 'under_maintenance', label: 'Under maintenance' },
+  { value: 'under_repair', label: 'Under maintenance' },
   { value: 'disposed', label: 'Disposed' },
 ] as const;
 
@@ -2329,7 +2330,7 @@ export function AssetsPage() {
               }}
             >
               <option value="">Keep existing status</option>
-              {DEFAULT_STATUSES.filter((s) => s.value !== 'missing').map((s) => (
+              {DEFAULT_STATUSES.filter((s) => s.value === 'in_use' || s.value === 'in_store').map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
                 </option>

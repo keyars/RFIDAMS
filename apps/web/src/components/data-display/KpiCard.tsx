@@ -97,7 +97,6 @@ export function DashboardKpiCard({
       <Link
         to={to}
         className={`${styles.card} ${styles.dashboardCard} ${styles.clickable}`}
-        aria-label={`${label}: ${value} (${delta})`}
       >
         {body}
       </Link>

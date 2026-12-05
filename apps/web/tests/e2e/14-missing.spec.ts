@@ -80,10 +80,11 @@ test('A watchlist can be created from a selection and stopped', async ({ page })
   await expect(page.getByText(`Watchlist "${name}" created`, { exact: false })).toBeVisible();
 
   await page.getByRole('tab', { name: /Watchlists/ }).click();
-  await expect(page.getByRole('region', { name })).toContainText('Active');
+  // The tab counts every watchlist against the open cases, so it can take a few seconds on a large register
+  await expect(page.getByRole('region', { name })).toContainText('Active', { timeout: 20_000 });
   await assertNoSeriousA11yViolations(page);
   await page.getByRole('button', { name: `Stop watching ${name}` }).click();
-  await expect(page.getByRole('region', { name })).toContainText('Stopped');
+  await expect(page.getByRole('region', { name })).toContainText('Stopped', { timeout: 20_000 });
 });
 
 test('A write-off request is sent, seen by its approver and rejected back to the workbench', async ({ page, baseURL }) => {

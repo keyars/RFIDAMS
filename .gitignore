@@ -12,3 +12,4 @@ apps/web/playwright/.auth/
 .env.local
 db/.env
 apps/api/.exports/
+apps/api/.files/

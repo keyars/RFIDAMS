@@ -155,7 +155,7 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
         const rows = (
           await client.query<{ id: string; asset_code: string; name: string; current_epc: string | null; status: string }>(
             `SELECT id, asset_code, name, current_epc, status FROM app.assets
-              WHERE is_active = true AND status NOT IN ('disposed', 'reverted') AND location_path <@ $1::ltree
+              WHERE is_active = true AND status NOT IN ('disposed', 'reverted', 'in_transit') AND location_path <@ $1::ltree
               ORDER BY asset_code LIMIT $2 OFFSET $3`,
             [t.location_path, pageSize, (page - 1) * pageSize],
           )
@@ -383,7 +383,7 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
           `INSERT INTO app.audit_results (company_id, session_id, asset_id, epc, result, home_location_id, book_value, created_by, updated_by)
            SELECT $1, $2, a.id, a.current_epc, 'missing', a.location_id, a.book_value, $4, $4
              FROM app.assets a
-            WHERE a.is_active = true AND a.status NOT IN ('disposed', 'reverted') AND a.location_path <@ $3::ltree
+            WHERE a.is_active = true AND a.status NOT IN ('disposed', 'reverted', 'in_transit') AND a.location_path <@ $3::ltree
               AND NOT EXISTS (SELECT 1 FROM app.audit_results r WHERE r.session_id = $2 AND r.asset_id = a.id)
            ON CONFLICT DO NOTHING`,
           [auth.companyId, id, s.location_path, auth.userId],

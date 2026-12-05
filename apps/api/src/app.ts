@@ -4,6 +4,8 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { config } from './config.js';
 import { pool } from './db.js';
+import { AuditHttpError } from './lib/audit-engine.js';
+import { HttpError } from './routes/handheld-tags.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerDashboardRoutes } from './routes/dashboard.js';
 import { registerAssetImportRoutes } from './routes/asset-imports.js';
@@ -17,6 +19,13 @@ import { registerHandheldAuditRoutes } from './routes/handheld-audits.js';
 import { registerHandheldSightingRoutes } from './routes/handheld-sightings.js';
 import { registerMissingRoutes } from './routes/missing.js';
 import { registerShellRoutes } from './routes/shell.js';
+import { registerOperationsRoutes } from './routes/operations.js';
+import { registerTransferRoutes } from './routes/transfers.js';
+import { registerCheckoutRoutes } from './routes/checkouts.js';
+import { registerMaintenanceRoutes } from './routes/maintenance.js';
+import { registerDisposalRoutes } from './routes/disposals.js';
+import { registerOperationsExportRoutes } from './routes/operations-export.js';
+import { registerHandheldOperationRoutes } from './routes/handheld-operations.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -36,6 +45,16 @@ export async function buildApp() {
 
   await app.register(cookie);
 
+  // Rule errors thrown from any route keep their message in `error`, which the web app shows
+  app.setErrorHandler((err, _request, reply) => {
+    if (err instanceof AuditHttpError || err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message });
+    const pg = err as { code?: string; constraint?: string };
+    if (pg.code === '23505' && pg.constraint === 'operation_locks_one_per_asset') {
+      return reply.status(409).send({ error: 'One of these assets is already in another operation. Refresh and select again.' });
+    }
+    return reply.send(err);
+  });
+
   app.get('/api/health', async () => {
     const res = await pool.query<{ now: string }>('SELECT now()::text AS now');
     return { ok: true, dbTime: res.rows[0].now };
@@ -54,6 +73,13 @@ export async function buildApp() {
   await registerHandheldSightingRoutes(app);
   await registerMissingRoutes(app);
   await registerShellRoutes(app);
+  await registerOperationsRoutes(app);
+  await registerTransferRoutes(app);
+  await registerCheckoutRoutes(app);
+  await registerMaintenanceRoutes(app);
+  await registerDisposalRoutes(app);
+  await registerOperationsExportRoutes(app);
+  await registerHandheldOperationRoutes(app);
 
   return app;
 }

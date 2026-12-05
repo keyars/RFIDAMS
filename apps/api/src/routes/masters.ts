@@ -1437,13 +1437,14 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               phone: string | null;
               badge_value: string | null;
               left_on: string | null;
+              has_left: boolean | null;
               is_active: boolean;
               version: number;
             }>(
               `SELECT e.id, e.employee_code, e.full_name, e.branch_id, b.name AS branch_name,
                       e.department_location_id, l.name AS dept_name,
                       e.job_title, e.email::text AS email, e.phone, e.badge_value,
-                      e.left_on::text AS left_on, e.is_active, e.version
+                      e.left_on::text AS left_on, (e.left_on < current_date) AS has_left, e.is_active, e.version
                  FROM app.employees e
                  LEFT JOIN app.branches b ON b.id = e.branch_id
                  LEFT JOIN app.locations l ON l.id = e.department_location_id
@@ -1482,7 +1483,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               badgeValue: r.badge_value,
               leftOn: r.left_on,
               assetsHeld: heldMap.get(r.id) ?? 0,
-              statusLabel: !r.is_active ? 'Inactive' : r.left_on ? 'Left company' : 'Active',
+              statusLabel: !r.is_active ? 'Inactive' : r.has_left ? 'Left company' : r.left_on ? `Leaving ${r.left_on}` : 'Active',
               isActive: r.is_active,
               version: r.version,
             }));

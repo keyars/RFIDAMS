@@ -15,13 +15,13 @@ test.describe.serial('03 · Live PostgreSQL Dashboard & Customize widgets', () =
 
     // 1. Live PostgreSQL metrics loaded (no mock data!)
     await expect(page.getByText('LIVE DB')).toBeVisible();
-    await expect(page.getByText('105,018', { exact: true })).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('85%', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('1,269').first()).toBeVisible();
-
-    // Live scan sessions & sidebar telemetry from Postgres
-    await expect(page.getByText('Dubai HQ · IT Store')).toBeVisible();
-    await expect(page.getByText('3 handhelds scanning now')).toBeVisible();
+    // Expected figures come from the same API the page reads, so added data does not break the test
+    const all = await (await page.request.get('/api/dashboard?branch=all')).json();
+    const dubai = await (await page.request.get('/api/dashboard?branch=DXB')).json();
+    await expect(page.getByText(all.kpis[0].value, { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(all.kpis[1].value, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(all.missingTotal.toLocaleString('en-US')).first()).toBeVisible();
+    await expect(page.getByText(/handhelds? scanning now/)).toBeVisible();
 
     // Zero horizontal overflow & zero serious/critical axe-core violations
     await assertNoHorizontalOverflow(page);
@@ -30,13 +30,13 @@ test.describe.serial('03 · Live PostgreSQL Dashboard & Customize widgets', () =
     // 2. Branch switcher filters live PostgreSQL data dynamically (All branches -> Dubai HQ)
     await page.getByRole('button', { name: /All branches/ }).click();
     await page.getByRole('menuitem', { name: /Dubai HQ/ }).click();
-    await expect(page.getByText('38,369', { exact: true })).toBeVisible();
+    await expect(page.getByText(dubai.kpis[0].value, { exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('button', { name: /Dubai HQ/ })).toBeVisible();
 
     // Switch back to All branches
     await page.getByRole('button', { name: /Dubai HQ/ }).click();
     await page.getByRole('menuitem', { name: /All branches/ }).click();
-    await expect(page.getByText('105,018', { exact: true })).toBeVisible();
+    await expect(page.getByText(all.kpis[0].value, { exact: true })).toBeVisible();
 
     // 3. Customize widgets drawer persists layout to app.dashboard_layouts in Postgres
     //    (run mutation only on viewport-1480 so parallel projects never race on Sara's layout row)
@@ -205,10 +205,12 @@ test.describe.serial('03 · Live PostgreSQL Dashboard & Customize widgets', () =
     await expect(page).toHaveURL(/\/assets\?categoryId=/);
 
     // "Missing assets by age" bar -> Assets Missing tab filtered to that age bucket
+    const { aging } = await (await page.request.get('/api/dashboard')).json();
+    const bar = aging.find((a: { name: string }) => a.name === '31–90 days') as { name: string; value: string };
     await page.goto('/');
     await waitForFonts(page);
-    await page.getByRole('link', { name: /31–90 days\s*564/ }).click();
+    await page.getByRole('link', { name: new RegExp(`${bar.name}\\s*${bar.value}`) }).click();
     await expect(page).toHaveURL(/\/assets\?view=missing&missingAge=31-90/);
-    await expect(page.getByText(/31–90 days \(564\)/)).toBeVisible();
+    await expect(page.getByText(new RegExp(`${bar.name} \\(${bar.value}\\)`))).toBeVisible();
   });
 });

@@ -4,7 +4,8 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { generateRevertKey, normalizeRevertKey, parseCsv, toCsvRow } from '../lib/csv.js';
-import { findMoveFreeze } from '../lib/audit-engine.js';
+import { assertNotLocked } from '../lib/operations-engine.js';
+import { AuditHttpError, findMoveFreeze } from '../lib/audit-engine.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 import { sha256Hex } from '../security/crypto.js';
 
@@ -771,6 +772,16 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
             ? check.allRows.filter((r) => r.status !== 'error' && r.existingAssetId && r.locationId && r.locationPath)
             : [];
           if (targets.length > 0) {
+            const changing = await client.query<{ id: string }>(
+              `SELECT a.id FROM unnest($1::uuid[], $2::uuid[]) AS m(asset_id, to_id) JOIN app.assets a ON a.id = m.asset_id AND a.location_id <> m.to_id`,
+              [targets.map((r) => r.existingAssetId), targets.map((r) => r.locationId)],
+            );
+            try {
+              await assertNotLocked(client, changing.rows.map((r) => r.id), ['transfer', 'disposal'], 'move assets by import');
+            } catch (e) {
+              if (e instanceof AuditHttpError) return { failed: true as const, error: e.message };
+              throw e;
+            }
             const moving = await client.query<{ path: string }>(
               `SELECT DISTINCT unnest(ARRAY[a.location_path::text, m.to_path]) AS path
                  FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS m(asset_id, to_id, to_path)

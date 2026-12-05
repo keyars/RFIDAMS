@@ -55,12 +55,22 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
     await pool.end();
   });
 
+  /** What the register holds right now, so the test does not depend on how much data was added since seeding. */
+  const registerCount = async (branchCode?: string) => {
+    const r = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM app.assets a JOIN app.branches b ON b.id = a.branch_id
+        WHERE a.is_active AND a.company_id = (SELECT company_id FROM app.users WHERE email = $1) AND ($2::text IS NULL OR b.code = $2)`,
+      [DEV_ACCOUNTS[0].email, branchCode ?? null],
+    );
+    return r.rows[0].n.toLocaleString('en-US');
+  };
+
   it('rejects unauthenticated GET /api/dashboard with 401', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/dashboard' });
     expect(res.statusCode).toBe(401);
   });
 
-  it('returns live PostgreSQL metrics (105,018 all branches, 38,369 Dubai HQ) with financial values for Company Admin', async () => {
+  it('returns live PostgreSQL metrics for all branches and Dubai HQ with financial values for Company Admin', async () => {
     const sara = DEV_ACCOUNTS[0];
     const cookies = await loginAs(app, sara.email, sara.totpSecret!);
 
@@ -71,8 +81,12 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
     });
     expect(allRes.statusCode).toBe(200);
     const allBody = allRes.json();
-    expect(allBody.kpis[0].value).toBe('105,018');
-    expect(allBody.missingTotal).toBe(1269);
+    expect(allBody.kpis[0].value).toBe(await registerCount());
+    const missing = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM app.assets WHERE is_active AND status = 'missing' AND company_id = (SELECT company_id FROM app.users WHERE email = $1)`,
+      [DEV_ACCOUNTS[0].email],
+    );
+    expect(allBody.missingTotal).toBe(missing.rows[0].n);
     expect(allBody.missingValueDisplay).toMatch(/^AED /);
     expect(allBody.glValues).toBeTruthy();
     expect(allBody.glValues.length).toBeGreaterThanOrEqual(4);
@@ -91,7 +105,7 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
     expect(dxbRes.statusCode).toBe(200);
     const dxbBody = dxbRes.json();
     expect(dxbBody.branch.name).toBe('Dubai HQ');
-    expect(dxbBody.kpis[0].value).toBe('38,369');
+    expect(dxbBody.kpis[0].value).toBe(await registerCount('DXB'));
     expect(dxbBody.heatmap.length).toBe(1);
   });
 
@@ -108,7 +122,7 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.branch.name).toBe('Dubai HQ');
-    expect(body.kpis[0].value).toBe('38,369');
+    expect(body.kpis[0].value).toBe(await registerCount('DXB'));
     expect(body.missingValueDisplay).toBeNull();
     expect(body.glValues).toBeNull();
 

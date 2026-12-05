@@ -13,6 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import pg from 'pg';
+import { seedOperationsSamples } from './operations-samples.js';
+
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
@@ -1484,7 +1486,7 @@ async function main() {
          $3::uuid,
          $4::uuid,
          now() + make_interval(days => ((row_number() OVER (ORDER BY a.asset_code) % 30)::int - 10)),
-         CASE WHEN (row_number() OVER (ORDER BY a.asset_code) % 5) = 0 THEN 'overdue'::app.checkout_status ELSE 'checked_out'::app.checkout_status END
+         'checked_out'::app.checkout_status -- overdue is worked out from due_at
        FROM app.assets a
        WHERE a.company_id = $1 AND a.status = 'checked_out'
          AND NOT EXISTS (SELECT 1 FROM app.checkouts c WHERE c.company_id = a.company_id AND c.asset_id = a.id AND c.status = 'checked_out')
@@ -1534,6 +1536,9 @@ async function main() {
         WHERE l.id = sub.id`,
       [companyId],
     );
+
+    // Transfer lines, check-out records, service visits, due dates and contracts that agree with asset statuses
+    await seedOperationsSamples(client, companyId);
 
     // Refresh summary_location_counts
     await client.query(

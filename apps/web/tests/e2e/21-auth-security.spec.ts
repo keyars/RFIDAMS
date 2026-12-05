@@ -162,7 +162,10 @@ test.describe('21 · Authentication & Route Protection Security', () => {
     await page.getByRole('button', { name: 'Auto-fill 6-digit code' }).click();
     await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText('105,018', { exact: true })).toBeVisible({ timeout: 10_000 });
+    const dashboardTotal = async (branch: string) => (await (await page.request.get(`/api/dashboard?branch=${branch}`)).json()).kpis[0].value as string;
+    const allTotal = await dashboardTotal('all');
+    const dubaiTotal = await dashboardTotal('DXB');
+    await expect(page.getByText(allTotal, { exact: true })).toBeVisible({ timeout: 10_000 });
 
     // 1. Verify persistent Remember Me refresh cookie expires > 300 days from now
     const cookies = await context.cookies();
@@ -175,7 +178,7 @@ test.describe('21 · Authentication & Route Protection Security', () => {
     await context.clearCookies({ name: 'rfid_access' });
     await page.getByRole('button', { name: /All branches/ }).click();
     await page.getByRole('menuitem', { name: /Dubai HQ/ }).click();
-    await expect(page.getByText('38,369', { exact: true })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(dubaiTotal, { exact: true })).toBeVisible({ timeout: 10_000 });
     await expect(page).toHaveURL(/\/$/);
 
     // 3. Expire the ENTIRE session (both cookies cleared) -> auto-logout & redirect to /login?reason=session-expired

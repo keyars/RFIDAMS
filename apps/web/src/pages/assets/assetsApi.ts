@@ -106,6 +106,8 @@ export interface AssetTimelineEvent {
     | 'printed'
     | 'checkout'
     | 'transfer'
+    | 'maintenance'
+    | 'disposal'
     | 'deleted'
     | 'recovered';
   badge: string;
@@ -374,7 +376,7 @@ export function statusBadgeStyle(status: string): { bg: string; fg: string } {
       return { bg: '#FFF4E0', fg: '#8A4B00' };
     case 'missing':
       return { bg: '#FDECEC', fg: '#A61B1B' };
-    case 'under_maintenance':
+    case 'under_repair':
       return { bg: '#F1ECFE', fg: '#5B21B6' };
     default:
       return { bg: '#EEF1F6', fg: '#4A5A78' };
@@ -435,6 +437,9 @@ export function timelineBadgeStyle(category: AssetTimelineEvent['category']): {
       return { dot: '#D97706', bg: '#FFF4E0', fg: '#8A4B00' };
     case 'transfer':
       return { dot: '#0D9488', bg: '#E6F7F5', fg: '#0F766E' };
+    case 'maintenance':
+    case 'disposal':
+      return { dot: '#EA580C', bg: '#FFF0E6', fg: '#9A3A06' };
     default:
       return { dot: '#64748B', bg: '#EEF1F6', fg: '#4A5A78' };
   }

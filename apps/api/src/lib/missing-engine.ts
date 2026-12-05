@@ -208,7 +208,15 @@ export async function recoverCases(
       [c.id, inp.at, inp.locationId, inp.method, actor.userId, opts.deviceId ?? null, opts.note ?? null],
     );
     await client.query(
-      `UPDATE app.assets SET status = CASE WHEN status = 'missing' THEN COALESCE($2, 'in_use') ELSE status END, missing_since = NULL WHERE id = $1`,
+      // The status follows what is still open; a flow that has since ended is not brought back
+      `UPDATE app.assets a SET missing_since = NULL, status = CASE
+           WHEN a.status <> 'missing' THEN a.status
+           WHEN EXISTS (SELECT 1 FROM app.checkouts x WHERE x.asset_id = a.id AND x.checked_in_at IS NULL AND x.status <> 'lost') THEN 'checked_out'
+           WHEN EXISTS (SELECT 1 FROM app.maintenance_logs x WHERE x.asset_id = a.id AND x.state = 'open') THEN 'under_repair'
+           WHEN EXISTS (SELECT 1 FROM app.transfer_items x WHERE x.asset_id = a.id AND x.is_open AND x.dispatched) THEN 'in_transit'
+           WHEN $2 IN ('checked_out', 'under_repair', 'in_transit', 'missing', 'disposed') THEN 'in_use'
+           ELSE COALESCE($2, 'in_use') END
+        WHERE a.id = $1`,
       [c.asset_id, c.previous_status],
     );
     await client.query(
@@ -504,6 +512,7 @@ export async function decideWriteOff(client: PoolClient, actor: ActorContext, id
     await elevated(client, async () => {
       await client.query(`UPDATE app.disposals SET status = 'completed', completed_at = now() WHERE id = $1`, [id]);
       await client.query(`UPDATE app.missing_cases SET status = 'written_off' WHERE disposal_id = $1 AND status = 'write_off_requested'`, [id]);
+      await retireAssets(client, actor.userId, d.asset_ids, 'written_off', d.disposal_code);
       await client.query(`UPDATE app.assets SET status = 'disposed', disposed_at = now(), missing_since = NULL WHERE id = ANY($1::uuid[])`, [d.asset_ids]);
       await client.query(
         `INSERT INTO app.asset_history (company_id, asset_id, event_type, payload, actor_user_id, occurred_at)
@@ -522,6 +531,35 @@ export async function decideWriteOff(client: PoolClient, actor: ActorContext, id
   }
   await logMissing(client, actor, `writeoff.${decision}`, `${decision === 'approved' ? 'Approved' : 'Rejected'} step ${res.step} of ${d.disposal_code}${comment ? `: ${comment}` : ''}`, { type: 'disposal', id, branchId: d.branch_id });
   return { status: decision === 'rejected' ? 'rejected' : res.final ? 'completed' : 'pending_approval' };
+}
+
+/**
+ * Closes everything still running on assets that leave the company: check-outs, service visits,
+ * due dates and fixed watchlists. Used by write-offs and disposals.
+ */
+export async function retireAssets(client: PoolClient, actorUserId: string, assetIds: string[], method: 'written_off' | 'disposed', reference: string) {
+  await elevated(client, async () => {
+    // A disposal request still open for any of these assets can no longer happen as asked
+    const stale = await client.query<{ id: string }>(
+      `UPDATE app.disposals SET status = 'cancelled', closed_reason = $3, updated_by = $2
+        WHERE method <> 'write_off' AND status IN ('pending_approval', 'approved') AND asset_ids && $1::uuid[]
+        RETURNING id`,
+      [assetIds, actorUserId, `Assets left the register on ${reference}`],
+    );
+    for (const row of stale.rows) await skipPending(client, 'disposal', row.id);
+    await client.query(
+      `UPDATE app.checkouts SET status = 'lost', checked_in_at = now(), checked_in_by = $2, close_method = $3, close_note = $4
+        WHERE asset_id = ANY($1::uuid[]) AND checked_in_at IS NULL AND status <> 'lost'`,
+      [assetIds, actorUserId, method, reference],
+    );
+    await client.query(`UPDATE app.maintenance_logs SET state = 'cancelled' WHERE asset_id = ANY($1::uuid[]) AND state = 'open'`, [assetIds]);
+    await client.query(`DELETE FROM app.maintenance_due WHERE asset_id = ANY($1::uuid[])`, [assetIds]);
+    await client.query(`UPDATE app.transfer_items SET is_open = false WHERE asset_id = ANY($1::uuid[]) AND is_open`, [assetIds]);
+    await client.query(
+      `UPDATE app.watchlists SET asset_ids = ARRAY(SELECT x FROM unnest(asset_ids) x WHERE NOT (x = ANY($1::uuid[]))) WHERE mode = 'assets' AND asset_ids && $1::uuid[]`,
+      [assetIds],
+    );
+  });
 }
 
 export async function cancelWriteOff(client: PoolClient, actor: ActorContext, id: string) {

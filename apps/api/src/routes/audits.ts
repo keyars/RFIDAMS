@@ -171,7 +171,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
       const direct = (
         await client.query<{ location_id: string; cnt: number }>(
           `SELECT location_id, count(*)::int AS cnt FROM app.assets
-            WHERE is_active = true AND status NOT IN ('disposed', 'reverted') GROUP BY location_id`,
+            WHERE is_active = true AND status NOT IN ('disposed', 'reverted', 'in_transit') GROUP BY location_id`,
         )
       ).rows;
       const dmap = new Map(direct.map((d) => [d.location_id, d.cnt]));

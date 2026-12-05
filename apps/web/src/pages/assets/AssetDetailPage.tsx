@@ -20,6 +20,11 @@ import {
   type AssetDetailResponse,
   type AssetTimelineEvent,
 } from './assetsApi';
+import { AssetMaintenanceTab } from './AssetMaintenanceTab';
+import { MoreMenu } from './MoreMenu';
+import { NewDisposalModal } from '../operations/NewDisposalModal';
+import { api, type OpsOptions } from '../operations/operationsApi';
+import { ServiceModal } from '../operations/ServiceModal';
 
 function AssetTimelineList({ events }: { events: AssetTimelineEvent[] }) {
   if (events.length === 0) {
@@ -208,7 +213,7 @@ function AssetTimelineList({ events }: { events: AssetTimelineEvent[] }) {
   );
 }
 
-type DetailTab = 'overview' | 'financial' | 'tags' | 'timeline';
+type DetailTab = 'overview' | 'financial' | 'tags' | 'timeline' | 'maintenance';
 
 export function AssetDetailPage() {
   const { id, tab } = useParams<{ id: string; tab?: string }>();
@@ -218,7 +223,7 @@ export function AssetDetailPage() {
 
   const canUpdate = hasPermission('edit_assets') || hasPermission('asset.update');
   const activeTab: DetailTab =
-    tab === 'financial' || tab === 'tags' || tab === 'timeline' ? tab : 'overview';
+    tab === 'financial' || tab === 'tags' || tab === 'timeline' || tab === 'maintenance' ? tab : 'overview';
 
   const [asset, setAsset] = useState<AssetDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -228,6 +233,19 @@ export function AssetDetailPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteReason, setDeleteReason] = useState('');
   const [mutating, setMutating] = useState(false);
+
+  // Operations started from this record
+  const [service, setService] = useState<'overview' | 'record' | null>(null);
+  const [disposalOptions, setDisposalOptions] = useState<OpsOptions | null>(null);
+  const [serviceTick, setServiceTick] = useState(0);
+  const openDisposal = () => {
+    api<OpsOptions>('/api/operations/options').then(setDisposalOptions).catch((e: Error) => setError(e.message));
+  };
+  const operationDone = (message: string) => {
+    setToast(message);
+    setServiceTick((n) => n + 1);
+    void loadAsset();
+  };
 
   const loadAsset = useCallback(async () => {
     if (!id) return;
@@ -329,6 +347,14 @@ export function AssetDetailPage() {
               <Button to={`/tags/print?asset=${encodeURIComponent(asset.assetCode)}`} variant="secondary">
                 Print tag (ZPL)
               </Button>
+              {asset.isActive && (
+                <MoreMenu
+                  items={[
+                    ...(hasPermission('maintenance.manage') && asset.status !== 'disposed' ? [{ label: 'Record service', onSelect: () => setService('record') }] : []),
+                    ...(hasPermission('disposal.request') && !['disposed', 'missing'].includes(asset.status) ? [{ label: 'Request disposal', danger: true, onSelect: openDisposal }] : []),
+                  ]}
+                />
+              )}
               {canUpdate && asset.isActive && (
                 <>
                   <Button to={`/assets/${asset.id}/edit`} variant="primary">
@@ -452,6 +478,7 @@ export function AssetDetailPage() {
               ...(asset.canViewFinancial ? [{ id: 'financial', label: 'Financial' }] : []),
               { id: 'tags', label: 'RFID Tag', count: String(asset.tags.length) },
               { id: 'timeline', label: 'Timeline', count: String(asset.timeline.length) },
+              ...(hasPermission('operation.read') ? [{ id: 'maintenance', label: 'Maintenance' }] : []),
             ]}
           />
 
@@ -664,6 +691,8 @@ export function AssetDetailPage() {
             </section>
           )}
 
+          {activeTab === 'maintenance' && <AssetMaintenanceTab key={asset.id} asset={asset} tick={serviceTick} onOpen={setService} />}
+
           {activeTab === 'timeline' && (
             <section
               style={{
@@ -684,6 +713,21 @@ export function AssetDetailPage() {
           )}
         </>
       ) : null}
+
+      {asset && service && (
+        <ServiceModal assetId={asset.id} startWith={service} onClose={() => setService(null)} onChanged={operationDone} />
+      )}
+      {asset && disposalOptions && (
+        <NewDisposalModal
+          options={disposalOptions}
+          asset={{ id: asset.id, code: asset.assetCode, name: asset.name }}
+          onClose={() => setDisposalOptions(null)}
+          onDone={(message) => {
+            setDisposalOptions(null);
+            operationDone(message);
+          }}
+        />
+      )}
 
       <ModalWindow
         open={deleteOpen}

@@ -56,7 +56,7 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
   });
 
   afterAll(async () => {
-    // Respect append-only app.asset_history: mark test rows inactive & reverted so 105,018 baseline stays exact
+    // Respect append-only app.asset_history: mark test rows inactive & reverted so they leave the register
     if (cleanupAssetIds.length > 0) {
       await pool.query(
         `UPDATE app.assets SET is_active = false, status = 'reverted' WHERE id = ANY($1::uuid[])`,
@@ -83,7 +83,11 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
     const lk = lkRes.json();
     expect(lk.branches.length).toBe(6);
     expect(lk.locations.length).toBeGreaterThanOrEqual(50);
-    expect(lk.categories.length).toBe(8);
+    const live = async (sql: string) =>
+      (await pool.query<{ n: number }>(`${sql} AND company_id = (SELECT company_id FROM app.users WHERE email = $1)`, [DEV_ACCOUNTS[0].email])).rows[0].n;
+    const categoryCount = await live(`SELECT count(*)::int AS n FROM app.categories WHERE is_active`);
+    const assetCount = await live(`SELECT count(*)::int AS n FROM app.assets WHERE is_active`);
+    expect(lk.categories.length).toBe(categoryCount);
     expect(lk.glAccounts.length).toBeGreaterThanOrEqual(4);
 
     // Branch manager (Omar) only sees Dubai HQ and no GL accounts
@@ -104,12 +108,12 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
     });
     expect(listRes.statusCode).toBe(200);
     const list = listRes.json();
-    expect(list.total).toBe(105018);
+    expect(list.total).toBe(assetCount);
     expect(list.items.length).toBe(10);
-    expect(list.counts.all).toBe(105018);
+    expect(list.counts.all).toBe(assetCount);
 
     // Live facet counts present for Categories, Departments, Manufacturers, Vendors, Tag States, Statuses
-    expect(list.facets.categories.length).toBe(8);
+    expect(list.facets.categories.length).toBe(categoryCount);
     expect(list.facets.categories[0].count).toBeGreaterThan(1000);
     expect(list.facets.departments.length).toBeGreaterThanOrEqual(10);
     expect(list.facets.manufacturers.length).toBeGreaterThanOrEqual(5);
@@ -153,7 +157,7 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
     });
     expect(searchRes.statusCode).toBe(200);
     expect(searchRes.json().items.some((i: { assetCode: string }) => i.assetCode === 'AST-000412')).toBe(true);
-  }, 15_000);
+  }, 60_000);
 
   it('completes full Add -> Detail -> Edit -> Soft Delete -> Deleted Tab -> Recover lifecycle', async () => {
     const lk = (

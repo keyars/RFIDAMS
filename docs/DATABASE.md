@@ -147,7 +147,7 @@ Created as Postgres `ENUM` types in schema `app`. Lists that a company can edit 
 | `checkout_status` | checked_out, returned, overdue, lost |
 | `maintenance_target` | category, sub_category, asset |
 | `maintenance_kind` | preventive, corrective, calibration, inspection, amc_visit |
-| `disposal_method` | sale, scrap, donate, write_off, other |
+| `disposal_method` | sale, scrap, donate, write_off, other, return_to_vendor |
 | `disposal_status` | draft, pending_approval, approved, rejected, completed, cancelled |
 | `approval_entity` | disposal, write_off, transfer, audit_session, restore_request, device_wipe |
 | `approval_decision` | pending, approved, rejected, skipped |
@@ -939,6 +939,11 @@ Index `(company_id, seen_at desc)` for the live "Watchlist hits" panel.
 | discrepancy_count | integer | no | `0` | |
 | delivery_note_file_id | uuid | yes | — | |
 | notes | text | yes | — | |
+| carrier_note, closed_reason | text | yes | — | Closed reason: why cancelled or rejected |
+| client_ref | uuid | yes | — | Unique per company: a repeated upload creates nothing new |
+| dispatch_device_id, receive_device_id | uuid | yes | — | A repeated scan from the same handheld is accepted once |
+
+The sending and receiving branch must differ.
 
 ### 10.3 `transfer_items` (std)
 
@@ -952,6 +957,10 @@ Index `(company_id, seen_at desc)` for the live "Watchlist hits" panel.
 | received_at | timestamptz | yes | — | |
 | result | transfer_item_result | no | `'pending'` | |
 | resolution_note | text | yes | — | "Resolve discrepancy" |
+| is_open | boolean | no | `false` | The line holds its asset while true |
+| previous_status | text | yes | — | Restored when the asset arrives or the transfer is cancelled |
+| resolution | text | yes | — | found_at_destination, returned_to_sender, declared_missing |
+| resolved_by, resolved_at | uuid, timestamptz | yes | — | |
 
 ### 10.4 `checkouts` (std)
 
@@ -968,8 +977,13 @@ Index `(company_id, seen_at desc)` for the live "Watchlist hits" panel.
 | checked_in_by | uuid | yes | — | |
 | checkin_condition | text | yes | — | |
 | signature_file_id | uuid | yes | — | |
-| status | checkout_status | no | `'checked_out'` | |
+| status | checkout_status | no | `'checked_out'` | "Overdue" and "Due soon" are worked out from `due_at`, never stored |
 | notes | text | yes | — | |
+| previous_status, previous_custodian_id | text, uuid | yes | — | Restored at check-in |
+| client_ref | uuid | yes | — | Unique per (company, client_ref, asset) |
+| close_method | text | yes | — | scan, without_scan, written_off, disposed |
+| close_note | text | yes | — | |
+| reminded_at | timestamptz | yes | — | |
 
 ### 10.5 `employee_clearances` (std)
 
@@ -984,6 +998,10 @@ Index `(company_id, seen_at desc)` for the live "Watchlist hits" panel.
 | custodian_asset_count | integer | no | `0` | |
 | status | text | no | `'open'` | open, cleared, cancelled |
 | cleared_at | timestamptz | yes | — | |
+| cleared_by | uuid | yes | — | |
+| reminded_at | timestamptz | yes | — | |
+
+One open clearance per employee.
 
 ### 10.6 `maintenance_schedules` (std, soft)
 
@@ -996,8 +1014,16 @@ Index `(company_id, seen_at desc)` for the live "Watchlist hits" panel.
 | vendor_id | uuid | yes | — | "Done by" |
 | certificate_required | boolean | no | `false` | |
 | remind_days_before | integer | yes | `14` | "Remind the location custodian 14 days before" |
-| next_due_date | date | no | — | |
+| next_due_date | date | no | — | Earliest of the per-asset dates in `maintenance_due` |
 | last_done_date | date | yes | — | |
+
+#### `maintenance_due` (std)
+
+One row per schedule and asset: `schedule_id`, `asset_id`, `next_due_date`, `last_done_date`, `reminded_for` (the due date already reminded). Unique (schedule_id, asset_id). Kept in step by `app.sync_maintenance_due(schedule_id)` and by triggers on `assets`.
+
+#### `service_contracts` (std)
+
+`vendor_id`, `name`, `starts_on`, `ends_on` (required), `value`, `currency`, `note`, `is_active`.
 
 ### 10.7 `maintenance_logs` (std)
 
@@ -1006,13 +1032,17 @@ Index `(company_id, seen_at desc)` for the live "Watchlist hits" panel.
 | asset_id | uuid | no | — | |
 | schedule_id | uuid | yes | — | |
 | kind | maintenance_kind | no | — | |
-| performed_on | date | no | — | "Service date" |
+| state | text | no | `'done'` | open (asset is away), done, cancelled |
+| sent_on | date | yes | — | |
+| previous_status | text | yes | — | Restored when the service is recorded or the visit cancelled |
+| performed_on | date | yes | — | "Service date"; required when state is done |
 | vendor_id | uuid | yes | — | "Done by" |
 | cost | numeric(18,2) | yes | — | |
 | currency | char(3) | yes | — | |
 | what_was_done | text | yes | — | |
 | asset_status_after | text | yes | — | "Asset stays In use" |
 | report_file_id | uuid | yes | — | "Attach service report" |
+| certificate_file_id | uuid | yes | — | Required when the schedule asks for a certificate |
 
 ### 10.8 `disposals` (std)
 
@@ -1032,7 +1062,19 @@ Also used for **write-offs** of missing assets (method = write_off).
 | status | disposal_status | no | `'pending_approval'` | |
 | requested_by | uuid | no | — | |
 | completed_at | timestamptz | yes | — | |
-| branch_id | uuid | yes | — | One write-off request per branch; numbered `WO-{seq:4}` (`id_kind` write_off) |
+| branch_id | uuid | yes | — | One request per branch; write-offs numbered `WO-{seq:4}`, disposals `DS-{seq:4}` |
+| approved_at | timestamptz | yes | — | Disposals wait for collection after this |
+| collection_date | date | yes | — | Planned pickup, then the date collected |
+| collected_by | text | yes | — | |
+| closed_reason | text | yes | — | Why rejected or cancelled |
+
+Marking a disposal done voids the active tags, sets the assets `disposed` and keeps them in the register. A write-off of an asset cancels any disposal request still open for it.
+
+#### `operation_locks`
+
+`(company_id, asset_id)` primary key, `op_type` (transfer, checkout, service, disposal), `ref_id`. Filled only by triggers on `transfer_items`, `checkouts`, `maintenance_logs` and `disposals`, so an asset is in at most one open operation. Write-offs are not locks: they sit on a missing case, already unique per asset.
+
+`npm run check:operations` (in `db/`) reports any asset whose status disagrees with these records.
 
 ### 10.9 `approval_rules` (std)
 
@@ -1521,6 +1563,8 @@ Index `(user_id, read_at nulls first, created_at desc)`.
 Validated jsonb. Every change also writes `settings_history` and `activity_log`.
 
 `settings.missing` (added by migration 0022, edited in the web "Missing rules" window): `age_bucket_days` (default `[7,30,90]`), `writeoff_suggest_after_days` (30), `default_watch_days` (30), `hit_dedupe_minutes` (10), `live_refresh_seconds` (15). `app.seed_missing_defaults(company_id)` fills these, the write-off numbering rule and the default approval chain (Branch Manager → Finance).
+
+`settings.operations` (added by migration 0025, edited in the web "Operations rules" window): `default_checkout_days` (14), `due_soon_days` (7), `transfer_overdue_days` (7), `maintenance_due_soon_days` (7), `contract_warning_days` (90), `live_refresh_seconds` (30). `app.seed_operations_defaults(company_id)` fills these and the default approval chains: transfer (Branch Manager) and disposal (Branch Manager → Finance).
 
 | Path | Type | Example | Screen |
 | --- | --- | --- | --- |

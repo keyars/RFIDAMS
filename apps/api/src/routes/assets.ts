@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { toCsvRow } from '../lib/csv.js';
 import { ageSql, parseAgeKey } from '../lib/missing-engine.js';
+import { assertNotLocked, managedStatusError } from '../lib/operations-engine.js';
 import { findMoveFreeze } from '../lib/audit-engine.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 
@@ -22,7 +23,7 @@ const VALID_STATUSES = [
   'in_store',
   'checked_out',
   'in_transit',
-  'under_maintenance',
+  'under_repair',
   'missing',
   'disposed',
 ] as const;
@@ -141,7 +142,7 @@ function formatStatusLabel(status: string): string {
     in_store: 'In store',
     checked_out: 'Checked out',
     in_transit: 'In transit',
-    under_maintenance: 'Under maintenance',
+    under_repair: 'Under maintenance',
     missing: 'Missing',
     disposed: 'Disposed',
     reverted: 'Reverted',
@@ -186,6 +187,8 @@ interface AssetTimelineEvent {
     | 'printed'
     | 'checkout'
     | 'transfer'
+    | 'maintenance'
+    | 'disposal'
     | 'deleted'
     | 'recovered';
   badge: string;
@@ -383,9 +386,6 @@ export interface FilterClauseResult {
   whereSql: string;
   params: unknown[];
 }
-
-// 'missing' is owned by the Missing module: a case is opened by an approved audit and closed by a read or write-off
-const MISSING_IS_MANAGED = 'The Missing status is set by audits and cleared from the Missing page or a handheld read. It cannot be changed by hand.';
 
 const VALID_TAG_STATES = new Set(['verified', 'tagged', 'printed', 'not_tagged', 'voided']);
 
@@ -659,6 +659,22 @@ async function generateAssetsRegisterPdf(
 
     doc.end();
   });
+}
+
+/** Timeline text for history rows written by maintenance, disposals, write-offs and moves. */
+function operationEvent(type: string, p: Record<string, unknown>): { category: AssetTimelineEvent['category']; badge: string; summary: string } | null {
+  const text = (v: unknown) => (typeof v === 'string' ? v : '');
+  if (type === 'maintenance') {
+    const action = text(p.action);
+    const summary = action === 'sent' ? 'Sent for service' : action === 'cancelled' ? 'Service visit cancelled' : 'Service recorded';
+    const detail = text(p.note);
+    return { category: 'maintenance', badge: 'Maintenance', summary: detail ? `${summary}: ${detail}` : summary };
+  }
+  if (type === 'disposal_requested') return { category: 'disposal', badge: 'Disposal requested', summary: `Put on ${p.method === 'write_off' ? 'write-off' : 'disposal'} request ${text(p.request)}` };
+  if (type === 'disposed') return { category: 'disposal', badge: 'Disposed', summary: `Left the register on ${text(p.request)}${p.collectedBy ? ` · collected by ${text(p.collectedBy)}` : ''}` };
+  if (type === 'written_off') return { category: 'disposal', badge: 'Written off', summary: `Written off on ${text(p.request)}` };
+  if (type === 'moved' && p.to) return { category: 'transfer', badge: 'Moved', summary: `Moved to ${text(p.to)}` };
+  return null;
 }
 
 export async function registerAssetRoutes(app: FastifyInstance) {
@@ -1522,6 +1538,13 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           // 1. Explicit asset_history entries (Added, Edited with field diffs, Soft Delete, Recover, etc.)
           for (const h of histRes.rows) {
             const p = h.payload ?? {};
+            // Check-outs and transfers are listed from their own records below
+            if (['checked_out', 'checked_in', 'transfer_dispatched', 'transfer_received'].includes(h.event_type)) continue;
+            const operation = operationEvent(h.event_type, p);
+            if (operation) {
+              timeline.push({ id: `hist-${h.id}`, ...operation, actor: h.actor_name ?? 'System', source: 'Operations', occurredAt: new Date(h.occurred_at).toISOString() });
+              continue;
+            }
             const rawChanges = Array.isArray(p.changes) ? (p.changes as TimelineFieldChange[]) : [];
             const safeChanges = rawChanges.filter((c) => canViewFinancial || !c.financial);
             const summaryText =
@@ -1989,7 +2012,8 @@ export async function registerAssetRoutes(app: FastifyInstance) {
       }
 
       const d = parsed.data;
-      if (d.status === 'missing') return reply.status(409).send({ error: MISSING_IS_MANAGED });
+      const managed = d.status ? managedStatusError(null, d.status) : null;
+      if (managed) return reply.status(409).send({ error: managed });
       const ip = request.ip || null;
       const costVal = cleanOptionalNumber(d.cost);
       const salvageVal = cleanOptionalNumber(d.salvageValue);
@@ -2189,7 +2213,8 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               status: string;
               custom: Record<string, unknown>;
               version: number;
-            }>(`SELECT id, asset_code, name, branch_id, location_id, status, custom, version FROM app.assets WHERE ${whereMatch}`, [
+              custodian_employee_id: string | null;
+            }>(`SELECT id, asset_code, name, branch_id, location_id, status, custom, version, custodian_employee_id FROM app.assets WHERE ${whereMatch}`, [
               rawParam,
             ]);
             const cur = curRes.rows[0];
@@ -2202,8 +2227,10 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               );
             }
 
-            if (d.status && d.status !== cur.status && (d.status === 'missing' || cur.status === 'missing')) {
-              throw Object.assign(new Error(MISSING_IS_MANAGED), { statusCode: 409 });
+            const managedChange = d.status ? managedStatusError(cur.status, d.status) : null;
+            if (managedChange) throw Object.assign(new Error(managedChange), { statusCode: 409 });
+            if (d.custodianEmployeeId !== undefined && (d.custodianEmployeeId || null) !== cur.custodian_employee_id) {
+              await assertNotLocked(client, [cur.id], ['checkout'], 'change the custodian');
             }
 
             // Capture human-readable BEFORE snapshot for field-level timeline diffing
@@ -2226,6 +2253,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               nextLocationId = loc.id;
             }
             if (nextLocationId !== cur.location_id) {
+              await assertNotLocked(client, [cur.id], ['transfer', 'disposal'], 'move the asset');
               const pathsRes = await client.query<{ path: string }>(`SELECT path::text FROM app.locations WHERE id = ANY($1::uuid[])`, [
                 [cur.location_id, nextLocationId],
               ]);
@@ -2443,6 +2471,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           const cur = curRes.rows[0];
           if (!cur) return { status: 'not_found' as const };
           if (!cur.is_active) return { status: 'already_deleted' as const };
+          await assertNotLocked(client, [cur.id], ['transfer', 'checkout', 'service', 'disposal'], 'delete the asset');
 
           const softMeta = {
             deletedAt: new Date().toISOString(),
@@ -2624,6 +2653,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             deletedByName: auth.fullName,
             reason,
           };
+          await assertNotLocked(client, parsed.data.ids, ['transfer', 'checkout', 'service', 'disposal'], 'delete these assets');
           const res = await client.query<{ id: string }>(
             `UPDATE app.assets
                 SET is_active = false,
@@ -2723,11 +2753,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           },
           async (client) => {
             if (d.status) {
-              const blocked =
-                d.status === 'missing' ||
-                (await client.query(`SELECT 1 FROM app.assets WHERE id = ANY($1::uuid[]) AND status = 'missing' LIMIT 1`, [d.ids])).rowCount;
-              if (blocked) throw Object.assign(new Error(MISSING_IS_MANAGED), { statusCode: 409 });
+              const current = (await client.query<{ status: string }>(`SELECT DISTINCT status FROM app.assets WHERE id = ANY($1::uuid[])`, [d.ids])).rows;
+              const blocked = current.map((r) => managedStatusError(r.status, d.status!)).find(Boolean);
+              if (blocked) throw Object.assign(new Error(blocked), { statusCode: 409 });
             }
+            if (d.custodianEmployeeId !== undefined) await assertNotLocked(client, d.ids, ['checkout'], 'change the custodian');
+            if (d.locationId) await assertNotLocked(client, d.ids, ['transfer', 'disposal'], 'move these assets');
             let targetBranchId: string | null = null;
             if (d.locationId) {
               const locRes = await client.query<{ branch_id: string }>(
