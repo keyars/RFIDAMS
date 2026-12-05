@@ -1417,11 +1417,8 @@ async function main() {
          COALESCE(a.missing_since, now() - interval '15 days'),
          'not_found_audit',
          a.book_value,
-         (CASE
-           WHEN abs(hashtext(a.asset_code)) % 10 < 3 THEN 'watching'
-           WHEN abs(hashtext(a.asset_code)) % 10 = 9 THEN 'write_off_requested'
-           ELSE 'missing'
-         END)::app.missing_status
+         -- "Watching" comes from watchlists and write-offs need a real request, so every case starts open
+         'missing'::app.missing_status
        FROM app.assets a
        WHERE a.company_id = $1
          AND a.status = 'missing'
@@ -1435,11 +1432,14 @@ async function main() {
     );
     console.log(`  Created ${missingInsert.rowCount?.toLocaleString()} missing cases.`);
 
-    // Watchlists from MissingPage.tsx
+    // Approval chain and Missing settings need the roles, which are created after seed_company_defaults
+    await client.query(`SELECT app.seed_missing_defaults($1)`, [companyId]);
+
+    // Watchlists
     const watchSpecs = [
       { name: 'Floor 2 Finance laptops', mode: 'assets', ids: [heroAssetIds.get('AST-001902'), heroAssetIds.get('AST-001915')], filter: null, branches: [dxbId] },
-      { name: 'High-value missing (over AED 5,000)', mode: 'filter', ids: [], filter: { status: 'missing', min_book_value: 5000 }, branches: [] },
-      { name: 'Sharjah DC tools', mode: 'filter', ids: [], filter: { category: 'TLS', branch: 'SHJ' }, branches: [shjId] },
+      { name: 'High-value missing (over AED 5,000)', mode: 'filter', ids: [], filter: { minBookValue: 5000 }, branches: [] },
+      { name: 'Sharjah DC tools', mode: 'filter', ids: [], filter: { categoryIds: [catByCode.get('TLS')!], branchIds: [shjId] }, branches: [shjId] },
     ] as const;
     for (const w of watchSpecs) {
       await client.query(

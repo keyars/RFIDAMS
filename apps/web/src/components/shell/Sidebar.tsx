@@ -1,3 +1,5 @@
+import { apiFetch } from '../../lib/apiClient';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { MODULES, SIDEBAR_GROUPS, type ModuleKey } from '../../config/modules';
 import { useAuth } from '../../context/AuthContext';
@@ -37,15 +39,31 @@ export function Sidebar({
   const { pathname } = useLocation();
   const { hasPermission } = useAuth();
 
-  const resolvedMissingBadge =
-    shellStats !== undefined && shellStats !== null
-      ? shellStats.missingCount.toLocaleString('en-US')
-      : missingBadge ?? '1,284';
+  // Pages that already load live stats pass them in; the others get them here
+  const [fetched, setFetched] = useState<LiveShellStats | null>(null);
+  useEffect(() => {
+    if (shellStats) return;
+    let live = true;
+    apiFetch('/api/shell/stats')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!live || !d) return;
+        const secs = d.lastSyncAt ? Math.max(0, Math.round((Date.now() - new Date(d.lastSyncAt).getTime()) / 1000)) : null;
+        const ago = secs === null ? 'never' : secs < 60 ? `${secs} s ago` : secs < 3600 ? `${Math.round(secs / 60)} min ago` : secs < 86400 ? `${Math.round(secs / 3600)} h ago` : `${Math.round(secs / 86400)} d ago`;
+        setFetched({ ...d, lastSyncAgo: ago });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [shellStats, pathname]);
 
-  const scanningCount = shellStats ? shellStats.handheldsScanning : 3;
-  const onlineCount = shellStats ? shellStats.handheldsOnline : 14;
-  const totalDevices = shellStats ? shellStats.handheldsTotal : 18;
-  const lastSyncText = shellStats ? shellStats.lastSyncAgo : '40 s ago';
+  const stats = shellStats ?? fetched;
+  const resolvedMissingBadge = stats ? stats.missingCount.toLocaleString('en-US') : missingBadge;
+  const scanningCount = stats?.handheldsScanning ?? 0;
+  const onlineCount = stats?.handheldsOnline ?? 0;
+  const totalDevices = stats?.handheldsTotal ?? 0;
+  const lastSyncText = stats?.lastSyncAgo ?? '—';
 
   return (
     <nav aria-label="Main" className={styles.sidebar}>

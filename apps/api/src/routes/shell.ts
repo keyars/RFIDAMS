@@ -1,0 +1,29 @@
+import type { FastifyInstance } from 'fastify';
+import { withTenantContext } from '../db.js';
+import { requireAuth } from '../middleware/auth.js';
+import { OPEN_CASE } from '../lib/missing-engine.js';
+
+/** Small numbers every page shows in the sidebar. */
+export async function registerShellRoutes(app: FastifyInstance) {
+  app.get('/api/shell/stats', { preHandler: requireAuth }, async (request) => {
+    const auth = request.auth!;
+    return withTenantContext({ companyId: auth.companyId, userId: auth.userId, scopeAll: auth.scopeAll, scopePaths: auth.scopePaths }, async (client) => {
+      const missing = auth.permissions.includes('missing.read')
+        ? (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.missing_cases mc JOIN app.assets a ON a.id = mc.asset_id WHERE mc.status IN ${OPEN_CASE}`)).rows[0].n
+        : 0;
+      const d = (
+        await client.query<{ total: number; online: number; scanning: number; last_sync: Date | null }>(
+          // Same definitions as the dashboard, so the sidebar reads the same on every page
+          `SELECT count(*)::int AS total,
+                  count(*) FILTER (WHERE d.status = 'active' AND d.last_seen_at >= now() - interval '15 minutes')::int AS online,
+                  (SELECT count(*)::int FROM app.live_scan_sessions s JOIN app.locations l ON l.id = s.location_id
+                    WHERE $1::boolean OR l.branch_id = ANY($2::uuid[])) AS scanning,
+                  max(d.last_sync_at) AS last_sync
+             FROM app.devices d WHERE $1::boolean OR d.branch_id = ANY($2::uuid[])`,
+          [auth.scopeAll, auth.branchIds],
+        )
+      ).rows[0];
+      return { missingCount: missing, handheldsTotal: d.total, handheldsOnline: d.online, handheldsScanning: d.scanning, lastSyncAt: d.last_sync };
+    });
+  });
+}

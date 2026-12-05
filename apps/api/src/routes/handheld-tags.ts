@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
+import { recordSightings } from '../lib/missing-engine.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 
 /**
@@ -97,7 +98,7 @@ async function refreshJobAndBatch(client: PoolClient, batchId: string | null) {
 async function bindTag(
   client: PoolClient,
   auth: AuthSessionContext,
-  device: { id: string; name: string },
+  device: { id: string; name: string; branch_id: string },
   d: z.infer<typeof bindSchema>,
   replacedTagId: string | null,
 ) {
@@ -203,6 +204,15 @@ async function bindTag(
       `${replacedTagId ? 'Replaced' : 'Bound'} RFID tag ${d.epc} on ${asset.asset_code} via ${device.name}`,
     ],
   );
+
+  // Tagging an asset proves it is physically here
+  await recordSightings(client, { companyId: auth.companyId, userId: auth.userId }, {
+    device,
+    locationId: null,
+    source: 'tagging',
+    reads: [{ epc: d.epc }],
+    recover: true,
+  });
 
   return { tagId, assetCode: asset.asset_code, printBatchItemId: item?.id ?? null, plannedEpcMatched: item?.epc_planned ? item.epc_planned === d.epc : null };
 }

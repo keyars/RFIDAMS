@@ -535,13 +535,16 @@ export function AssetFormPage() {
 
               <label style={labelStyle}>
                 Status
-                <select value={status} onChange={(e) => setStatus(e.target.value)} style={inputStyle}>
+                <select value={status} disabled={status === 'missing'} onChange={(e) => setStatus(e.target.value)} style={inputStyle}>
                   <option value="in_use">In use</option>
                   <option value="in_store">In store</option>
                   <option value="checked_out">Checked out</option>
                   <option value="under_maintenance">Under maintenance</option>
-                  <option value="missing">Missing</option>
+                  {status === 'missing' && <option value="missing">Missing</option>}
                 </select>
+                {status === 'missing' && (
+                  <span style={{ fontWeight: 400, fontSize: 12 }}>Cleared by a handheld read or from the Missing page.</span>
+                )}
               </label>
             </div>
           </section>

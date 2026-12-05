@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { elevated, getMissingSettings, openCases, recoverCases } from './missing-engine.js';
 
 /**
  * Audit engine: task generation, expected counts, session counters, approve/reject effects.
@@ -20,7 +21,7 @@ export interface ActorContext {
 // ---------------------------------------------------------------------------
 // Numbering ({seq}, {seq:N}, {yyyy})
 // ---------------------------------------------------------------------------
-export async function nextNumber(client: PoolClient, kind: 'audit_plan' | 'audit_session', fallbackPrefix: string): Promise<string> {
+export async function nextNumber(client: PoolClient, kind: 'audit_plan' | 'audit_session' | 'write_off', fallbackPrefix: string): Promise<string> {
   const res = await client.query<{ v: string; pattern: string }>(
     `UPDATE app.numbering_rules
         SET next_value = next_value + 1
@@ -541,30 +542,36 @@ export async function applyApproval(
     [sessionId, actor.companyId, s.session_code, opts.reviewerId, s.device_id, when],
   );
 
-  // 2. Found-from-lost -> recover missing cases
-  const rec = await client.query<{ asset_id: string }>(
-    `UPDATE app.missing_cases mc
-        SET status = 'recovered', recovered_at = $2, recovered_location_id = $3, recovered_method = 'audit_scan',
-            recovered_by = $4, recovered_device_id = $5
-       FROM app.audit_results r
-      WHERE r.session_id = $1 AND r.result = 'found_from_lost' AND r.action_taken IN ('marked_found', 'none')
-        AND mc.asset_id = r.asset_id AND mc.status IN ('missing', 'watching', 'write_off_requested')
-      RETURNING mc.asset_id`,
-    [sessionId, when, s.location_id, opts.reviewerId ?? s.started_by, s.device_id],
+  // 2. Found-from-lost: normally recovered when the handheld read it. Recover here if the company
+  //    setting waits for approval, or the case is still open for any other reason.
+  const settings = await getMissingSettings(client);
+  const stillOpen = (
+    await client.query<{ id: string }>(
+      `SELECT mc.id FROM app.audit_results r
+         JOIN app.missing_cases mc ON mc.asset_id = r.asset_id AND mc.status IN ('missing', 'watching', 'write_off_requested')
+        WHERE r.session_id = $1 AND r.result = 'found_from_lost' AND r.action_taken IN ('marked_found', 'marked_misplaced', 'none')
+          AND mc.missing_since <= $2`,
+      [sessionId, when],
+    )
+  ).rows;
+  await elevated(client, () =>
+    recoverCases(
+      client,
+      { ...actor, userId: opts.reviewerId ?? s.started_by },
+      stillOpen.map((c) => ({ caseId: c.id, method: 'audit_scan' as const, locationId: s.location_id, at: new Date(when) })),
+      { deviceId: s.device_id, sessionId },
+    ),
   );
-  summary.recovered = rec.rowCount ?? 0;
-  if (rec.rows.length > 0) {
-    const ids = rec.rows.map((r) => r.asset_id);
-    await client.query(`UPDATE app.assets SET status = 'in_use' WHERE id = ANY($1::uuid[]) AND status = 'missing'`, [ids]);
-    await client.query(
-      `INSERT INTO app.asset_history (company_id, asset_id, event_type, payload, actor_user_id, device_id, scan_session_id, occurred_at)
-       SELECT $1, x, 'recovered', jsonb_build_object('session', $2::text, 'method', 'audit_scan'), $3, $4, $5, $6 FROM unnest($7::uuid[]) x`,
-      [actor.companyId, s.session_code, opts.reviewerId, s.device_id, sessionId, when, ids],
-    );
-  }
+  summary.recovered = (
+    await client.query<{ n: number }>(
+      `SELECT count(DISTINCT asset_id)::int AS n FROM app.asset_history WHERE scan_session_id = $1 AND event_type = 'recovered'`,
+      [sessionId],
+    )
+  ).rows[0].n;
+  if (!settings.autoRecoverFromAudit) summary.recovered = Math.max(summary.recovered, stillOpen.length);
 
   // 3. Misplaced: department changed -> move asset here
-  const moved = await client.query<{ asset_id: string; from_loc: string }>(
+  const moved = await elevated(client, () => client.query<{ asset_id: string; from_loc: string }>(
     `WITH m AS (
        SELECT r.asset_id, a.location_id AS from_loc, COALESCE(r.action_location_id, $2) AS to_loc
          FROM app.audit_results r JOIN app.assets a ON a.id = r.asset_id
@@ -575,7 +582,7 @@ export async function applyApproval(
      UPDATE app.assets a SET location_id = m.to_loc FROM m WHERE a.id = m.asset_id
      RETURNING a.id AS asset_id, m.from_loc`,
     [sessionId, s.location_id],
-  );
+  ));
   summary.moved = moved.rowCount ?? 0;
   if (moved.rows.length > 0) {
     await client.query(
@@ -602,19 +609,11 @@ export async function applyApproval(
     )
   ).rows;
   const toMark = missing.filter((m) => m.review_decision === 'mark_missing');
-  if (toMark.length > 0) {
-    const ids = toMark.map((m) => m.asset_id);
-    await client.query(`UPDATE app.assets SET status = 'missing' WHERE id = ANY($1::uuid[]) AND status NOT IN ('missing', 'disposed')`, [ids]);
-    const ins = await client.query(
-      `INSERT INTO app.missing_cases (company_id, asset_id, opened_by_session_id, last_seen_at, last_seen_location_id, missing_since, book_value, status, created_by, updated_by)
-       SELECT $1, a.id, $2, a.last_seen_at, a.location_id, $3, a.book_value, 'missing', $4, $4
-         FROM app.assets a
-        WHERE a.id = ANY($5::uuid[])
-          AND NOT EXISTS (SELECT 1 FROM app.missing_cases mc WHERE mc.asset_id = a.id AND mc.status IN ('missing', 'watching', 'write_off_requested'))`,
-      [actor.companyId, sessionId, when, opts.reviewerId ?? s.started_by, ids],
-    );
-    summary.markedMissing = ins.rowCount ?? 0;
-  }
+  summary.markedMissing = await openCases(client, actor, toMark.map((m) => m.asset_id), {
+    sessionId,
+    at: new Date(when),
+    createdBy: opts.reviewerId ?? s.started_by,
+  });
   const toWatch = missing.filter((m) => m.review_decision === 'watchlist');
   if (toWatch.length > 0) {
     const defaultWl = toWatch.some((m) => !m.watchlist_id) ? await ensureFollowUpWatchlist(client, actor) : null;

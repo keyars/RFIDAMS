@@ -14,6 +14,9 @@ import { registerTagRoutes } from './routes/tags.js';
 import { registerHandheldTagRoutes } from './routes/handheld-tags.js';
 import { registerAuditRoutes } from './routes/audits.js';
 import { registerHandheldAuditRoutes } from './routes/handheld-audits.js';
+import { registerHandheldSightingRoutes } from './routes/handheld-sightings.js';
+import { registerMissingRoutes } from './routes/missing.js';
+import { registerShellRoutes } from './routes/shell.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -48,6 +51,9 @@ export async function buildApp() {
   await registerHandheldTagRoutes(app);
   await registerAuditRoutes(app);
   await registerHandheldAuditRoutes(app);
+  await registerHandheldSightingRoutes(app);
+  await registerMissingRoutes(app);
+  await registerShellRoutes(app);
 
   return app;
 }

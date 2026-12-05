@@ -484,16 +484,13 @@ export function AssetsPage() {
       });
     }
     if (missingAge) {
-      const ageLabels: Record<string, string> = {
-        '0-7': '0–7 days',
-        '8-30': '8–30 days',
-        '31-90': '31–90 days',
-        '90-plus': 'Over 90 days',
-      };
+      // The key carries its own limits ("8-30", "90-plus"), which follow the Missing rules
+      const [from, to] = missingAge.split('-');
+      const ageLabel = to === 'plus' ? `Over ${from} days` : `${from}–${to} days`;
       pills.push({
         key: 'missingAge',
         group: 'Missing for',
-        label: `${ageLabels[missingAge] ?? missingAge} (${(data?.total ?? 0).toLocaleString('en-US')})`,
+        label: `${ageLabel} (${(data?.total ?? 0).toLocaleString('en-US')})`,
         onRemove: () => {
           setMissingAge('');
           setPage(1);
@@ -2332,7 +2329,7 @@ export function AssetsPage() {
               }}
             >
               <option value="">Keep existing status</option>
-              {DEFAULT_STATUSES.map((s) => (
+              {DEFAULT_STATUSES.filter((s) => s.value !== 'missing').map((s) => (
                 <option key={s.value} value={s.value}>
                   {s.label}
                 </option>

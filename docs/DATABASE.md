@@ -852,8 +852,13 @@ One open case per missing asset; powers the web **Missing › Workbench / Recove
 | recovered_by | uuid | yes | — | |
 | recovered_device_id | uuid | yes | — | |
 | disposal_id | uuid | yes | — | Write-off request |
+| previous_status | text | yes | — | Asset status before it went missing; restored on recovery |
+| reaudit_task_id | uuid | yes | — | Audit task planned by "Re-audit location" |
+| recovery_note | text | yes | — | Required for a manual "Mark recovered" |
 
-Index `(company_id, status, missing_since)`.
+Index `(company_id, status, missing_since)`, plus recovered date and disposal indexes.
+
+The status `watching` is no longer stored: "On watchlist" is worked out from the watchlists. The `missing` asset status is set only by approved audits and cleared only by a read, a manual recovery or a write-off.
 
 ### 9.2 `watchlists` (std, soft)
 
@@ -867,6 +872,9 @@ Index `(company_id, status, missing_since)`.
 | stop_after | date | yes | — | "Stop watching after" |
 | alert_user_ids | uuid[] | no | `'{}'` | "Alert when found" |
 | alert_channels | notification_channel[] | no | `'{in_app}'` | |
+| alert_branch_manager | boolean | no | `false` | Also alert the Branch Managers of the asset's branch |
+
+`filter` keys (all optional): `branchIds`, `locationIds`, `categoryIds`, `subCategoryIds`, `manufacturerIds`, `minBookValue`, `maxBookValue`, `minDaysMissing`, `custom`. The SQL function `app.watchlist_has_asset(watchlist, asset)` is the single definition of membership; filter lists match open missing cases only.
 
 ### 9.3 `watchlist_hits` (append-only)
 
@@ -880,6 +888,9 @@ Index `(company_id, status, missing_since)`.
 | user_id | uuid | yes | — | |
 | rssi | smallint | yes | — | |
 | seen_at | timestamptz | no | — | |
+| session_id | uuid | yes | — | Scan session, when read during one |
+| source | text | no | `'lookup'` | audit, tagging, move, find, lookup |
+| marked_recovered | boolean | no | `false` | This read recovered the asset |
 
 Index `(company_id, seen_at desc)` for the live "Watchlist hits" panel.
 
@@ -1021,6 +1032,7 @@ Also used for **write-offs** of missing assets (method = write_off).
 | status | disposal_status | no | `'pending_approval'` | |
 | requested_by | uuid | no | — | |
 | completed_at | timestamptz | yes | — | |
+| branch_id | uuid | yes | — | One write-off request per branch; numbered `WO-{seq:4}` (`id_kind` write_off) |
 
 ### 10.9 `approval_rules` (std)
 
@@ -1507,6 +1519,8 @@ Index `(user_id, read_at nulls first, created_at desc)`.
 ### 16.1 Company settings document (`companies.settings`)
 
 Validated jsonb. Every change also writes `settings_history` and `activity_log`.
+
+`settings.missing` (added by migration 0022, edited in the web "Missing rules" window): `age_bucket_days` (default `[7,30,90]`), `writeoff_suggest_after_days` (30), `default_watch_days` (30), `hit_dedupe_minutes` (10), `live_refresh_seconds` (15). `app.seed_missing_defaults(company_id)` fills these, the write-off numbering rule and the default approval chain (Branch Manager → Finance).
 
 | Path | Type | Example | Screen |
 | --- | --- | --- | --- |

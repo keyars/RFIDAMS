@@ -12,6 +12,7 @@ import {
   todayIso,
   addDays,
 } from '../lib/audit-engine.js';
+import { elevated, getMissingSettings, recordSightings } from '../lib/missing-engine.js';
 
 /**
  * Handheld-only audit counting API (Chainway app). The web admin never counts.
@@ -259,19 +260,20 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
         }
         const list = Array.from(merged.values());
         const epcs = list.map((r) => r.epc);
+        // Matched across all branches: an asset from elsewhere must not look like an unknown tag
         const locTags = new Map(
-          (await client.query<{ id: string; epc: string }>(`SELECT id, upper(location_tag_epc) AS epc FROM app.locations WHERE upper(location_tag_epc) = ANY($1::text[])`, [epcs])).rows.map((r) => [r.epc, r.id]),
+          (await elevated(client, () => client.query<{ id: string; epc: string }>(`SELECT id, upper(location_tag_epc) AS epc FROM app.locations WHERE upper(location_tag_epc) = ANY($1::text[])`, [epcs]))).rows.map((r) => [r.epc, r.id]),
         );
         const assets = new Map(
           (
-            await client.query<{ epc: string; asset_id: string; location_id: string; in_scope: boolean; lost: boolean; book_value: string | null }>(
+            await elevated(client, () => client.query<{ epc: string; asset_id: string; location_id: string; in_scope: boolean; lost: boolean; book_value: string | null }>(
               `SELECT t.epc, a.id AS asset_id, a.location_id, (a.location_path <@ $2::ltree) AS in_scope,
                       (a.status = 'missing' OR EXISTS (SELECT 1 FROM app.missing_cases mc WHERE mc.asset_id = a.id AND mc.status IN ('missing', 'watching', 'write_off_requested'))) AS lost,
                       a.book_value::text
                  FROM app.asset_tags t JOIN app.assets a ON a.id = t.asset_id
                 WHERE t.state = 'active' AND t.epc = ANY($1::text[]) AND a.is_active = true`,
               [epcs, s.location_path],
-            )
+            ))
           ).rows.map((r) => [r.epc, r]),
         );
         let locationTagReads = 0;
@@ -331,6 +333,16 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
           [id, totalReads, locationTagReads],
         );
         await recomputeSessionCounts(client, id);
+        // After classification, so a recovered asset still shows as "found from lost" in this session
+        const settings = await getMissingSettings(client);
+        const sightings = await recordSightings(client, { companyId: auth.companyId, userId: auth.userId, ip: request.ip }, {
+          device,
+          locationId: s.location_id,
+          sessionId: id,
+          source: 'audit',
+          reads: list.filter((r) => !locTags.has(r.epc)),
+          recover: settings.autoRecoverFromAudit,
+        });
         await client.query(`UPDATE app.devices SET last_sync_at = now() WHERE id = $1`, [device.id]);
         const now = (
           await client.query<{ found_count: number; expected_count: number; found_pct: string; misplaced_count: number; unknown_count: number; found_from_lost_count: number }>(
@@ -341,6 +353,7 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
         return {
           accepted: list.length,
           batch: { ...counts, locationTags: locationTagReads },
+          alerts: sightings.notes,
           session: {
             found: now.found_count,
             expected: now.expected_count,

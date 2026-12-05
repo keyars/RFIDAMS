@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
+import { ageBuckets, ageSql, getMissingSettings } from '../lib/missing-engine.js';
 import { generateDashboardPdf, type DashboardPdfPayload } from '../lib/dashboard-pdf.js';
 import { requireAuth, type AuthSessionContext } from '../middleware/auth.js';
 
@@ -305,14 +306,11 @@ async function loadDashboardSnapshot(
     Math.ceil(Math.max(...auditDays.map((d) => d.found + d.missing), 1) / 2) * 2,
   );
 
-  // 6. Missing assets by age from app.missing_cases
+  // 6. Missing assets by age from app.missing_cases (bucket limits from companies.settings.missing)
+  const buckets = ageBuckets((await getMissingSettings(client)).ageBucketDays);
   const agingRow = (
-    await client.query<{ b0_7: string; b8_30: string; b31_90: string; b90p: string }>(
-      `SELECT
-         count(*) FILTER (WHERE mc.missing_since >= now() - interval '7 days')::text AS b0_7,
-         count(*) FILTER (WHERE mc.missing_since < now() - interval '7 days' AND mc.missing_since >= now() - interval '30 days')::text AS b8_30,
-         count(*) FILTER (WHERE mc.missing_since < now() - interval '30 days' AND mc.missing_since >= now() - interval '90 days')::text AS b31_90,
-         count(*) FILTER (WHERE mc.missing_since < now() - interval '90 days')::text AS b90p
+    await client.query<Record<string, string>>(
+      `SELECT ${buckets.map((b, i) => `count(*) FILTER (WHERE ${ageSql('mc.missing_since', b)})::text AS b${i}`).join(', ')}
        FROM app.missing_cases mc
        JOIN app.assets a ON a.id = mc.asset_id
        WHERE mc.status IN ('missing', 'watching', 'write_off_requested')
@@ -320,12 +318,13 @@ async function loadDashboardSnapshot(
       [filterBranchIds],
     )
   ).rows[0];
-  const ageCounts = [
-    { name: '0–7 days', count: Number(agingRow.b0_7), color: '#FCA5A5', to: '/assets?view=missing&missingAge=0-7' },
-    { name: '8–30 days', count: Number(agingRow.b8_30), color: '#F87171', to: '/assets?view=missing&missingAge=8-30' },
-    { name: '31–90 days', count: Number(agingRow.b31_90), color: '#DC2626', to: '/assets?view=missing&missingAge=31-90' },
-    { name: 'Over 90 days', count: Number(agingRow.b90p), color: '#991B1B', to: '/assets?view=missing&missingAge=90-plus' },
-  ];
+  const ageColors = ['#FCA5A5', '#F87171', '#DC2626', '#991B1B'];
+  const ageCounts = buckets.map((b, i) => ({
+    name: b.label,
+    count: Number(agingRow[`b${i}`]),
+    color: ageColors[Math.min(ageColors.length - 1, Math.round((i * (ageColors.length - 1)) / Math.max(1, buckets.length - 1)))],
+    to: `/assets?view=missing&missingAge=${b.key}`,
+  }));
   const maxAge = Math.max(...ageCounts.map((a) => a.count), 1);
   const aging = ageCounts.map((a) => ({
     name: a.name,

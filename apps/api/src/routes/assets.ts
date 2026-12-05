@@ -6,6 +6,7 @@ import PDFDocument from 'pdfkit';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { toCsvRow } from '../lib/csv.js';
+import { ageSql, parseAgeKey } from '../lib/missing-engine.js';
 import { findMoveFreeze } from '../lib/audit-engine.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 
@@ -383,15 +384,10 @@ export interface FilterClauseResult {
   params: unknown[];
 }
 
-const VALID_TAG_STATES = new Set(['verified', 'tagged', 'printed', 'not_tagged', 'voided']);
+// 'missing' is owned by the Missing module: a case is opened by an approved audit and closed by a read or write-off
+const MISSING_IS_MANAGED = 'The Missing status is set by audits and cleared from the Missing page or a handheld read. It cannot be changed by hand.';
 
-// Same buckets as the Dashboard "Missing assets by age" widget (based on open missing_cases.missing_since)
-const MISSING_AGE_SQL: Record<string, string> = {
-  '0-7': `mc.missing_since >= now() - interval '7 days'`,
-  '8-30': `mc.missing_since < now() - interval '7 days' AND mc.missing_since >= now() - interval '30 days'`,
-  '31-90': `mc.missing_since < now() - interval '30 days' AND mc.missing_since >= now() - interval '90 days'`,
-  '90-plus': `mc.missing_since < now() - interval '90 days'`,
-};
+const VALID_TAG_STATES = new Set(['verified', 'tagged', 'printed', 'not_tagged', 'voided']);
 
 function parseUuidList(raw: string | string[] | undefined): string[] {
   if (!raw) return [];
@@ -466,9 +462,10 @@ export function buildAssetFilters(
       clauses.push(`a.warranty_end BETWEEN current_date AND current_date + ${push(days)}::int`);
     }
   }
-  if (query.missingAge && MISSING_AGE_SQL[query.missingAge]) {
+  const ageBucket = query.missingAge ? parseAgeKey(query.missingAge) : null;
+  if (ageBucket) {
     clauses.push(
-      `EXISTS (SELECT 1 FROM app.missing_cases mc WHERE mc.asset_id = a.id AND mc.status IN ('missing', 'watching', 'write_off_requested') AND ${MISSING_AGE_SQL[query.missingAge]})`,
+      `EXISTS (SELECT 1 FROM app.missing_cases mc WHERE mc.asset_id = a.id AND mc.status IN ('missing', 'watching', 'write_off_requested') AND ${ageSql('mc.missing_since', ageBucket)})`,
     );
   }
   if (query.subCategoryId && isUuid(query.subCategoryId)) {
@@ -1992,6 +1989,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
       }
 
       const d = parsed.data;
+      if (d.status === 'missing') return reply.status(409).send({ error: MISSING_IS_MANAGED });
       const ip = request.ip || null;
       const costVal = cleanOptionalNumber(d.cost);
       const salvageVal = cleanOptionalNumber(d.salvageValue);
@@ -2188,9 +2186,10 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               name: string;
               branch_id: string;
               location_id: string;
+              status: string;
               custom: Record<string, unknown>;
               version: number;
-            }>(`SELECT id, asset_code, name, branch_id, location_id, custom, version FROM app.assets WHERE ${whereMatch}`, [
+            }>(`SELECT id, asset_code, name, branch_id, location_id, status, custom, version FROM app.assets WHERE ${whereMatch}`, [
               rawParam,
             ]);
             const cur = curRes.rows[0];
@@ -2201,6 +2200,10 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 new Error('This asset was modified by someone else. Reload and try again.'),
                 { statusCode: 409 },
               );
+            }
+
+            if (d.status && d.status !== cur.status && (d.status === 'missing' || cur.status === 'missing')) {
+              throw Object.assign(new Error(MISSING_IS_MANAGED), { statusCode: 409 });
             }
 
             // Capture human-readable BEFORE snapshot for field-level timeline diffing
@@ -2719,6 +2722,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             scopePaths: auth.scopePaths,
           },
           async (client) => {
+            if (d.status) {
+              const blocked =
+                d.status === 'missing' ||
+                (await client.query(`SELECT 1 FROM app.assets WHERE id = ANY($1::uuid[]) AND status = 'missing' LIMIT 1`, [d.ids])).rowCount;
+              if (blocked) throw Object.assign(new Error(MISSING_IS_MANAGED), { statusCode: 409 });
+            }
             let targetBranchId: string | null = null;
             if (d.locationId) {
               const locRes = await client.query<{ branch_id: string }>(
