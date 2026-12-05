@@ -7,7 +7,7 @@ import { whyCannotDecide } from '../lib/approvals.js';
 import { AuditHttpError } from '../lib/audit-engine.js';
 import { elevated } from '../lib/missing-engine.js';
 import { getOperationsSettings } from '../lib/operations-engine.js';
-import { actorOf, approverOf, idParam, likeTerm, parse, requireBranch, tenant } from '../lib/operations-http.js';
+import { actorOf, approverOf, idParam, likeTerm, parse, requireBranch, tenant, branchesInView } from '../lib/operations-http.js';
 import { cancelTransfer, createTransfer, decideTransfer, loadTransfer, resolveDiscrepancy, type TransferRow } from '../lib/transfers.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 import { visibleTransfer } from './operations.js';
@@ -257,7 +257,7 @@ export async function registerTransferRoutes(app: FastifyInstance) {
                   count(*) FILTER (WHERE received_at >= date_trunc('month', now()))::int AS received,
                   COALESCE(sum(item_count - discrepancy_count) FILTER (WHERE received_at >= date_trunc('month', now())), 0)::int AS received_assets
              FROM app.transfers t WHERE ${visibleTransfer('t', '$1')}`,
-          [auth.scopeAll ? null : auth.branchIds, settings.transferOverdueDays],
+          [branchesInView(auth, q.branchId), settings.transferOverdueDays],
         )
       ).rows[0];
       return {

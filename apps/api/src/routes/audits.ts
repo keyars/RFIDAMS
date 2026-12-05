@@ -718,9 +718,11 @@ export async function registerAuditRoutes(app: FastifyInstance) {
              FROM app.audit_plans p
              LEFT JOIN app.users u ON u.id = p.default_assignee_user_id
              LEFT JOIN app.audit_tasks t ON t.plan_id = p.id
+              AND ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM app.locations tl WHERE tl.id = t.location_id AND tl.branch_id = $2))
+            WHERE $2::uuid IS NULL OR EXISTS (SELECT 1 FROM unnest(p.location_scope) scope JOIN app.locations bl ON bl.path <@ scope WHERE bl.branch_id = $2)
             GROUP BY p.id, u.full_name
             ORDER BY CASE p.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END, p.name`,
-          [today],
+          [today, isUuid((request.query as { branch?: string }).branch) ? (request.query as { branch?: string }).branch : null],
         )
       ).rows;
       return {
@@ -1071,7 +1073,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
   // ---- Full audit board ----
   app.get('/api/audits/board', { preHandler: read }, async (request) => {
     const auth = request.auth!;
-    const { planId } = request.query as { planId?: string };
+    const { planId, branch } = request.query as { planId?: string; branch?: string };
     const canFin = auth.permissions.includes('asset.view_financial');
     return withTenantContext(tenant(auth), async (client) => {
       const plans = (
@@ -1111,10 +1113,10 @@ export async function registerAuditRoutes(app: FastifyInstance) {
              JOIN app.locations l ON l.id = t.location_id
              JOIN app.branches b ON b.id = l.branch_id
              LEFT JOIN app.scan_sessions s ON s.id = t.latest_session_id
-            WHERE t.plan_id = $1 AND t.status NOT IN ('cancelled', 're_audit')
+            WHERE t.plan_id = $1 AND t.status NOT IN ('cancelled', 're_audit') AND ($2::uuid IS NULL OR b.id = $2)
             GROUP BY b.id, b.name
             ORDER BY b.name`,
-          [chosen.id],
+          [chosen.id, isUuid(branch) ? branch : null],
         )
       ).rows;
       const branches = rows.map((r) => ({

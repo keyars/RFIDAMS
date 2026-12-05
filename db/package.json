@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "seed:operations": "tsx src/operations-samples.ts",
+    "seed:reports": "tsx src/report-samples.ts",
     "check:operations": "tsx src/check-operations.ts"
   },
   "dependencies": {

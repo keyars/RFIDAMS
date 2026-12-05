@@ -10,7 +10,7 @@ import {
 } from '../lib/maintenance.js';
 import { elevated } from '../lib/missing-engine.js';
 import { getOperationsSettings, loadAssets, unavailableReason } from '../lib/operations-engine.js';
-import { actorOf, idParam, likeTerm, parse, tenant } from '../lib/operations-http.js';
+import { actorOf, idParam, likeTerm, parse, tenant, branchesInView } from '../lib/operations-http.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 
 /** Web API for maintenance: due list, schedules, service visits and records, contracts and files. */
@@ -189,6 +189,7 @@ export async function registerMaintenanceRoutes(app: FastifyInstance) {
     const money_ = auth.permissions.includes('asset.view_financial');
     return withTenantContext(tenant(auth), async (client) => {
       const settings = await getOperationsSettings(client);
+      const view = branchesInView(auth, q.branchId);
       const k = (
         await client.query<{ week: number; under_contract: number; overdue: number; oldest: number | null }>(
           `SELECT count(*) FILTER (WHERE d.next_due_date BETWEEN current_date AND current_date + $1::int)::int AS week,
@@ -199,17 +200,18 @@ export async function registerMaintenanceRoutes(app: FastifyInstance) {
              FROM app.maintenance_due d
              JOIN app.maintenance_schedules s ON s.id = d.schedule_id AND s.is_active
              JOIN app.assets a ON a.id = d.asset_id AND a.is_active
-            WHERE d.next_due_date <= current_date + $1::int`,
-          [settings.maintenanceDueSoonDays],
+            WHERE d.next_due_date <= current_date + $1::int AND ($2::uuid[] IS NULL OR a.branch_id = ANY($2))`,
+          [settings.maintenanceDueSoonDays, view],
         )
       ).rows[0];
-      const away = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.maintenance_logs m JOIN app.assets a ON a.id = m.asset_id AND a.is_active WHERE m.state = 'open'`)).rows[0].n;
+      const away = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.maintenance_logs m JOIN app.assets a ON a.id = m.asset_id AND a.is_active WHERE m.state = 'open' AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1))`, [view])).rows[0].n;
       const cost = money_
         ? (
             await client.query<{ v: number; c: string }>(
               `SELECT COALESCE(sum(m.cost), 0)::float AS v, (SELECT base_currency FROM app.companies LIMIT 1) AS c
                  FROM app.maintenance_logs m JOIN app.assets a ON a.id = m.asset_id
-                WHERE m.state = 'done' AND m.performed_on >= date_trunc('year', current_date)`,
+                WHERE m.state = 'done' AND m.performed_on >= date_trunc('year', current_date) AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1))`,
+              [view],
             )
           ).rows[0]
         : null;

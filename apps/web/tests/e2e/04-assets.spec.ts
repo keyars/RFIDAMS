@@ -15,7 +15,9 @@ test.describe('04 · Live PostgreSQL Asset Register, Facet Counts, Bulk Bar & Ex
     await waitForFonts(page);
 
     // 1. Live PostgreSQL register counts, header Print tags (ZPL) link & rows loaded
-    await expect(page.getByRole('tab', { name: /All assets/i })).toContainText(/105,0\d\d/, {
+    // Expected figure comes from the same API the page reads, so added data does not break the test
+    const { counts } = await (await page.request.get('/api/assets?pageSize=1')).json();
+    await expect(page.getByRole('tab', { name: /All assets/i })).toContainText(counts.all.toLocaleString('en-US'), {
       timeout: 10_000,
     });
     await expect(page.getByRole('tab', { name: /Deleted/i })).toBeVisible();
@@ -92,7 +94,7 @@ test.describe('04 · Live PostgreSQL Asset Register, Facet Counts, Bulk Bar & Ex
 
     await page.getByRole('button', { name: 'Clear filters' }).click();
     await expect(page.getByTestId('active-filter-pills')).toHaveCount(0);
-    await expect(page.getByText(/of 105,0\d\d assets/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(`of ${counts.all.toLocaleString('en-US')} assets`)).toBeVisible({ timeout: 10_000 });
 
     // 2b. Selecting rows reveals restored Navy Bulk Actions Bar & passes axe-core
     await page.locator('tbody tr input[type="checkbox"]').first().check();

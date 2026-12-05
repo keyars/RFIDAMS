@@ -5,6 +5,7 @@ import { withTenantContext } from '../db.js';
 import { chainFor, whyCannotDecide } from '../lib/approvals.js';
 import { addDays, AuditHttpError, expectedCountFor, todayIso, type ActorContext } from '../lib/audit-engine.js';
 import { toCsvRow } from '../lib/csv.js';
+import { branchesInView, viewBranch } from '../lib/operations-http.js';
 import {
   ACTIVE_WATCHLIST,
   ageBuckets,
@@ -209,9 +210,10 @@ const watchEditable = (auth: AuthSessionContext, w: WatchlistRow) =>
   auth.permissions.includes('missing.manage') &&
   (auth.scopeAll || (w.push_branch_ids.length > 0 && w.push_branch_ids.every((b) => auth.branchIds.includes(b))));
 
-async function visibleWatchlists(client: PoolClient, auth: AuthSessionContext): Promise<WatchlistRow[]> {
+async function visibleWatchlists(client: PoolClient, auth: AuthSessionContext, branch: string | null = null): Promise<WatchlistRow[]> {
   const rows = (await client.query<WatchlistRow>(`SELECT ${WATCHLIST_COLS} FROM app.watchlists w ORDER BY w.is_active DESC, w.created_at DESC`)).rows;
-  return rows.filter((w) => watchVisible(auth, w));
+  // With a branch picked: the lists that reach its handhelds (no push branches means every branch)
+  return rows.filter((w) => watchVisible(auth, w) && (!branch || w.push_branch_ids.length === 0 || w.push_branch_ids.includes(branch)));
 }
 
 async function ruleText(client: PoolClient, w: WatchlistRow, matched: number): Promise<string> {
@@ -265,7 +267,7 @@ async function matchCount(client: PoolClient, mode: 'assets' | 'filter', assetId
 // ---------------------------------------------------------------------------
 // Write-off list
 // ---------------------------------------------------------------------------
-async function listWriteOffs(client: PoolClient, auth: AuthSessionContext, id?: string) {
+async function listWriteOffs(client: PoolClient, auth: AuthSessionContext, id?: string, branch: string | null = null) {
   const rows = (
     await client.query<{
       id: string; disposal_code: string; asset_ids: string[]; status: string; book_value_total: string | null; currency: string | null;
@@ -281,9 +283,10 @@ async function listWriteOffs(client: PoolClient, auth: AuthSessionContext, id?: 
          LEFT JOIN app.branches b ON b.id = d.branch_id
          LEFT JOIN app.lookup_values lv ON lv.list_type = 'write_off_reason' AND lv.code = d.reason_code
         WHERE d.method = 'write_off' AND ($1::boolean OR d.branch_id = ANY($2::uuid[])) AND ($3::uuid IS NULL OR d.id = $3)
+          AND ($4::uuid IS NULL OR d.branch_id = $4)
         ORDER BY d.created_at DESC
         LIMIT 200`,
-      [auth.scopeAll, auth.branchIds, id ?? null],
+      [auth.scopeAll, auth.branchIds, id ?? null, branch],
     )
   ).rows;
   if (rows.length === 0) return [];
@@ -421,7 +424,8 @@ export async function registerMissingRoutes(app: FastifyInstance) {
           await client.query<{ id: string; name: string; n: number; value: string }>(
             `SELECT b.id, b.name, count(*)::int AS n, COALESCE(sum(mc.book_value), 0)::text AS value
                FROM app.missing_cases mc JOIN app.assets a ON a.id = mc.asset_id JOIN app.branches b ON b.id = a.branch_id
-              WHERE mc.status IN ${OPEN_CASE} GROUP BY b.id, b.name ORDER BY n DESC, b.name`,
+              WHERE mc.status IN ${OPEN_CASE} AND ($1::uuid IS NULL OR a.branch_id = $1) GROUP BY b.id, b.name ORDER BY n DESC, b.name`,
+            [branch],
           )
         ).rows;
         const hits = (
@@ -432,20 +436,23 @@ export async function registerMissingRoutes(app: FastifyInstance) {
                JOIN app.assets a ON a.id = h.asset_id AND a.is_active
                JOIN app.watchlists w ON w.id = h.watchlist_id
                LEFT JOIN app.devices d ON d.id = h.device_id
+              WHERE $1::uuid IS NULL OR a.branch_id = $1
               ORDER BY h.seen_at DESC LIMIT 6`,
+            [branch],
           )
         ).rows;
-        const lists = await visibleWatchlists(client, auth);
+        const lists = await visibleWatchlists(client, auth, branch);
         const writeOffs = (
           await client.query<{ n: number }>(
-            `SELECT count(*)::int AS n FROM app.disposals WHERE method = 'write_off' AND ($1::boolean OR branch_id = ANY($2::uuid[]))`,
-            [auth.scopeAll, auth.branchIds],
+            `SELECT count(*)::int AS n FROM app.disposals WHERE method = 'write_off' AND ($1::uuid[] IS NULL OR branch_id = ANY($1))`,
+            [branchesInView(auth, branch)],
           )
         ).rows[0].n;
         const recAll = (
           await client.query<{ n: number }>(
             `SELECT count(*)::int AS n FROM app.missing_cases mc JOIN app.assets a ON a.id = mc.asset_id
-              WHERE mc.status = 'recovered' AND mc.recovered_at >= date_trunc('month', current_date)`,
+              WHERE mc.status = 'recovered' AND mc.recovered_at >= date_trunc('month', current_date) AND ($1::uuid IS NULL OR a.branch_id = $1)`,
+            [branch],
           )
         ).rows[0].n;
         const openAll = byBranch.reduce((s, r) => s + r.n, 0);
@@ -696,21 +703,22 @@ export async function registerMissingRoutes(app: FastifyInstance) {
   // ---- Watchlists ----
   app.get('/api/missing/watchlists', { preHandler: read }, async (request, reply) => {
     const auth = request.auth!;
+    const branch = viewBranch(request.query);
     try {
       return await withTenantContext(tenant(auth), async (client) => {
-        const lists = await visibleWatchlists(client, auth);
+        const lists = await visibleWatchlists(client, auth, branch);
         const devices = (await client.query<{ branch_id: string; n: number }>(`SELECT branch_id, count(*)::int AS n FROM app.devices WHERE status = 'active' GROUP BY 1`)).rows;
         const items = [];
         for (const w of lists) {
-          const assets = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.watchlists w ${WATCHLIST_ASSETS('w', 'a')} WHERE w.id = $1`, [w.id])).rows[0].n;
-          const found = (await client.query<{ n: number }>(`SELECT count(DISTINCT h.asset_id)::int AS n FROM app.watchlist_hits h JOIN app.assets a ON a.id = h.asset_id WHERE h.watchlist_id = $1`, [w.id])).rows[0].n;
+          const assets = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.watchlists w ${WATCHLIST_ASSETS('w', 'a')} WHERE w.id = $1 AND ($2::uuid IS NULL OR a.branch_id = $2)`, [w.id, branch])).rows[0].n;
+          const found = (await client.query<{ n: number }>(`SELECT count(DISTINCT h.asset_id)::int AS n FROM app.watchlist_hits h JOIN app.assets a ON a.id = h.asset_id WHERE h.watchlist_id = $1 AND ($2::uuid IS NULL OR a.branch_id = $2)`, [w.id, branch])).rows[0].n;
           items.push({
             id: w.id,
             name: w.name,
             mode: w.mode,
             rule: await ruleText(client, w, assets),
             assets,
-            handhelds: devices.filter((d) => w.push_branch_ids.length === 0 || w.push_branch_ids.includes(d.branch_id)).reduce((s, d) => s + d.n, 0),
+            handhelds: devices.filter((d) => (!branch || d.branch_id === branch) && (w.push_branch_ids.length === 0 || w.push_branch_ids.includes(d.branch_id))).reduce((s, d) => s + d.n, 0),
             found,
             status: !w.is_active ? 'Stopped' : w.expired ? 'Expired' : 'Active',
             createdAt: w.created_at,
@@ -823,7 +831,7 @@ export async function registerMissingRoutes(app: FastifyInstance) {
   app.get('/api/missing/writeoffs', { preHandler: read }, async (request, reply) => {
     const auth = request.auth!;
     try {
-      return await withTenantContext(tenant(auth), async (client) => ({ items: await listWriteOffs(client, auth) }));
+      return await withTenantContext(tenant(auth), async (client) => ({ items: await listWriteOffs(client, auth, undefined, viewBranch(request.query)) }));
     } catch (err) {
       return fail(reply, err);
     }
@@ -982,13 +990,13 @@ export async function registerMissingRoutes(app: FastifyInstance) {
             ...r.items.map((x) => [x.assetCode, x.name, x.foundAt ?? '', x.how, x.daysMissing, new Date(x.recoveredAt).toISOString(), x.device ?? '', x.by ?? '', x.note ?? '']),
           ];
         } else if (tab === 'write-offs') {
-          const items = await listWriteOffs(client, auth);
+          const items = await listWriteOffs(client, auth, undefined, viewBranch(request.query));
           out = [
             ['Request', 'Branch', 'Requested by', 'Date', 'Assets', ...(value ? ['Book value'] : []), 'Reason', 'Status'],
             ...items.map((x) => [x.code, x.branchName ?? '', x.requestedBy, new Date(x.createdAt).toISOString(), x.assets.map((a) => a.assetCode).join(' '), ...(value ? [x.bookValue] : []), x.reason, x.statusLabel]),
           ];
         } else {
-          const lists = await visibleWatchlists(client, auth);
+          const lists = await visibleWatchlists(client, auth, viewBranch(request.query));
           out = [['Watchlist', 'Type', 'Stops after', 'Active', 'Created']];
           for (const w of lists) out.push([w.name, w.mode === 'assets' ? 'Fixed list' : 'Filter', w.stop_after ?? '', w.is_active && !w.expired ? 'Yes' : 'No', w.created_at.toISOString()]);
         }

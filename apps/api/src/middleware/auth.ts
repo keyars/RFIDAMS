@@ -50,8 +50,20 @@ export async function loadSessionContext(sessionId: string): Promise<AuthSession
     return null;
   }
 
+  const ctx = await loadUserContext(sess.company_id, sess.user_id, sessionId);
+  if (ctx) {
+    // Update last_seen_at softly
+    await withTenantContext({ companyId: sess.company_id, userId: sess.user_id, scopeAll: true }, (client) =>
+      client.query(`UPDATE app.sessions SET last_seen_at = now() WHERE id = $1`, [sessionId]),
+    );
+  }
+  return ctx;
+}
+
+/** A user's current role, permissions and branch scope. Used for requests and for background work on their behalf. */
+export async function loadUserContext(companyId: string, userId: string, sessionId = ''): Promise<AuthSessionContext | null> {
   return withTenantContext(
-    { companyId: sess.company_id, userId: sess.user_id, scopeAll: true },
+    { companyId, userId, scopeAll: true },
     async (client) => {
       const userRes = await client.query<{
         id: string;
@@ -70,7 +82,7 @@ export async function loadSessionContext(sessionId: string): Promise<AuthSession
            JOIN app.companies c ON c.id = u.company_id
            JOIN app.roles r ON r.id = u.role_id
           WHERE u.id = $1`,
-        [sess.user_id],
+        [userId],
       );
       const u = userRes.rows[0];
       if (!u || u.status !== 'active') return null;
@@ -103,9 +115,6 @@ export async function loadSessionContext(sessionId: string): Promise<AuthSession
       const scopePaths = scopeRes.rows
         .map((r) => r.location_path)
         .filter((x): x is string => Boolean(x));
-
-      // Update last_seen_at softly
-      await client.query(`UPDATE app.sessions SET last_seen_at = now() WHERE id = $1`, [sessionId]);
 
       return {
         sessionId,

@@ -530,7 +530,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
           const assetCountsRes = await client.query<{ location_id: string; cnt: number }>(
             `SELECT location_id, count(*)::int AS cnt
                FROM app.assets
-              WHERE is_active = true
+              WHERE is_active = true AND status <> 'disposed'
                 AND ($1::uuid IS NULL OR branch_id = $1::uuid)
               GROUP BY location_id`,
             [filterBranch],
@@ -753,7 +753,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
           const assetCountsRes = await client.query<{ location_id: string; cnt: number }>(
             `SELECT location_id, count(*)::int AS cnt
                FROM app.assets
-              WHERE is_active = true
+              WHERE is_active = true AND status <> 'disposed'
                 AND ($1::uuid IS NULL OR branch_id = $1::uuid)
               GROUP BY location_id`,
             [filterBranch],
@@ -1552,11 +1552,11 @@ export async function registerLocationRoutes(app: FastifyInstance) {
                location_id,
                count(*)::int AS total,
                count(*) FILTER (WHERE tag_state IN ('tagged', 'verified'))::int AS tagged,
-               count(*) FILTER (WHERE tag_state = 'not_tagged')::int AS not_tagged,
+               count(*) FILTER (WHERE tag_state NOT IN ('tagged', 'verified'))::int AS not_tagged,
                count(*) FILTER (WHERE status = 'missing')::int AS missing,
                COALESCE(SUM(cost) FILTER (WHERE status = 'missing'), 0)::text AS missing_value
              FROM app.assets
-             WHERE is_active = true
+             WHERE is_active = true AND status <> 'disposed'
                AND location_path <@ $1::ltree
              GROUP BY location_id`,
             [loc.path],

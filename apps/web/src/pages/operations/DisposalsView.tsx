@@ -1,3 +1,4 @@
+import { useBranchFilter } from '../../context/BranchContext';
 import { useState } from 'react';
 import { EmptyState } from '../../components/feedback/EmptyState';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
@@ -19,6 +20,7 @@ const STATUSES = [
 export const disposalParams = (f: DisposalFilters) => ({ ...(f.status !== 'all' && { status: f.status }), ...(f.branchId && { branchId: f.branchId }), ...(f.q.trim() && { q: f.q.trim() }) });
 
 export function DisposalsView({ options, filters, onFilters, tick, onOpen }: { options: OpsOptions; filters: DisposalFilters; onFilters: (f: DisposalFilters) => void; tick: number; onOpen: (id: string) => void }) {
+  const { canViewAll } = useBranchFilter();
   const [page, setPage] = useState(1);
   const query = new URLSearchParams({ ...disposalParams(filters), page: String(page) }).toString();
   const { data, error, reload } = useLoad(() => api<DisposalList>(`/api/operations/disposals?${query}`), query, tick);
@@ -62,7 +64,7 @@ export function DisposalsView({ options, filters, onFilters, tick, onOpen }: { o
             {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <select aria-label="Filter by branch" value={filters.branchId} onChange={(e) => set({ branchId: e.target.value })} style={inputStyle}>
-            <option value="">All branches</option>
+            {canViewAll && <option value="">All branches</option>}
             {options.branches.filter((b) => b.inScope).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </div>

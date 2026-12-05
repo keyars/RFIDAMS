@@ -22,6 +22,7 @@ import { AuditResultPage } from './pages/audits/AuditResultPage';
 import { MissingPage } from './pages/missing/MissingPage';
 import { OperationsPage } from './pages/operations/OperationsPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
+import { PrintView } from './pages/reports/PrintView';
 import { DevicesPage } from './pages/devices/DevicesPage';
 import { UsersPage } from './pages/users/UsersPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
@@ -80,6 +81,7 @@ export function App() {
                   <Route path="/reports/saved" element={<ReportsPage />} />
                   <Route path="/reports/exports" element={<ReportsPage />} />
                   <Route path="/reports/:key" element={<ReportsPage />} />
+                  <Route path="/reports/:key/print" element={<PrintView />} />
 
                   {/* Administration */}
                   <Route path="/devices" element={<Navigate to="/devices/handhelds" replace />} />

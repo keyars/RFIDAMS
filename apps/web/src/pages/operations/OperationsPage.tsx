@@ -5,6 +5,7 @@ import { CardSkeleton, TableSkeleton } from '../../components/feedback/Skeleton'
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { useAuth } from '../../context/AuthContext';
+import { useBranchFilter } from '../../context/BranchContext';
 import { Notice, primaryBtn, secondaryBtn } from '../audits/auditsUi';
 import { checkoutParams, CheckoutsView, type CheckoutFilters } from './CheckoutsView';
 import { ClearanceModal } from './ClearanceModal';
@@ -35,12 +36,26 @@ export function OperationsPage() {
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [modal, setModal] = useState<{ kind: 'transfer' } | { kind: 'clearance'; employeeId: string | null } | { kind: 'schedule' } | { kind: 'disposal'; id: string | null } | { kind: 'rules' } | null>(null);
   const [optionsTick, setOptionsTick] = useState(0);
-  const [disposalFilters, setDisposalFilters] = useState<DisposalFilters>({ status: 'all', branchId: '', q: '' });
-  const [maintenanceFilters, setMaintenanceFilters] = useState<MaintenanceFilters>({ status: 'all', branchId: '', q: '' });
-  const [checkoutFilters, setCheckoutFilters] = useState<CheckoutFilters>({ status: 'all', branchId: '', q: '' });
-  const [filters, setFilters] = useState<TransferFilters>({ status: 'all', branchId: '', q: '' });
+  const { branchId, setBranch } = useBranchFilter();
+  const [disposalState, setDisposalState] = useState<DisposalFilters>({ status: 'all', branchId: '', q: '' });
+  const [maintenanceState, setMaintenanceState] = useState<MaintenanceFilters>({ status: 'all', branchId: '', q: '' });
+  const [checkoutState, setCheckoutState] = useState<CheckoutFilters>({ status: 'all', branchId: '', q: '' });
+  const [transferState, setTransferState] = useState<TransferFilters>({ status: 'all', branchId: '', q: '' });
 
-  const summary = useLoad(() => api<OpsSummary>('/api/operations/summary'), 'summary', tick);
+  // The branch always comes from the top bar; a tab's own branch dropdown changes the top bar
+  const branched = <F extends { branchId: string }>(state: F, setState: (f: F) => void): [F, (f: F) => void] => [
+    { ...state, branchId },
+    (next) => {
+      if (next.branchId !== branchId) setBranch(next.branchId);
+      setState(next);
+    },
+  ];
+  const [filters, setFilters] = branched(transferState, setTransferState);
+  const [checkoutFilters, setCheckoutFilters] = branched(checkoutState, setCheckoutState);
+  const [maintenanceFilters, setMaintenanceFilters] = branched(maintenanceState, setMaintenanceState);
+  const [disposalFilters, setDisposalFilters] = branched(disposalState, setDisposalState);
+
+  const summary = useLoad(() => api<OpsSummary>(`/api/operations/summary${branchId ? `?branchId=${branchId}` : ''}`), `summary:${branchId}`, tick);
   const options = useLoad(() => api<OpsOptions>('/api/operations/options'), 'options', optionsTick);
 
   // Handheld scans change these screens, so they refresh while open
@@ -127,9 +142,10 @@ export function OperationsPage() {
       ) : transferId ? (
         <TransferDetailView key={transferId} id={transferId} tick={tick} onChanged={changed} />
       ) : tab === 'transfers' ? (
-        <TransfersView options={options.data} filters={filters} onFilters={setFilters} tick={tick} />
+        <TransfersView key={branchId} options={options.data} filters={filters} onFilters={setFilters} tick={tick} />
       ) : tab === 'check-outs' ? (
         <CheckoutsView
+          key={branchId}
           options={options.data}
           filters={checkoutFilters}
           onFilters={setCheckoutFilters}
@@ -140,6 +156,7 @@ export function OperationsPage() {
         />
       ) : tab === 'maintenance' ? (
         <MaintenanceView
+          key={branchId}
           options={options.data}
           filters={maintenanceFilters}
           onFilters={setMaintenanceFilters}
@@ -148,7 +165,7 @@ export function OperationsPage() {
           onChanged={changed}
         />
       ) : (
-        <DisposalsView options={options.data} filters={disposalFilters} onFilters={setDisposalFilters} tick={tick} onOpen={(id) => setModal({ kind: 'disposal', id })} />
+        <DisposalsView key={branchId} options={options.data} filters={disposalFilters} onFilters={setDisposalFilters} tick={tick} onOpen={(id) => setModal({ kind: 'disposal', id })} />
       )}
 
       {modal?.kind === 'disposal' && modal.id && <DisposalModal id={modal.id} onClose={close} onChanged={changed} />}

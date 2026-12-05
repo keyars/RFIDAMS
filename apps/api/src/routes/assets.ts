@@ -429,8 +429,13 @@ export function buildAssetFilters(
     clauses.push(`a.is_active = false AND a.status <> 'reverted'`);
   } else {
     clauses.push(`a.is_active = true`);
+    // Disposed assets stay on record but are not part of the register's lists and totals.
+    // Searching, picking by id or filtering on the status still finds them.
+    if (query.status !== 'disposed' && !query.q?.trim() && !query.ids?.length) {
+      clauses.push(`a.status <> 'disposed'`);
+    }
     if (query.view === 'untagged') {
-      clauses.push(`a.tag_state = 'not_tagged'`);
+      clauses.push(`a.tag_state NOT IN ('tagged', 'verified')`);
     } else if (query.view === 'missing') {
       clauses.push(`a.status = 'missing'`);
     } else if (query.view === 'checked-out') {
@@ -896,10 +901,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               missing: string;
               checked_out: string;
               deleted: string;
+              disposed: string;
             }>(
               `SELECT
-                 count(*) FILTER (WHERE is_active = true)::text AS all_active,
-                 count(*) FILTER (WHERE is_active = true AND tag_state = 'not_tagged')::text AS untagged,
+                 count(*) FILTER (WHERE is_active = true AND status <> 'disposed')::text AS all_active,
+                 count(*) FILTER (WHERE is_active = true AND status <> 'disposed' AND tag_state NOT IN ('tagged', 'verified'))::text AS untagged,
+                 count(*) FILTER (WHERE is_active = true AND status = 'disposed')::text AS disposed,
                  count(*) FILTER (WHERE is_active = true AND status = 'missing')::text AS missing,
                  count(*) FILTER (WHERE is_active = true AND status = 'checked_out')::text AS checked_out,
                  count(*) FILTER (WHERE is_active = false AND status <> 'reverted')::text AS deleted
@@ -969,6 +976,8 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           ).rows;
 
           const catCountMap = new Map<string, number>();
+          // The facet scope leaves disposed assets out, so their status count comes from the tab counts
+          const disposedCount = Number(countsRes.disposed);
           const locCountMap = new Map<string, number>();
           const mfgCountMap = new Map<string, number>();
           const vendorCountMap = new Map<string, number>();
@@ -1065,7 +1074,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             statuses: VALID_STATUSES.map((v) => ({
               value: v,
               label: formatStatusLabel(v),
-              count: statusMap.get(v) ?? 0,
+              count: v === 'disposed' && (qs.view ?? 'all') === 'all' ? disposedCount : (statusMap.get(v) ?? 0),
             })),
           };
 

@@ -602,7 +602,7 @@ export function AssetsPage() {
     if (categoryId) qs.set('categoryId', categoryId);
     if (departmentId) qs.set('departmentId', departmentId);
     if (tagState !== 'all') qs.set('tagState', tagState);
-    else if (activeView === 'untagged') qs.set('tagState', 'not_tagged');
+    else if (activeView === 'untagged') qs.set('tagState', 'not_tagged,printed');
     if (debouncedQ) qs.set('q', debouncedQ);
     const str = qs.toString();
     return str ? `/tags/print?${str}` : '/tags/print';

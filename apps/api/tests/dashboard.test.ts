@@ -59,7 +59,7 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
   const registerCount = async (branchCode?: string) => {
     const r = await pool.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM app.assets a JOIN app.branches b ON b.id = a.branch_id
-        WHERE a.is_active AND a.company_id = (SELECT company_id FROM app.users WHERE email = $1) AND ($2::text IS NULL OR b.code = $2)`,
+        WHERE a.is_active AND a.status <> 'disposed' AND a.company_id = (SELECT company_id FROM app.users WHERE email = $1) AND ($2::text IS NULL OR b.code = $2)`,
       [DEV_ACCOUNTS[0].email, branchCode ?? null],
     );
     return r.rows[0].n.toLocaleString('en-US');

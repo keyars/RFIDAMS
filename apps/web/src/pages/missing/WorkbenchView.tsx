@@ -1,3 +1,4 @@
+import { useBranchFilter } from '../../context/BranchContext';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/feedback/EmptyState';
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export function WorkbenchView({ summary, options, branchId, onBranch, reloadKey, filters, onFilters, selected, onSelected, onAction }: Props) {
+  const { canViewAll } = useBranchFilter();
   const [data, setData] = useState<{ items: MissingCase[]; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -121,7 +123,7 @@ export function WorkbenchView({ summary, options, branchId, onBranch, reloadKey,
               <option value="code">Asset code</option>
             </select>
             <select aria-label="Filter by branch" value={branchId} onChange={(e) => onBranch(e.target.value)} style={inputStyle}>
-              <option value="">All branches</option>
+              {canViewAll && <option value="">All branches</option>}
               {options.branches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}

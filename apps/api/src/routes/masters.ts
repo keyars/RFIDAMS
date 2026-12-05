@@ -987,7 +987,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               `SELECT category_id, count(*)::int AS cnt FROM app.sub_categories WHERE is_active = true GROUP BY category_id`,
             );
             const assetCntRes = await client.query<{ category_id: string; cnt: number }>(
-              `SELECT category_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true GROUP BY category_id`,
+              `SELECT category_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND status <> 'disposed' GROUP BY category_id`,
             );
             const cfRes = await client.query<{
               id: string;
@@ -1096,7 +1096,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                 ORDER BY c.sort_order ASC, sc.sort_order ASC, sc.name ASC`,
             );
             const assetCntRes = await client.query<{ sub_category_id: string; cnt: number }>(
-              `SELECT sub_category_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND sub_category_id IS NOT NULL GROUP BY sub_category_id`,
+              `SELECT sub_category_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND status <> 'disposed' AND sub_category_id IS NOT NULL GROUP BY sub_category_id`,
             );
             const cfRes = await client.query<{
               id: string;
@@ -1193,7 +1193,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               `SELECT manufacturer_id, count(*)::int AS cnt FROM app.models WHERE is_active = true GROUP BY manufacturer_id`,
             );
             const assetCnt = await client.query<{ manufacturer_id: string; cnt: number }>(
-              `SELECT manufacturer_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND manufacturer_id IS NOT NULL GROUP BY manufacturer_id`,
+              `SELECT manufacturer_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND status <> 'disposed' AND manufacturer_id IS NOT NULL GROUP BY manufacturer_id`,
             );
             const mMap = new Map(modelCnt.rows.map((r) => [r.manufacturer_id, r.cnt]));
             const aMap = new Map(assetCnt.rows.map((r) => [r.manufacturer_id, r.cnt]));
@@ -1243,7 +1243,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                 ORDER BY mfg.name ASC, m.name ASC`,
             );
             const assetCnt = await client.query<{ model_id: string; cnt: number }>(
-              `SELECT model_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND model_id IS NOT NULL GROUP BY model_id`,
+              `SELECT model_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND status <> 'disposed' AND model_id IS NOT NULL GROUP BY model_id`,
             );
             const aMap = new Map(assetCnt.rows.map((r) => [r.model_id, r.cnt]));
             const items = rowsRes.rows
@@ -1295,7 +1295,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                 ORDER BY name ASC`,
             );
             const assetCnt = await client.query<{ vendor_id: string; cnt: number }>(
-              `SELECT vendor_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND vendor_id IS NOT NULL GROUP BY vendor_id`,
+              `SELECT vendor_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND status <> 'disposed' AND vendor_id IS NOT NULL GROUP BY vendor_id`,
             );
             const aMap = new Map(assetCnt.rows.map((r) => [r.vendor_id, r.cnt]));
             const items = rowsRes.rows
@@ -1348,7 +1348,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
             const glAgg = await client.query<{ gl_account_id: string; cnt: number; book_val: string }>(
               `SELECT gl_account_id, count(*)::int AS cnt, COALESCE(SUM(book_value), 0)::text AS book_val
                  FROM app.assets
-                WHERE is_active = true AND gl_account_id IS NOT NULL
+                WHERE is_active = true AND status <> 'disposed' AND gl_account_id IS NOT NULL
                 GROUP BY gl_account_id`,
             );
             const catMap = new Map(catsByGl.rows.map((r) => [r.default_gl_account_id, r.names]));
@@ -1390,7 +1390,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                 ORDER BY code ASC`,
             );
             const assetCnt = await client.query<{ cost_centre_id: string; cnt: number }>(
-              `SELECT cost_centre_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND cost_centre_id IS NOT NULL GROUP BY cost_centre_id`,
+              `SELECT cost_centre_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND status <> 'disposed' AND cost_centre_id IS NOT NULL GROUP BY cost_centre_id`,
             );
             const aMap = new Map(assetCnt.rows.map((r) => [r.cost_centre_id, r.cnt]));
             const items = rowsRes.rows
@@ -1460,7 +1460,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                 ? await client.query<{ custodian_employee_id: string; cnt: number }>(
                     `SELECT custodian_employee_id, count(*)::int AS cnt
                        FROM app.assets
-                      WHERE is_active = true AND custodian_employee_id = ANY($1::uuid[])
+                      WHERE is_active = true AND status <> 'disposed' AND custodian_employee_id = ANY($1::uuid[])
                       GROUP BY custodian_employee_id`,
                     [pageIds],
                   )
@@ -1640,7 +1640,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           const defaultCatCntRes = await client.query<{ default_tag_type_id: string; cnt: number }>(
             `SELECT c.default_tag_type_id, count(a.id)::int AS cnt
                FROM app.categories c
-               JOIN app.assets a ON a.category_id = c.id AND a.is_active = true
+               JOIN app.assets a ON a.category_id = c.id AND a.is_active = true AND a.status <> 'disposed'
               WHERE c.default_tag_type_id IS NOT NULL
               GROUP BY c.default_tag_type_id`,
           );
@@ -2408,7 +2408,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
             const headers = ['Code', 'Name', 'Type', 'External Ref', 'Status'];
             if (canViewFinancial) headers.push('Book Value');
             lines.push(toCsvRow(headers));
-            const r = await client.query(`SELECT gl.code, gl.name, gl.type::text, gl.external_ref, gl.is_active, COALESCE((SELECT SUM(a.book_value) FROM app.assets a WHERE a.is_active = true AND a.gl_account_id = gl.id), 0)::text AS bv FROM app.gl_accounts gl WHERE gl.${statusSql} ORDER BY gl.code`);
+            const r = await client.query(`SELECT gl.code, gl.name, gl.type::text, gl.external_ref, gl.is_active, COALESCE((SELECT SUM(a.book_value) FROM app.assets a WHERE a.is_active = true AND a.status <> 'disposed' AND a.gl_account_id = gl.id), 0)::text AS bv FROM app.gl_accounts gl WHERE gl.${statusSql} ORDER BY gl.code`);
             for (const x of r.rows) {
               const row = [x.code, x.name, x.type, x.external_ref ?? '', x.is_active ? 'Active' : 'Inactive'];
               if (canViewFinancial) row.push(x.bv);

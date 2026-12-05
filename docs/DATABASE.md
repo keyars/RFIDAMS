@@ -1436,16 +1436,20 @@ Each upload from a handheld.
 
 ### 14.1 `report_definitions` (global, no company_id)
 
-Catalogue for **All reports** (8 groups).
+Catalogue for **All reports**: 28 active reports in 8 groups. The queries live in `apps/api/src/reports`, one registry entry per key. Rows with `is_active = false` are older keys kept only so existing references stay valid.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | key | text | no | — | PK, e.g. `audit_coverage_by_branch` |
-| group_key | text | no | — | assets, tags, audits, missing, operations, devices, users, finance |
+| group_key | text | no | — | register, tagging, audits, missing, movements, maintenance, finance, system |
 | title | text | no | — | |
 | required_permission | text | no | — | |
 | default_filters | jsonb | no | `'{}'` | |
 | supports_chart | boolean | no | `true` | |
+| view_type | text | no | `'list'` | graph, list, detail |
+| sort_order | integer | no | `0` | Order in the catalogue |
+| description | text | yes | — | |
+| is_active | boolean | no | `true` | Only active reports are listed or run |
 
 ### 14.2 `saved_reports` (std)
 
@@ -1473,8 +1477,9 @@ Catalogue for **All reports** (8 groups).
 | is_paused | boolean | no | `false` | |
 | last_sent_at | timestamptz | yes | — | |
 | next_run_at | timestamptz | no | — | |
+| last_error | text | yes | — | Why the last run did not reach everyone |
 
-Emails carry a sign-in link, never the file; each recipient sees only their own branches.
+One schedule per saved report (unique `saved_report_id`). Each recipient gets their own export, built with their own branches and permissions, and an in-app notification with a sign-in link; the file is never attached. Email delivery is not built yet.
 
 ### 14.4 `exports` (std)
 
@@ -1495,8 +1500,30 @@ Emails carry a sign-in link, never the file; each recipient sees only their own 
 | job_id | uuid | yes | — | |
 | requested_by | uuid | no | — | |
 | expires_at | timestamptz | no | — | 7 days |
+| title | text | yes | — | Shown in Exports |
+| scope_snapshot | jsonb | yes | — | Branches, money visibility and permissions the file was built with; checked again on download. Null for rows written by other screens, which keep no file |
+| error | text | yes | — | |
+| saved_report_id | uuid | yes | — | Set for scheduled runs |
 
-CSV/Excel cells starting with `= + - @` are escaped (formula injection guard).
+Report exports use this table as their queue (`FOR UPDATE SKIP LOCKED`). CSV cells starting with `= + - @` are escaped, and Excel text is written as text (formula injection guard).
+
+#### `export_downloads`
+
+Single-use download links, valid 5 minutes. Only the SHA-256 hash of the token is stored; company row security.
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | uuid | no | `gen_random_uuid()` | PK |
+| company_id | uuid | no | — | |
+| export_id | uuid | no | — | Deleted with its export |
+| user_id | uuid | no | — | Only this user may use the link |
+| token_hash | text | no | — | Unique |
+| ip | inet | yes | — | |
+| expires_at | timestamptz | no | — | |
+| downloaded_at | timestamptz | yes | — | Set on first use |
+| created_at | timestamptz | no | `now()` | |
+
+Report sort and due-date indexes: `app.assets (company_id, name|cost|book_value, id)` (migration 0033) and `app.maintenance_due (company_id, next_due_date, id)` (0034).
 
 ### 14.5 `saved_views` (std)
 

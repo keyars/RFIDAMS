@@ -108,7 +108,8 @@ async function resolveSelectionWhere(
     },
     auth.scopeAll ? null : auth.branchIds,
   );
-  return { ...base, explicit };
+  // A disposed asset never gets a label, even when picked by code or found by search
+  return { ...base, whereSql: `${base.whereSql} AND a.status <> 'disposed'`, explicit };
 }
 
 function withTaggedExclusion(whereSql: string, includeTagged: boolean): string {

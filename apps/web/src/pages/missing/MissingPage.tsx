@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useBranchFilter } from '../../context/BranchContext';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { CardSkeleton, TableSkeleton } from '../../components/feedback/Skeleton';
@@ -26,15 +27,20 @@ export function MissingPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [branchId, setBranchId] = useState('');
+  const { branchId, setBranch: setBranchId } = useBranchFilter();
+  const summarySeq = useRef(0);
   const [filters, setFilters] = useState({ age: '', q: '', sort: 'days_asc' });
   const [range, setRange] = useState({ from: '', to: '' });
   const [selected, setSelected] = useState<MissingCase[]>([]);
   const [modal, setModal] = useState<Modal>(null);
 
   const loadSummary = useCallback(async () => {
+    // A slow answer for the previous branch must not replace the current one
+    const mine = ++summarySeq.current;
     try {
-      setSummary(await api<MissingSummary>(`/api/missing/summary${branchId ? `?branchId=${branchId}` : ''}`));
+      const next = await api<MissingSummary>(`/api/missing/summary${branchId ? `?branchId=${branchId}` : ''}`);
+      if (mine !== summarySeq.current) return;
+      setSummary(next);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -85,7 +91,7 @@ export function MissingPage() {
   const exportCsv = async () => {
     const query: Record<string, string> =
       tab === 'workbench' ? { ...(filters.age && { age: filters.age }), ...(filters.q && { q: filters.q }), ...(branchId && { branchId }), sort: filters.sort }
-        : tab === 'recovered' ? { ...(range.from && { from: range.from }), ...(range.to && { to: range.to }) } : {};
+        : tab === 'recovered' ? { ...(range.from && { from: range.from }), ...(range.to && { to: range.to }), ...(branchId && { branchId }) } : branchId ? { branchId } : {};
     try {
       await downloadMissingCsv(tab, query);
     } catch (e) {
@@ -155,6 +161,7 @@ export function MissingPage() {
         </div>
       ) : tab === 'workbench' ? (
         <WorkbenchView
+          key={branchId}
           summary={summary}
           options={options}
           branchId={branchId}
@@ -167,11 +174,11 @@ export function MissingPage() {
           onAction={(kind) => setModal(kind === 'watch' ? { kind: 'watch-edit', list: null } : { kind })}
         />
       ) : tab === 'watchlists' ? (
-        <WatchlistsView reloadKey={reloadKey} canManage={options.permissions.manage} onNew={() => setModal({ kind: 'watch-edit', list: null })} onEdit={(list) => setModal({ kind: 'watch-edit', list })} onStop={(w) => void stopList(w)} />
+        <WatchlistsView key={branchId} branchId={branchId} reloadKey={reloadKey} canManage={options.permissions.manage} onNew={() => setModal({ kind: 'watch-edit', list: null })} onEdit={(list) => setModal({ kind: 'watch-edit', list })} onStop={(w) => void stopList(w)} />
       ) : tab === 'recovered' ? (
-        <RecoveredView reloadKey={reloadKey} range={range} onRange={setRange} />
+        <RecoveredView key={branchId} branchId={branchId} reloadKey={reloadKey} range={range} onRange={setRange} />
       ) : (
-        <WriteOffsView reloadKey={reloadKey} onOpen={(request) => setModal({ kind: 'writeoff-detail', request })} />
+        <WriteOffsView key={branchId} branchId={branchId} reloadKey={reloadKey} onOpen={(request) => setModal({ kind: 'writeoff-detail', request })} />
       )}
 
       {options && modal?.kind === 'watch-edit' && <WatchlistModal options={options} editing={modal.list} selectedAssetIds={selected.map((c) => c.assetId)} onClose={close} onSaved={done} />}

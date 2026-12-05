@@ -212,12 +212,12 @@ async function loadDashboardSnapshot(
          count(*) FILTER (WHERE tag_state = 'verified')::text AS verified,
          count(*) FILTER (WHERE tag_state = 'tagged')::text AS tagged,
          count(*) FILTER (WHERE tag_state = 'printed')::text AS printed,
-         count(*) FILTER (WHERE tag_state = 'not_tagged')::text AS not_tagged,
+         count(*) FILTER (WHERE tag_state NOT IN ('tagged', 'verified', 'printed'))::text AS not_tagged,
          count(*) FILTER (WHERE status = 'missing')::text AS missing,
          COALESCE(sum(book_value) FILTER (WHERE status = 'missing'), 0)::text AS missing_value,
          count(*) FILTER (WHERE warranty_end BETWEEN current_date AND current_date + 30)::text AS warranties_30d
        FROM app.assets
-       WHERE is_active = true
+       WHERE is_active = true AND status <> 'disposed'
          AND ($1::uuid[] IS NULL OR branch_id = ANY($1::uuid[]))`,
       [filterBranchIds],
     )
@@ -342,7 +342,7 @@ async function loadDashboardSnapshot(
       `SELECT c.id, c.name, c.colour, count(a.id)::text AS cnt
          FROM app.assets a
          JOIN app.categories c ON c.id = a.category_id
-        WHERE a.is_active = true
+        WHERE a.is_active = true AND a.status <> 'disposed'
           AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1::uuid[]))
         GROUP BY c.id, c.name, c.colour
         ORDER BY count(a.id) DESC, c.name ASC`,
@@ -680,11 +680,11 @@ async function loadDashboardSnapshot(
       to: '/assets?tagState=printed',
     },
     {
-      name: 'Not tagged',
+      name: 'No label',
       pct: totalAssets > 0 ? Number(((100 * notTaggedCount) / totalAssets).toFixed(1)) : 0,
       display: notTaggedCount.toLocaleString('en-US'),
       color: '#D5DCE8',
-      to: '/assets?view=untagged',
+      to: '/assets?tagState=not_tagged,voided',
     },
   ];
 

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PoolClient } from 'pg';
@@ -53,4 +54,37 @@ export async function readStoredFile(client: PoolClient, id: string): Promise<{ 
   const data = await readFile(path.join(ROOT, f.object_key)).catch(() => null);
   if (!data) throw new AuditHttpError(404, 'The file is no longer available.');
   return { data, name: f.original_name, mime: f.mime_type };
+}
+
+// ---------------------------------------------------------------------------
+// Files the server generates itself (report exports). Written to disk as a stream, then registered.
+// ---------------------------------------------------------------------------
+
+export async function newGeneratedFile(companyId: string, ext: string) {
+  const key = `${companyId}/exports/${randomUUID()}.${ext}`;
+  await mkdir(path.join(ROOT, companyId, 'exports'), { recursive: true });
+  return { key, path: path.join(ROOT, key) };
+}
+
+export const storedPath = (objectKey: string) => path.join(ROOT, objectKey);
+
+export async function registerGeneratedFile(client: PoolClient, input: { companyId: string; userId: string; key: string; name: string; mime: string }): Promise<{ id: string; size: number }> {
+  const hash = createHash('sha256');
+  let size = 0;
+  for await (const chunk of createReadStream(path.join(ROOT, input.key))) {
+    hash.update(chunk as Buffer);
+    size += (chunk as Buffer).length;
+  }
+  const id = (
+    await client.query<{ id: string }>(
+      `INSERT INTO app.files (company_id, bucket, object_key, original_name, mime_type, size_bytes, sha256, uploaded_by, created_by)
+       VALUES ($1, 'exports', $2, $3, $4, $5, $6, $7, $7) RETURNING id`,
+      [input.companyId, input.key, input.name, input.mime, size, hash.digest('hex'), input.userId],
+    )
+  ).rows[0].id;
+  return { id, size };
+}
+
+export async function removeStoredFile(objectKey: string) {
+  await rm(path.join(ROOT, objectKey), { force: true });
 }

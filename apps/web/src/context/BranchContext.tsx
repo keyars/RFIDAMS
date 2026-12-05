@@ -25,15 +25,21 @@ interface BranchContextValue {
 
 const BranchContext = createContext<BranchContextValue | null>(null);
 
+// Kept for the tab, so a page reload stays on the branch that was picked
+const STORAGE_KEY = 'rfid_branch';
+
 export function BranchProvider({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, user } = useAuth();
   const [branches, setBranches] = useState<BranchOption[]>([ALL_BRANCHES_OPTION]);
-  const [branchId, setBranchId] = useState('all');
+  const [branchId, setSelectedId] = useState(() => sessionStorage.getItem(STORAGE_KEY) ?? 'all');
+  const setBranchId = useCallback((id: string) => {
+    sessionStorage.setItem(STORAGE_KEY, id);
+    setSelectedId(id);
+  }, []);
 
   const refreshBranches = useCallback(async () => {
     if (!isAuthenticated || !user) {
       setBranches([ALL_BRANCHES_OPTION]);
-      setBranchId('all');
       return;
     }
     try {
@@ -49,7 +55,7 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
           ? data.branches
           : [ALL_BRANCHES_OPTION];
       setBranches(nextList);
-      setBranchId((prev) =>
+      setSelectedId((prev) =>
         nextList.some((b) => b.id === prev) ? prev : nextList[0].id,
       );
     } catch {
@@ -70,7 +76,7 @@ export function BranchProvider({ children }: { children: React.ReactNode }) {
       setBranchId,
       refreshBranches,
     };
-  }, [branchId, branches, refreshBranches]);
+  }, [branchId, setBranchId, branches, refreshBranches]);
 
   return (
     <BranchContext.Provider value={value}>{children}</BranchContext.Provider>
@@ -83,4 +89,18 @@ export function useBranch(): BranchContextValue {
     throw new Error('useBranch must be used inside BranchProvider');
   }
   return ctx;
+}
+
+/**
+ * The top-bar branch as a list filter: '' means every branch. Screens with their own branch
+ * dropdown use this, so the dropdown and the top bar are always the same choice.
+ */
+export function useBranchFilter() {
+  const { selectedBranch, branches, setBranchId } = useBranch();
+  return {
+    branchId: selectedBranch.id === 'all' ? '' : selectedBranch.id,
+    setBranch: (id: string) => setBranchId(id || 'all'),
+    /** False for people limited to certain branches */
+    canViewAll: branches.some((b) => b.id === 'all'),
+  };
 }

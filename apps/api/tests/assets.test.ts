@@ -86,7 +86,7 @@ describe('RFIDAMS Live Assets CRUD, Soft Delete, Recover, Export & Import/Revert
     const live = async (sql: string) =>
       (await pool.query<{ n: number }>(`${sql} AND company_id = (SELECT company_id FROM app.users WHERE email = $1)`, [DEV_ACCOUNTS[0].email])).rows[0].n;
     const categoryCount = await live(`SELECT count(*)::int AS n FROM app.categories WHERE is_active`);
-    const assetCount = await live(`SELECT count(*)::int AS n FROM app.assets WHERE is_active`);
+    const assetCount = await live(`SELECT count(*)::int AS n FROM app.assets WHERE is_active AND status <> 'disposed'`);
     expect(lk.categories.length).toBe(categoryCount);
     expect(lk.glAccounts.length).toBeGreaterThanOrEqual(4);
 

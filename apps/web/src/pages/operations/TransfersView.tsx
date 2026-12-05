@@ -1,3 +1,4 @@
+import { useBranchFilter } from '../../context/BranchContext';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/feedback/EmptyState';
@@ -21,6 +22,7 @@ const STATUSES = [
 export const transferParams = (f: TransferFilters) => ({ ...(f.status !== 'all' && { status: f.status }), ...(f.branchId && { branchId: f.branchId }), ...(f.q.trim() && { q: f.q.trim() }) });
 
 export function TransfersView({ options, filters, onFilters, tick }: { options: OpsOptions; filters: TransferFilters; onFilters: (f: TransferFilters) => void; tick: number }) {
+  const { canViewAll } = useBranchFilter();
   const [page, setPage] = useState(1);
   const query = new URLSearchParams({ ...transferParams(filters), page: String(page) }).toString();
   const { data, error, reload } = useLoad(() => api<TransferList>(`/api/operations/transfers?${query}`), query, tick);
@@ -60,7 +62,7 @@ export function TransfersView({ options, filters, onFilters, tick }: { options: 
             {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <select aria-label="Filter by branch" value={filters.branchId} onChange={(e) => set({ branchId: e.target.value })} style={inputStyle}>
-            <option value="">All branches</option>
+            {canViewAll && <option value="">All branches</option>}
             {options.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </div>

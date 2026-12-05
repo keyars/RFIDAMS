@@ -26,4 +26,14 @@ export function requireBranch(auth: AuthSessionContext, branchId: string, messag
   if (!auth.scopeAll && !auth.branchIds.includes(branchId)) throw new AuditHttpError(403, message);
 }
 
+/** The branch picked in the top bar, if the query carries a usable one. */
+export const viewBranch = (query: unknown, key = 'branchId'): string | null => {
+  const v = (query as Record<string, unknown> | null)?.[key];
+  return typeof v === 'string' && UUID_RE.test(v) ? v : null;
+};
+
+/** Branches a list or summary covers: the picked branch (never outside the user's own), else all of theirs. */
+export const branchesInView = (auth: AuthSessionContext, branch: string | null | undefined): string[] | null =>
+  branch ? (auth.scopeAll || auth.branchIds.includes(branch) ? [branch] : []) : auth.scopeAll ? null : auth.branchIds;
+
 export const likeTerm = (q: string) => `%${q.replace(/[%_\\]/g, '\\$&')}%`;

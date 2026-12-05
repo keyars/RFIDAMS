@@ -181,11 +181,11 @@ test.describe.serial('03 · Live PostgreSQL Dashboard & Customize widgets', () =
     await expect(page).toHaveURL(/\/assets\?view=missing/);
     await expect(page.getByRole('tab', { name: /Missing/ })).toHaveAttribute('aria-selected', 'true');
 
-    // Tagging donut legend -> Not tagged
+    // Tagging donut legend -> No label
     await page.goto('/');
     await waitForFonts(page);
-    await page.getByRole('link', { name: /Not tagged/ }).first().click();
-    await expect(page).toHaveURL(/\/assets\?view=untagged/);
+    await page.getByRole('link', { name: /No label/ }).first().click();
+    await expect(page).toHaveURL(/\/assets\?tagState=not_tagged/);
 
     // Assets by category -> "Other" -> Assets filtered by the grouped categories
     await page.goto('/');

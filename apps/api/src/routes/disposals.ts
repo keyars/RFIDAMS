@@ -7,7 +7,7 @@ import { AuditHttpError } from '../lib/audit-engine.js';
 import { cancelDisposal, completeDisposal, createDisposal, decideDisposal, DISPOSAL_METHODS, loadDisposal, METHOD_LABEL, scheduleCollection } from '../lib/disposals.js';
 import { readStoredFile } from '../lib/files.js';
 import { elevated } from '../lib/missing-engine.js';
-import { actorOf, approverOf, idParam, likeTerm, parse, requireBranch, tenant } from '../lib/operations-http.js';
+import { actorOf, approverOf, idParam, likeTerm, parse, requireBranch, tenant, branchesInView } from '../lib/operations-http.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 
 /** Web API for disposals: list, detail, request, decision, collection and completion. */
@@ -107,7 +107,7 @@ export async function listDisposals(client: PoolClient, auth: AuthSessionContext
   };
 }
 
-async function disposalKpis(client: PoolClient, auth: AuthSessionContext) {
+async function disposalKpis(client: PoolClient, auth: AuthSessionContext, branch?: string) {
   const k = (
     await client.query<{ waiting: number; waiting_value: string; to_collect: number; next_pickup: string | null; next_method: string | null; disposed_assets: number; recovered: string; rejected: number; currency: string }>(
       `WITH d AS (SELECT * FROM app.disposals WHERE method <> 'write_off' AND ($1::uuid[] IS NULL OR branch_id = ANY($1))),
@@ -122,7 +122,7 @@ async function disposalKpis(client: PoolClient, auth: AuthSessionContext) {
               count(*) FILTER (WHERE status = 'rejected' AND updated_at >= date_trunc('year', now()))::int AS rejected,
               (SELECT base_currency FROM app.companies LIMIT 1) AS currency
          FROM d`,
-      [mine(auth)],
+      [branchesInView(auth, branch)],
     )
   ).rows[0];
   const value = canSeeValue(auth);
@@ -222,7 +222,7 @@ export async function registerDisposalRoutes(app: FastifyInstance) {
         ...(await listDisposals(client, auth, q)),
         page: q.page,
         pageSize: q.pageSize,
-        kpis: await disposalKpis(client, auth),
+        kpis: await disposalKpis(client, auth, q.branchId),
         chain: chain.map((c) => c.roleName),
         can: { request: auth.permissions.includes('disposal.request') },
       };

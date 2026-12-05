@@ -5,7 +5,7 @@ import { withTenantContext } from '../db.js';
 import { chainFor } from '../lib/approvals.js';
 import { AuditHttpError } from '../lib/audit-engine.js';
 import { getOperationsSettings, logOps, unavailableReason, type OperationAsset } from '../lib/operations-engine.js';
-import { actorOf, likeTerm, parse, tenant } from '../lib/operations-http.js';
+import { actorOf, likeTerm, parse, tenant, branchesInView, viewBranch } from '../lib/operations-http.js';
 import { elevated } from '../lib/missing-engine.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 
@@ -56,17 +56,17 @@ export async function registerOperationsRoutes(app: FastifyInstance) {
     const auth = request.auth!;
     return withTenantContext(tenant(auth), async (client) => {
       const settings = await getOperationsSettings(client);
-      const mine = auth.scopeAll ? null : auth.branchIds;
+      const mine = branchesInView(auth, viewBranch(request.query));
       const row = (
         await client.query<{ transfers: number; checkouts: number; maintenance: number; disposals: number }>(
           `SELECT
              (SELECT count(*)::int FROM app.transfers t
                WHERE ${visibleTransfer('t', '$1')} AND (t.status IN ('requested', 'approved', 'in_transit')
                      OR (t.status = 'partially_received' AND t.discrepancy_count > 0))) AS transfers,
-             (SELECT count(*)::int FROM app.checkouts c JOIN app.assets a ON a.id = c.asset_id WHERE c.checked_in_at IS NULL AND c.status <> 'lost') AS checkouts,
+             (SELECT count(*)::int FROM app.checkouts c JOIN app.assets a ON a.id = c.asset_id WHERE c.checked_in_at IS NULL AND c.status <> 'lost' AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1))) AS checkouts,
              (SELECT count(*)::int FROM app.maintenance_due d JOIN app.maintenance_schedules s ON s.id = d.schedule_id AND s.is_active
                 JOIN app.assets a ON a.id = d.asset_id
-               WHERE d.next_due_date <= current_date + $2::int) AS maintenance,
+               WHERE d.next_due_date <= current_date + $2::int AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1))) AS maintenance,
              (SELECT count(*)::int FROM app.disposals d
                WHERE d.status IN ('pending_approval', 'approved') AND d.method <> 'write_off' AND ($1::uuid[] IS NULL OR d.branch_id = ANY($1))) AS disposals`,
           [mine, settings.maintenanceDueSoonDays],

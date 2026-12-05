@@ -1,3 +1,4 @@
+import { useBranchFilter } from '../../context/BranchContext';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../components/feedback/EmptyState';
@@ -27,6 +28,7 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
   onClearance: (employeeId: string) => void;
   onChanged: (message: string) => void;
 }) {
+  const { canViewAll } = useBranchFilter();
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<CheckoutRow | null>(null);
   const query = new URLSearchParams({ ...checkoutParams(filters), page: String(page) }).toString();
@@ -77,7 +79,7 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
             {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <select aria-label="Filter by branch" value={filters.branchId} onChange={(e) => set({ branchId: e.target.value })} style={inputStyle}>
-            <option value="">All branches</option>
+            {canViewAll && <option value="">All branches</option>}
             {options.branches.filter((b) => b.inScope).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </div>

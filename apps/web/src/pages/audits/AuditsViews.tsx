@@ -263,8 +263,8 @@ export function TodayView(props: ViewProps & { status: string; planId: string; o
 // ===========================================================================
 // Plans
 // ===========================================================================
-export function PlansView({ refreshKey, lookups, onEditPlan, onChanged }: ViewProps) {
-  const plans = useLoader<{ items: PlanListItem[] }>('/api/audits/plans', [refreshKey]);
+export function PlansView({ branchId, refreshKey, lookups, onEditPlan, onChanged }: ViewProps) {
+  const plans = useLoader<{ items: PlanListItem[] }>(`/api/audits/plans${branchId ? `?branch=${branchId}` : ''}`, [refreshKey]);
   const [endFor, setEndFor] = useState<PlanListItem | null>(null);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -664,10 +664,10 @@ function BoardBranchTasks({ planId, branchId, branchName, refreshKey, onOpenTask
   );
 }
 
-export function BoardView({ refreshKey, onEditPlan, onOpenTask, lookups }: ViewProps) {
+export function BoardView({ branchId, refreshKey, onEditPlan, onOpenTask, lookups }: ViewProps) {
   const [planId, setPlanId] = useState('');
   const [openBranch, setOpenBranch] = useState<string | null>(null);
-  const board = useLoader<BoardResponse>(`/api/audits/board${planId ? `?planId=${planId}` : ''}`, [refreshKey]);
+  const board = useLoader<BoardResponse>(`/api/audits/board?${new URLSearchParams({ ...(planId ? { planId } : {}), ...(branchId ? { branch: branchId } : {}) }).toString()}`, [refreshKey]);
   useEffect(() => {
     const t = window.setInterval(() => void board.reload(), 30_000);
     return () => window.clearInterval(t);

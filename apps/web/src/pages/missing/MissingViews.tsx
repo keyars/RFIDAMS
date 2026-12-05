@@ -25,12 +25,12 @@ function useLoad<T>(url: string, reloadKey: number) {
 }
 
 // ---------------------------------------------------------------------------
-export function WatchlistsView({ reloadKey, onEdit, onStop, onNew, canManage }: { reloadKey: number; onEdit: (w: Watchlist) => void; onStop: (w: Watchlist) => void; onNew: () => void; canManage: boolean }) {
-  const { data, error, load } = useLoad<{ items: Watchlist[] }>('/api/missing/watchlists', reloadKey);
+export function WatchlistsView({ branchId, reloadKey, onEdit, onStop, onNew, canManage }: { branchId: string; reloadKey: number; onEdit: (w: Watchlist) => void; onStop: (w: Watchlist) => void; onNew: () => void; canManage: boolean }) {
+  const { data, error, load } = useLoad<{ items: Watchlist[] }>(`/api/missing/watchlists${branchId ? `?branchId=${branchId}` : ''}`, reloadKey);
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
   if (!data) return <CardSkeleton lines={4} />;
   if (data.items.length === 0) {
-    return <EmptyState module="missing" message="No watchlists yet." action={canManage ? <button type="button" style={smallBtn} onClick={onNew}>New watchlist</button> : undefined} />;
+    return <EmptyState module="missing" message={branchId ? 'No watchlists reach this branch.' : 'No watchlists yet.'} action={canManage ? <button type="button" style={smallBtn} onClick={onNew}>New watchlist</button> : undefined} />;
   }
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>
@@ -67,9 +67,10 @@ export function WatchlistsView({ reloadKey, onEdit, onStop, onNew, canManage }: 
 // ---------------------------------------------------------------------------
 const HOW_TONE: Record<string, string> = { Watchlist: 'blue', Audit: 'green', Find: 'red', Transfer: 'amber', Manual: 'grey' };
 
-export function RecoveredView({ reloadKey, range, onRange }: { reloadKey: number; range: { from: string; to: string }; onRange: (r: { from: string; to: string }) => void }) {
+export function RecoveredView({ branchId, reloadKey, range, onRange }: { branchId: string; reloadKey: number; range: { from: string; to: string }; onRange: (r: { from: string; to: string }) => void }) {
   const [page, setPage] = useState(1);
   const qs = new URLSearchParams({ page: String(page), pageSize: '25' });
+  if (branchId) qs.set('branchId', branchId);
   if (range.from) qs.set('from', range.from);
   if (range.to) qs.set('to', range.to);
   const { data, error, load } = useLoad<{ items: RecoveredItem[]; total: number }>(`/api/missing/recovered?${qs}`, reloadKey);
@@ -144,8 +145,8 @@ export function StepChips({ steps }: { steps: WriteOff['steps'] }) {
 
 export const WRITE_OFF_TONE: Record<WriteOff['status'], string> = { pending_approval: 'amber', completed: 'green', rejected: 'red', cancelled: 'grey' };
 
-export function WriteOffsView({ reloadKey, onOpen }: { reloadKey: number; onOpen: (w: WriteOff) => void }) {
-  const { data, error, load } = useLoad<{ items: WriteOff[] }>('/api/missing/writeoffs', reloadKey);
+export function WriteOffsView({ branchId, reloadKey, onOpen }: { branchId: string; reloadKey: number; onOpen: (w: WriteOff) => void }) {
+  const { data, error, load } = useLoad<{ items: WriteOff[] }>(`/api/missing/writeoffs${branchId ? `?branchId=${branchId}` : ''}`, reloadKey);
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
   if (!data) return <TableSkeleton rows={4} columns={5} />;
   const showValue = data.items.some((w) => w.bookValue !== null);

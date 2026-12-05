@@ -2,6 +2,7 @@ import { apiFetch } from '../../lib/apiClient';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { MODULES, SIDEBAR_GROUPS, type ModuleKey } from '../../config/modules';
+import { useBranch } from '../../context/BranchContext';
 import { useAuth } from '../../context/AuthContext';
 import { ModuleIcon, UiIcon } from '../icons/Icons';
 import styles from './AppShell.module.css';
@@ -38,13 +39,14 @@ export function Sidebar({
 }: SidebarProps) {
   const { pathname } = useLocation();
   const { hasPermission } = useAuth();
+  const { selectedBranch } = useBranch();
 
   // Pages that already load live stats pass them in; the others get them here
   const [fetched, setFetched] = useState<LiveShellStats | null>(null);
   useEffect(() => {
     if (shellStats) return;
     let live = true;
-    apiFetch('/api/shell/stats')
+    apiFetch(`/api/shell/stats${selectedBranch.id === 'all' ? '' : `?branch=${selectedBranch.id}`}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!live || !d) return;
@@ -56,7 +58,7 @@ export function Sidebar({
     return () => {
       live = false;
     };
-  }, [shellStats, pathname]);
+  }, [shellStats, pathname, selectedBranch.id]);
 
   const stats = shellStats ?? fetched;
   const resolvedMissingBadge = stats ? stats.missingCount.toLocaleString('en-US') : missingBadge;

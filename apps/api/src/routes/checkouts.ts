@@ -6,7 +6,7 @@ import { AuditHttpError } from '../lib/audit-engine.js';
 import { clearanceItems, closeWithoutScan, extendCheckout, loadEmployee, remindCheckout, remindClearance, signOffClearance } from '../lib/checkouts.js';
 import { elevated } from '../lib/missing-engine.js';
 import { getOperationsSettings } from '../lib/operations-engine.js';
-import { actorOf, idParam, likeTerm, parse, tenant } from '../lib/operations-http.js';
+import { actorOf, idParam, likeTerm, parse, tenant, branchesInView } from '../lib/operations-http.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 
 /** Web API for check-outs and employee clearance. Check-out and check-in themselves are on the handheld. */
@@ -70,7 +70,7 @@ export async function listCheckouts(client: PoolClient, q: z.infer<typeof listQu
 }
 
 /** Leavers (or anyone with a leaving date) who still hold something and are not signed off. */
-async function clearanceNeeded(client: PoolClient, auth: AuthSessionContext, limit: number) {
+async function clearanceNeeded(client: PoolClient, auth: AuthSessionContext, limit: number, branch?: string) {
   return (
     await elevated(client, () =>
       client.query<{ id: string; employee_code: string; full_name: string; job_title: string | null; left_on: string; held: number; this_month: boolean; total: number; month_total: number }>(
@@ -88,7 +88,7 @@ async function clearanceNeeded(client: PoolClient, auth: AuthSessionContext, lim
          SELECT id, employee_code, full_name, job_title, left_on::text, held, this_month,
                 count(*) OVER ()::int AS total, (count(*) FILTER (WHERE this_month) OVER ())::int AS month_total
            FROM open ORDER BY left_on, employee_code LIMIT $2`,
-        [auth.scopeAll ? null : auth.branchIds, limit],
+        [branchesInView(auth, branch), limit],
       ),
     )
   ).rows;
@@ -117,11 +117,11 @@ export async function registerCheckoutRoutes(app: FastifyInstance) {
                   count(*) FILTER (WHERE ${DUE_SOON('$1')})::int AS week,
                   count(*) FILTER (WHERE ${DUE_SOON('$1')} AND c.reminded_at IS NOT NULL)::int AS reminded
              FROM app.checkouts c JOIN app.assets a ON a.id = c.asset_id AND a.is_active
-            WHERE ${OPEN}`,
-          [settings.dueSoonDays],
+            WHERE ${OPEN} AND ($2::uuid[] IS NULL OR a.branch_id = ANY($2))`,
+          [settings.dueSoonDays, branchesInView(auth, q.branchId)],
         )
       ).rows[0];
-      const needed = await clearanceNeeded(client, auth, 5);
+      const needed = await clearanceNeeded(client, auth, 5, q.branchId);
       return {
         ...(await listCheckouts(client, q)),
         page: q.page,

@@ -1,3 +1,4 @@
+import { useBranchFilter } from '../../context/BranchContext';
 import { useState } from 'react';
 import { EmptyState } from '../../components/feedback/EmptyState';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
@@ -26,6 +27,7 @@ export function MaintenanceView({ options, filters, onFilters, tick, canEditCont
   canEditContracts: boolean;
   onChanged: (message: string) => void;
 }) {
+  const { canViewAll } = useBranchFilter();
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<{ assetId: string; scheduleId: string | null } | null>(null);
   const [contract, setContract] = useState<Contract | 'new' | null>(null);
@@ -73,7 +75,7 @@ export function MaintenanceView({ options, filters, onFilters, tick, canEditCont
             {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           <select aria-label="Filter by branch" value={filters.branchId} onChange={(e) => set({ branchId: e.target.value })} style={inputStyle}>
-            <option value="">All branches</option>
+            {canViewAll && <option value="">All branches</option>}
             {options.branches.filter((b) => b.inScope).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </div>

@@ -26,6 +26,7 @@ import { registerMaintenanceRoutes } from './routes/maintenance.js';
 import { registerDisposalRoutes } from './routes/disposals.js';
 import { registerOperationsExportRoutes } from './routes/operations-export.js';
 import { registerHandheldOperationRoutes } from './routes/handheld-operations.js';
+import { registerReportRoutes } from './routes/reports.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -80,6 +81,7 @@ export async function buildApp() {
   await registerDisposalRoutes(app);
   await registerOperationsExportRoutes(app);
   await registerHandheldOperationRoutes(app);
+  await registerReportRoutes(app);
 
   return app;
 }
