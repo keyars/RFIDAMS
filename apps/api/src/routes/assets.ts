@@ -6,6 +6,7 @@ import PDFDocument from 'pdfkit';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { toCsvRow } from '../lib/csv.js';
+import { findMoveFreeze } from '../lib/audit-engine.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 
 const EXPORT_DIR = path.resolve(process.cwd(), '.exports');
@@ -2221,6 +2222,13 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               nextBranchId = loc.branch_id;
               nextLocationId = loc.id;
             }
+            if (nextLocationId !== cur.location_id) {
+              const pathsRes = await client.query<{ path: string }>(`SELECT path::text FROM app.locations WHERE id = ANY($1::uuid[])`, [
+                [cur.location_id, nextLocationId],
+              ]);
+              const frozen = await findMoveFreeze(client, pathsRes.rows.map((r) => r.path));
+              if (frozen) throw Object.assign(new Error(frozen), { statusCode: 409 });
+            }
 
             // Preserve internal keys (e.g. _softDelete) while updating user custom fields
             const mergedCustom: Record<string, unknown> = { ...(cur.custom ?? {}) };
@@ -2723,6 +2731,17 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 });
               }
               targetBranchId = locRes.rows[0].branch_id;
+
+              const pathsRes = await client.query<{ path: string }>(
+                `WITH moving AS (
+                   SELECT location_path FROM app.assets WHERE id = ANY($1::uuid[]) AND is_active = true AND location_id <> $2
+                 )
+                 SELECT location_path::text AS path FROM moving
+                 UNION SELECT path::text FROM app.locations WHERE id = $2 AND EXISTS (SELECT 1 FROM moving)`,
+                [d.ids, d.locationId],
+              );
+              const frozen = await findMoveFreeze(client, pathsRes.rows.map((r) => r.path));
+              if (frozen) throw Object.assign(new Error(frozen), { statusCode: 409 });
             }
 
             const res = await client.query<{ id: string }>(

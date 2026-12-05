@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "seed:dev-auth": "tsx src/seed-dev-auth.ts",
+    "seed:audit-history": "tsx src/seed-audit-history.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --no-file-parallelism"
   },

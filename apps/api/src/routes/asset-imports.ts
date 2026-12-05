@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { generateRevertKey, normalizeRevertKey, parseCsv, toCsvRow } from '../lib/csv.js';
+import { findMoveFreeze } from '../lib/audit-engine.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 import { sha256Hex } from '../security/crypto.js';
 
@@ -763,6 +764,21 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
                 ? 'CSV file has no data rows.'
                 : 'Cannot commit import while error rows exist and "Skip rows with errors" is turned off.',
             };
+          }
+
+          // Updating existing assets can move them: respect audits that freeze moves
+          const targets = options.updateExisting
+            ? check.allRows.filter((r) => r.status !== 'error' && r.existingAssetId && r.locationId && r.locationPath)
+            : [];
+          if (targets.length > 0) {
+            const moving = await client.query<{ path: string }>(
+              `SELECT DISTINCT unnest(ARRAY[a.location_path::text, m.to_path]) AS path
+                 FROM unnest($1::uuid[], $2::uuid[], $3::text[]) AS m(asset_id, to_id, to_path)
+                 JOIN app.assets a ON a.id = m.asset_id AND a.location_id <> m.to_id`,
+              [targets.map((r) => r.existingAssetId), targets.map((r) => r.locationId), targets.map((r) => r.locationPath)],
+            );
+            const frozen = await findMoveFreeze(client, moving.rows.map((r) => r.path));
+            if (frozen) return { failed: true as const, error: frozen };
           }
 
           // 1. Register uploaded CSV metadata in app.files

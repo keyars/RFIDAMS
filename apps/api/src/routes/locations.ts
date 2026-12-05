@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { generateRevertKey, normalizeRevertKey, parseCsv, toCsvRow } from '../lib/csv.js';
+import { findMoveFreeze } from '../lib/audit-engine.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { sha256Hex } from '../security/crypto.js';
 
@@ -2034,6 +2035,10 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             };
           }
 
+          const frozen = await findMoveFreeze(client, [loc.path, target.path], false)
+            ?? await findMoveFreeze(client, [loc.path], true);
+          if (frozen) return { status: 409 as const, error: frozen };
+
           const countsRes = await client.query<{ asset_count: number; loc_count: number }>(
             `SELECT
                (SELECT count(*)::int FROM app.assets WHERE is_active = true AND location_path <@ $1::ltree) AS asset_count,
@@ -2055,6 +2060,18 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             [loc.id],
           );
           const newPath = newPathRes.rows[0].path;
+
+          // Audit plans store location paths, so follow the move
+          await client.query(
+            `UPDATE app.audit_plans p
+                SET location_scope = ARRAY(
+                      SELECT CASE WHEN x = $1::ltree THEN $2::ltree
+                                  WHEN x <@ $1::ltree THEN $2::ltree || subpath(x, nlevel($1::ltree))
+                                  ELSE x END
+                        FROM unnest(p.location_scope) WITH ORDINALITY AS u(x, n) ORDER BY n)
+              WHERE EXISTS (SELECT 1 FROM unnest(p.location_scope) x WHERE x <@ $1::ltree)`,
+            [loc.path, newPath],
+          );
 
           // If moving across branches, update branch_id on moved subtree locations & assets
           if (target.branch_id !== loc.branch_id) {

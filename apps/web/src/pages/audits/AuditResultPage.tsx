@@ -1,761 +1,560 @@
-import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { CardSkeleton, TableSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
+import { SessionExpiredError } from '../../lib/apiClient';
 import { useAuth } from '../../context/AuthContext';
-import { useActivity } from '../../context/ActivityContext';
-import { toSafeCsvRow } from '../../services/security';
+import { auditsJson, downloadAuditResult, fmtAed, fmtWhen, STATUS_LABEL, type AuditsLookups, type ResultItem, type SessionDetail } from './auditsApi';
+import {
+  cardStyle,
+  dangerOutlineBtn,
+  disabledStyle,
+  greenBtn,
+  h2Style,
+  HEADING_FONT,
+  inputStyle,
+  Notice,
+  Pager,
+  secondaryBtn,
+  smallBtn,
+  StatusBadge,
+  tdStyle,
+  thStyle,
+} from './auditsUi';
 
-type ResultTab = 'missing' | 'misplaced' | 'unknown' | 'found';
+type ResultTab = 'missing' | 'misplaced' | 'unknown' | 'found_from_lost' | 'found';
 
-const SUMMARY_COUNTS = [
-  { label: 'Expected', value: '1,191', sub: 'on the device', tint: '#F7F9FC', text: '#4A5A78' },
-  { label: 'Found', value: '1,188', sub: '6 by barcode/QR', tint: '#EAF7EF', text: '#126B34' },
-  { label: 'Missing', value: '3', sub: 'AED 14,850', tint: '#FDEEEE', text: '#A61B1B' },
-  { label: 'Misplaced', value: '9', sub: '7 moved here on site', tint: '#FFF4E0', text: '#8A4B00' },
-  { label: 'Unknown tags', value: '4', sub: 'not in the register', tint: '#F5E8FB', text: '#7E1690' },
-];
+const DECISION_LABEL: Record<string, string> = {
+  mark_missing: 'Mark missing',
+  re_audit: 'Re-audit',
+  watchlist: 'Add to watchlist',
+  accept: 'Accept (no action)',
+};
 
-interface MissingItem {
-  code: string;
-  name: string;
-  seen: string;
-  where: string;
-  who: string;
-  value: string;
-  decision: string;
+const ACTION_LABEL: Record<string, string> = {
+  none: 'Not decided',
+  confirmed_missing: 'Confirmed missing',
+  linked_existing_asset: 'Linked to an asset',
+  created_new_asset: 'Created new asset',
+  marked_found: 'Marked found',
+  marked_misplaced: 'Marked misplaced',
+  department_changed: 'Moved here',
+  flagged_to_return: 'Flag to return',
+  reported: 'Reported',
+  ignored: 'Ignored',
+};
+
+function Ring({ pct }: { pct: number }) {
+  const r = 46;
+  const c = 2 * Math.PI * r;
+  const len = (c * Math.min(100, Math.max(0, pct))) / 100;
+  return (
+    <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label={`${pct}% found`}>
+      <circle cx="60" cy="60" r={r} fill="none" stroke="#EEF1F6" strokeWidth="12" />
+      <circle cx="60" cy="60" r={r} fill="none" stroke="#16A34A" strokeWidth="12" strokeDasharray={`${len} ${c - len}`} transform="rotate(-90 60 60)" strokeLinecap="round" />
+      <text x="60" y="58" textAnchor="middle" style={{ font: `800 20px ${HEADING_FONT}`, fill: '#0B1B3F' }}>
+        {pct}%
+      </text>
+      <text x="60" y="76" textAnchor="middle" style={{ font: '500 11px Inter, sans-serif', fill: '#6B7A95' }}>
+        found
+      </text>
+    </svg>
+  );
 }
-
-const INITIAL_MISSING: MissingItem[] = [
-  { code: 'AST-001902', name: 'Lenovo ThinkPad T14', seen: '24 Nov 2026', where: 'Floor 2 · Finance (last audit)', who: 'Finance · EMP-2311', value: 'AED 5,200', decision: 'Re-audit' },
-  { code: 'AST-001915', name: 'Lenovo ThinkPad T14', seen: '24 Nov 2026', where: 'Floor 2 · Finance (last audit)', who: 'Finance · EMP-2318', value: 'AED 5,200', decision: 'Re-audit' },
-  { code: 'AST-007731', name: 'Canon imageRUNNER C3226', seen: '2 Oct 2026', where: 'Floor 2 · Print room', who: 'Facilities', value: 'AED 4,450', decision: 'Mark missing' },
-];
-
-const MISPLACED_ITEMS = [
-  { code: 'AST-000418', name: 'Dell Latitude 7450', home: 'Floor 3 · Room 309', seenAt: 'Floor 2 · Finance', action: 'Moved here on site' },
-  { code: 'AST-003211', name: 'Dell P2423 monitor', home: 'Floor 2 · Meeting Room B', seenAt: 'Floor 2 · Finance', action: 'Moved here on site' },
-  { code: 'AST-006120', name: 'Poly Studio P15', home: 'Floor 1 · Reception', seenAt: 'Floor 2 · Finance', action: 'Needs transfer review' },
-];
-
-const UNKNOWN_TAGS = [
-  { epc: 'E28011606000020799100041', rssi: '−52 dBm', reads: '14', note: 'Likely supplier shipping pallet tag' },
-  { epc: 'E28011606000020799100088', rssi: '−61 dBm', reads: '6', note: 'Not bound to any asset in register' },
-  { epc: 'E28068940000400012440102', rssi: '−64 dBm', reads: '4', note: 'Old voided tag from PB-1988' },
-  { epc: 'E28068940000400012440119', rssi: '−71 dBm', reads: '2', note: 'Unregistered third-party UHF tag' },
-];
-
-const FOUND_SAMPLE = [
-  { code: 'AST-000427', name: 'Dell Latitude 5440', method: 'UHF RFID', time: 'Today 08:44', rssi: '−44 dBm' },
-  { code: 'AST-000436', name: 'Dell Latitude 7450', method: 'UHF RFID', time: 'Today 08:45', rssi: '−47 dBm' },
-  { code: 'AST-000442', name: 'Dell Latitude 5440', method: 'Barcode / QR', time: 'Today 08:52', rssi: '—' },
-  { code: 'AST-000447', name: 'HP ProBook 450', method: 'UHF RFID', time: 'Today 08:53', rssi: '−49 dBm' },
-];
-
-const SESSION_FACTS = [
-  { k: 'Counted by', v: 'Auditor team A' },
-  { k: 'Handheld', v: 'HH-09 · Chainway' },
-  { k: 'Started', v: 'Today 08:42' },
-  { k: 'Submitted', v: 'Today 09:21 · 39 min' },
-  { k: 'Tag reads', v: '48,312 (1,201 unique)' },
-  { k: 'Signature', v: 'Captured on device' },
-];
 
 export function AuditResultPage() {
   const { id } = useParams<{ id?: string }>();
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, hasPermission } = useAuth();
-  const { recordActivity } = useActivity();
-
-  const viewState = searchParams.get('state');
-  const [activeTab, setActiveTab] = useState<ResultTab>('missing');
-  const [missingRows, setMissingRows] = useState<MissingItem[]>(INITIAL_MISSING);
+  const { hasPermission } = useAuth();
+  const [detail, setDetail] = useState<SessionDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<ResultTab>('missing');
+  const [rows, setRows] = useState<ResultItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [watchlists, setWatchlists] = useState<AuditsLookups['watchlists']>([]);
   const [comment, setComment] = useState('');
-  const [statusLabel, setStatusLabel] = useState<'Waiting for approval' | 'Approved' | 'Rejected'>('Waiting for approval');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string; link?: { to: string; label: string } } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const canViewFinancial = hasPermission('view_financial');
-  const isCounterSelf = user?.name === 'Auditor team A';
+  const loadDetail = useCallback(async () => {
+    if (!id) return;
+    try {
+      const d = await auditsJson<SessionDetail>(`/api/audits/sessions/${id}`);
+      setDetail(d);
+      setError(null);
+      setTab((cur) => (cur === 'missing' && d.counts.missing === 0 ? (d.counts.misplaced > 0 ? 'misplaced' : d.counts.unknown > 0 ? 'unknown' : 'found') : cur));
+    } catch (err) {
+      if (!(err instanceof SessionExpiredError)) setError((err as Error).message);
+    }
+  }, [id]);
 
-  const ringCirc = 2 * Math.PI * 56;
-  const ringDash = `${(ringCirc * 0.997).toFixed(1)} ${ringCirc.toFixed(1)}`;
+  const loadRows = useCallback(async () => {
+    if (!id) return;
+    try {
+      const qs = new URLSearchParams({ result: tab, page: String(page), pageSize: '50' });
+      if (q.trim()) qs.set('q', q.trim());
+      const r = await auditsJson<{ items: ResultItem[]; total: number }>(`/api/audits/sessions/${id}/results?${qs.toString()}`);
+      setRows(r.items);
+      setTotal(r.total);
+    } catch (err) {
+      if (!(err instanceof SessionExpiredError)) setError((err as Error).message);
+    }
+  }, [id, tab, page, q]);
 
-  const setAllDecision = (decision: string) => {
-    setMissingRows((prev) => prev.map((r) => ({ ...r, decision })));
-    setFeedback(`Set decision "${decision}" for all ${missingRows.length} missing assets.`);
-  };
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+  useEffect(() => {
+    const t = window.setTimeout(() => void loadRows(), q ? 250 : 0);
+    return () => window.clearTimeout(t);
+  }, [loadRows, q]);
+  useEffect(() => {
+    setPage(1);
+    setSelected(new Set());
+  }, [tab]);
+  useEffect(() => {
+    auditsJson<AuditsLookups>('/api/audits/lookups')
+      .then((l) => setWatchlists(l.watchlists))
+      .catch(() => {});
+  }, []);
 
-  const handleExport = () => {
-    const rows = [
-      toSafeCsvRow(['Asset', 'Name', 'Last seen', 'Location', 'Custodian', 'Value', 'Decision']),
-      ...missingRows.map((m) => toSafeCsvRow([m.code, m.name, m.seen, m.where, m.who, m.value, m.decision])),
-    ];
-    recordActivity({
-      who: user?.name ?? 'User',
-      module: 'audits',
-      summary: `Exported audit result ${id ?? 'AUD-2041'} (${rows.length - 1} missing rows, formula-safe CSV)`,
-      from: 'Web admin',
-      relatedPath: `/audits/sessions/${id ?? 'AUD-2041'}`,
-      relatedLabel: 'Floor 2 · Finance',
-    });
-    setFeedback('Exported audit result CSV (formula-injection protected).');
-  };
+  const canDecide = !!detail?.canReview;
 
-  const handleApprove = () => {
-    if (isCounterSelf) {
-      setErrorMsg("You can't approve an audit you counted yourself.");
+  async function setDecision(decision: string, ids: string[] | 'all', watchlistId?: string) {
+    if (!id) return;
+    try {
+      await auditsJson(`/api/audits/sessions/${id}/decisions`, {
+        method: 'PATCH',
+        body: ids === 'all' ? { all: true, decision, watchlistId: watchlistId ?? null } : { resultIds: ids, decision, watchlistId: watchlistId ?? null },
+      });
+      setSelected(new Set());
+      await Promise.all([loadRows(), loadDetail()]);
+    } catch (err) {
+      if (!(err instanceof SessionExpiredError)) setNotice({ tone: 'error', text: (err as Error).message });
+    }
+  }
+
+  async function review(kind: 'approve' | 'reject') {
+    if (!id || busy) return;
+    if (kind === 'reject' && !comment.trim()) {
+      setNotice({ tone: 'error', text: 'Give a comment for the counter when rejecting.' });
       return;
     }
-    setErrorMsg(null);
-    setStatusLabel('Approved');
-    recordActivity({
-      who: user?.name ?? 'User',
-      module: 'audits',
-      summary: `Approved audit result Floor 2 · Finance (${id ?? 'AUD-2041'})`,
-      from: 'Web admin',
-      reason: comment || undefined,
-      relatedPath: `/audits/sessions/${id ?? 'AUD-2041'}`,
-      relatedLabel: 'Floor 2 · Finance',
-    });
-    setFeedback('Audit result approved and decisions applied.');
-  };
-
-  const handleReject = () => {
-    if (!comment.trim()) {
-      setErrorMsg('A comment is required when rejecting an audit result.');
-      return;
+    setBusy(true);
+    try {
+      const r = await auditsJson<{ markedMissing?: number; watchlisted?: number; reAuditTaskId?: string | null; recovered?: number; moved?: number }>(
+        `/api/audits/sessions/${id}/${kind}`,
+        { body: { comment } },
+      );
+      setNotice(
+        kind === 'approve'
+          ? {
+              tone: 'success',
+              text: `Approved. ${r.markedMissing ?? 0} marked missing, ${r.watchlisted ?? 0} added to a watchlist, ${r.recovered ?? 0} recovered, ${r.moved ?? 0} moved here${r.reAuditTaskId ? ', re-audit scheduled' : ''}.`,
+              link: (r.markedMissing ?? 0) > 0 ? { to: '/assets?view=missing', label: 'See missing assets' } : undefined,
+            }
+          : { tone: 'success', text: 'Rejected. A re-audit task was created for tomorrow and assigned to the same team.', link: { to: '/audits/today', label: 'Open Today' } },
+      );
+      setComment('');
+      await Promise.all([loadDetail(), loadRows()]);
+    } catch (err) {
+      if (!(err instanceof SessionExpiredError)) setNotice({ tone: 'error', text: (err as Error).message });
+    } finally {
+      setBusy(false);
     }
-    setErrorMsg(null);
-    setStatusLabel('Rejected');
-    recordActivity({
-      who: user?.name ?? 'User',
-      module: 'audits',
-      summary: `Rejected audit result Floor 2 · Finance (${id ?? 'AUD-2041'})`,
-      from: 'Web admin',
-      reason: comment.trim(),
-      relatedPath: `/audits/sessions/${id ?? 'AUD-2041'}`,
-      relatedLabel: 'Floor 2 · Finance',
-    });
-    setFeedback('Audit result rejected and returned to Auditor team A for re-check.');
-  };
+  }
 
-  const statusPillStyle =
-    statusLabel === 'Approved'
-      ? { background: '#E7F6EC', color: '#126B34' }
-      : statusLabel === 'Rejected'
-      ? { background: '#FDECEC', color: '#A61B1B' }
-      : { background: '#FFF4E0', color: '#8A4B00' };
+  async function scheduleReAudit() {
+    if (!id) return;
+    try {
+      const r = await auditsJson<{ dueDate: string }>(`/api/audits/sessions/${id}/re-audit`, { body: {} });
+      setNotice({ tone: 'success', text: `Re-audit scheduled for ${r.dueDate}.`, link: { to: '/audits/calendar', label: 'Open calendar' } });
+    } catch (err) {
+      if (!(err instanceof SessionExpiredError)) setNotice({ tone: 'error', text: (err as Error).message });
+    }
+  }
+
+  if (error && !detail) {
+    return (
+      <AppShell activeModule="audits">
+        <PageHeader module="audits" breadcrumbs={[{ label: 'Audits', to: '/audits/review' }, { label: 'Result' }]} title="Audit result" hideSampleLabel />
+        <ErrorBanner message={error} onRetry={() => void loadDetail()} />
+      </AppShell>
+    );
+  }
+
+  const d = detail;
+  const tabs: Array<{ key: ResultTab; label: string; n: number }> = d
+    ? [
+        { key: 'missing', label: 'Missing', n: d.counts.missing },
+        { key: 'misplaced', label: 'Misplaced', n: d.counts.misplaced },
+        { key: 'unknown', label: 'Unknown tags', n: d.counts.unknown },
+        ...(d.counts.foundFromLost > 0 ? [{ key: 'found_from_lost' as ResultTab, label: 'Found from lost', n: d.counts.foundFromLost }] : []),
+        { key: 'found', label: 'Found', n: d.counts.found },
+      ]
+    : [];
 
   return (
     <AppShell activeModule="audits">
       <PageHeader
         module="audits"
-        breadcrumbs={[{ label: 'Audits', to: '/audits/review' }, { label: 'To review' }]}
-        title="Floor 2 · Finance"
-        badge={
-          <span
-            style={{
-              fontSize: 14,
-              fontWeight: 600,
-              padding: '3px 8px',
-              borderRadius: 999,
-              verticalAlign: 'middle',
-              ...statusPillStyle,
-            }}
-          >
-            {statusLabel}
-          </span>
-        }
+        breadcrumbs={[{ label: 'RFID' }, { label: 'Audits', to: '/audits/review' }, { label: d?.code ?? 'Result' }]}
+        title={d ? d.locationName : 'Audit result'}
+        badge={d ? <StatusBadge status={d.status} /> : undefined}
+        hideSampleLabel
         actions={
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            <button
-              type="button"
-              onClick={handleExport}
-              style={{
-                height: 40,
-                padding: '0 14px',
-                border: '1px solid #D5DCE8',
-                borderRadius: 10,
-                background: '#FFFFFF',
-                font: '600 14px Inter, sans-serif',
-                color: '#0B1B3F',
-                cursor: 'pointer',
-              }}
-            >
-              Export result
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                recordActivity({
-                  who: user?.name ?? 'User',
-                  module: 'audits',
-                  summary: 'Scheduled follow-up re-audit for Floor 2 · Finance (tomorrow)',
-                  from: 'Web admin',
-                  relatedPath: '/audits/today',
-                  relatedLabel: 'Floor 2 · Finance',
-                });
-                setFeedback('Scheduled a follow-up re-audit for Floor 2 · Finance on handhelds.');
-              }}
-              style={{
-                height: 40,
-                padding: '0 14px',
-                border: '1px solid #D5DCE8',
-                borderRadius: 10,
-                background: '#FFFFFF',
-                font: '600 14px Inter, sans-serif',
-                color: '#0B1B3F',
-                cursor: 'pointer',
-              }}
-            >
-              Schedule re-audit
-            </button>
-          </div>
+          d && (
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {(['csv', 'pdf'] as const).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  style={secondaryBtn}
+                  onClick={() =>
+                    void downloadAuditResult(d.id, format)
+                      .then((n) => setNotice({ tone: 'success', text: `Downloaded ${n}.` }))
+                      .catch((e) => setNotice({ tone: 'error', text: (e as Error).message }))
+                  }
+                >
+                  {format === 'csv' ? 'Export result' : 'Export PDF'}
+                </button>
+              ))}
+              {hasPermission('audit.plan') && (
+                <button type="button" style={secondaryBtn} onClick={() => void scheduleReAudit()}>
+                  Schedule re-audit
+                </button>
+              )}
+            </div>
+          )
         }
       />
 
-      {errorMsg && <ErrorBanner message={errorMsg} />}
-      {feedback && (
-        <div
-          role="status"
-          style={{
-            padding: '10px 14px',
-            borderRadius: 10,
-            background: '#EAF7EF',
-            color: '#126B34',
-            fontSize: 13,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <span>{feedback}</span>
-          <button
-            type="button"
-            aria-label="Dismiss notice"
-            onClick={() => setFeedback(null)}
-            style={{ border: 0, background: 'transparent', color: '#126B34', fontWeight: 700, cursor: 'pointer' }}
-          >
-            ×
-          </button>
-        </div>
+      {notice && (
+        <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
+          <span>{notice.text}</span>
+          {notice.link && (
+            <Link to={notice.link.to} style={{ fontWeight: 600 }}>
+              {notice.link.label} →
+            </Link>
+          )}
+        </Notice>
       )}
 
-      {viewState === 'error' ? (
-        <ErrorBanner
-          message="Could not load this audit session. Retry to reload counts and exceptions."
-          onRetry={() => navigate(`/audits/sessions/${id ?? 'AUD-2041'}`)}
-        />
-      ) : viewState === 'loading' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <CardSkeleton lines={3} />
-          <TableSkeleton rows={5} columns={5} />
-        </div>
+      {!d ? (
+        <CardSkeleton lines={4} />
       ) : (
         <>
-          {/* Summary ring + 5 tiles */}
-          <section
-            style={{
-              background: '#FFFFFF',
-              border: '1px solid #E3E8F0',
-              borderRadius: 14,
-              padding: 18,
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: 24,
-            }}
-          >
-            <svg width="128" height="128" viewBox="0 0 140 140" role="img" aria-label="99.7 percent of expected assets found">
-              <g transform="rotate(-90 70 70)">
-                <circle cx="70" cy="70" r="56" fill="none" stroke="#EEF1F6" strokeWidth="14" />
-                <circle
-                  cx="70"
-                  cy="70"
-                  r="56"
-                  fill="none"
-                  stroke="#16A34A"
-                  strokeWidth="14"
-                  strokeLinecap="round"
-                  strokeDasharray={ringDash}
-                />
-              </g>
-              <text
-                x="70"
-                y="68"
-                textAnchor="middle"
-                style={{ font: "800 24px 'Plus Jakarta Sans', sans-serif", fill: '#0B1B3F' }}
-              >
-                99.7%
-              </text>
-              <text
-                x="70"
-                y="88"
-                textAnchor="middle"
-                style={{ font: '500 11px Inter, sans-serif', fill: '#4A5A78' }}
-              >
-                found
-              </text>
-            </svg>
+          <p style={{ margin: 0, fontSize: 13, color: '#4A5A78' }}>
+            {d.code} · {d.locationLabel} · {d.planName ?? 'Spot / re-audit'}
+            {d.taskId && (
+              <>
+                {' '}
+                ·{' '}
+                <button type="button" onClick={() => navigate('/audits/today')} style={{ border: 0, background: 'transparent', padding: 0, color: '#1F5EFF', cursor: 'pointer', font: 'inherit', textDecoration: 'underline' }}>
+                  back to tasks
+                </button>
+              </>
+            )}
+          </p>
 
-            <div style={{ flex: '1 1 520px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
-              {SUMMARY_COUNTS.map((c) => (
-                <div
-                  key={c.label}
-                  style={{
-                    padding: 12,
-                    borderRadius: 12,
-                    background: c.tint,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 2,
-                  }}
-                >
-                  <span style={{ fontSize: 12, fontWeight: 600, color: c.text }}>{c.label}</span>
-                  <span
-                    style={{
-                      fontFamily: "'Plus Jakarta Sans', sans-serif",
-                      fontSize: 24,
-                      fontWeight: 800,
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {c.value}
-                  </span>
-                  <span style={{ fontSize: 12, color: '#4A5A78' }}>
-                    {c.label === 'Missing' && !canViewFinancial ? '3 assets' : c.sub}
+          <section style={{ ...cardStyle, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20 }} aria-label="Summary">
+            <Ring pct={d.foundPct} />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, flex: 1, minWidth: 0 }} data-testid="result-tiles">
+              {[
+                { label: 'Expected', v: d.counts.expected, c: '#0B1B3F', bg: '#F7F9FC' },
+                { label: 'Found', v: d.counts.found + d.counts.foundFromLost, c: '#126B34', bg: '#E7F6EC' },
+                { label: 'Missing', v: d.counts.missing, c: '#A61B1B', bg: '#FDECEC' },
+                { label: 'Misplaced', v: d.counts.misplaced, c: '#8A4B00', bg: '#FFF4E0' },
+                { label: 'Unknown tags', v: d.counts.unknown, c: '#5B21B6', bg: '#F1ECFE' },
+              ].map((t) => (
+                <div key={t.label} style={{ padding: 12, borderRadius: 12, background: t.bg, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: t.c }}>{t.label}</span>
+                  <span className="tabular-nums" style={{ fontFamily: HEADING_FONT, fontSize: 22, fontWeight: 800, color: '#0B1B3F' }}>
+                    {t.v.toLocaleString('en-US')}
                   </span>
                 </div>
               ))}
             </div>
+            <div style={{ fontSize: 13, color: '#4A5A78', minWidth: 200 }}>
+              <div>
+                Missing {d.missingPct}% · tolerance {d.tolerancePct}%{' '}
+                {d.overTolerance ? <strong style={{ color: '#A61B1B' }}>· needs approval</strong> : <span style={{ color: '#126B34' }}>· within tolerance</span>}
+              </div>
+              {d.missingValue !== null && <div>Value missing: {fmtAed(d.missingValue)}</div>}
+              <div>
+                {d.previous
+                  ? `vs last audit (${d.previous.code}): ${d.previous.missing} missing of ${d.previous.expected.toLocaleString('en-US')}`
+                  : 'First audit of this location'}
+              </div>
+            </div>
           </section>
 
-          {/* Main 2-column area */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
-            <section
-              aria-label="Exceptions"
-              style={{
-                flex: '999 1 622px',
-                minWidth: 0,
-                background: '#FFFFFF',
-                border: '1px solid #E3E8F0',
-                borderRadius: 14,
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                role="tablist"
-                aria-label="Result lists"
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 4,
-                  padding: '0 12px',
-                  borderBottom: '1px solid #EEF1F6',
-                }}
-              >
-                {(
-                  [
-                    { key: 'missing', label: 'Missing 3', color: '#A61B1B', line: '#DC2626' },
-                    { key: 'misplaced', label: 'Misplaced 9', color: '#8A4B00', line: '#CA8A04' },
-                    { key: 'unknown', label: 'Unknown tags 4', color: '#7E1690', line: '#A21CAF' },
-                    { key: 'found', label: 'Found 1,188', color: '#126B34', line: '#16A34A' },
-                  ] as const
-                ).map((t) => {
-                  const on = activeTab === t.key;
-                  return (
-                    <button
-                      key={t.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={on}
-                      onClick={() => setActiveTab(t.key)}
-                      style={{
-                        height: 44,
-                        padding: '0 12px',
-                        border: 0,
-                        borderBottom: `2px solid ${on ? t.line : 'transparent'}`,
-                        background: 'transparent',
-                        font: '600 14px Inter, sans-serif',
-                        color: on ? t.color : '#4A5A78',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {t.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {activeTab === 'missing' && (
-                <>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 14px', background: '#FDF6F6' }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>Action for all 3</span>
-                    <button
-                      type="button"
-                      onClick={() => setAllDecision('Mark missing')}
-                      style={{
-                        height: 32,
-                        padding: '0 10px',
-                        border: '1px solid #F3C1C1',
-                        borderRadius: 8,
-                        background: '#FFFFFF',
-                        font: '600 12px Inter, sans-serif',
-                        color: '#A61B1B',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Mark missing
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAllDecision('Re-audit')}
-                      style={{
-                        height: 32,
-                        padding: '0 10px',
-                        border: '1px solid #D5DCE8',
-                        borderRadius: 8,
-                        background: '#FFFFFF',
-                        font: '600 12px Inter, sans-serif',
-                        color: '#0B1B3F',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Re-audit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFeedback('Added all 3 missing assets to an active handheld watchlist.')}
-                      style={{
-                        height: 32,
-                        padding: '0 10px',
-                        border: '1px solid #D5DCE8',
-                        borderRadius: 8,
-                        background: '#FFFFFF',
-                        font: '600 12px Inter, sans-serif',
-                        color: '#0B1B3F',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Add to watchlist
-                    </button>
-                  </div>
-
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse', fontSize: 13 }}>
-                      <thead>
-                        <tr style={{ background: '#F7F9FC', textAlign: 'left', color: '#4A5A78' }}>
-                          <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Asset</th>
-                          <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Last seen</th>
-                          <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Custodian</th>
-                          {canViewFinancial && (
-                            <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, textAlign: 'right' }}>Value</th>
-                          )}
-                          <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Decision</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {missingRows.map((m) => (
-                          <tr key={m.code} style={{ borderTop: '1px solid #EEF1F6' }}>
-                            <td style={{ padding: '12px 16px' }}>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <Link
-                                  to={`/assets/${m.code}`}
-                                  style={{ fontWeight: 600, color: '#1F5EFF', textDecoration: 'none' }}
-                                >
-                                  {m.code}
-                                </Link>
-                                <span>{m.name}</span>
-                              </div>
-                            </td>
-                            <td style={{ padding: '12px 12px', color: '#33415C' }}>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <span>{m.seen}</span>
-                                <span style={{ fontSize: 12, color: '#6B7A95' }}>{m.where}</span>
-                              </div>
-                            </td>
-                            <td style={{ padding: '12px 12px', color: '#33415C' }}>{m.who}</td>
-                            {canViewFinancial && (
-                              <td style={{ padding: '12px 12px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                                {m.value}
-                              </td>
-                            )}
-                            <td style={{ padding: '12px 16px' }}>
-                              <label
-                                htmlFor={`dec-${m.code}`}
-                                style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}
-                              >
-                                Decision for {m.code}
-                              </label>
-                              <select
-                                id={`dec-${m.code}`}
-                                value={m.decision}
-                                onChange={(e) =>
-                                  setMissingRows((prev) =>
-                                    prev.map((row) =>
-                                      row.code === m.code ? { ...row, decision: e.target.value } : row
-                                    )
-                                  )
-                                }
-                                style={{
-                                  height: 34,
-                                  padding: '0 8px',
-                                  border: '1px solid #D5DCE8',
-                                  borderRadius: 8,
-                                  font: '500 13px Inter, sans-serif',
-                                  color: '#0B1B3F',
-                                  background: '#FFFFFF',
-                                }}
-                              >
-                                <option>Re-audit</option>
-                                <option>Mark missing</option>
-                                <option>Request write-off</option>
-                              </select>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-
-              {activeTab === 'misplaced' && (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse', fontSize: 13 }}>
-                    <thead>
-                      <tr style={{ background: '#F7F9FC', textAlign: 'left', color: '#4A5A78' }}>
-                        <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Asset</th>
-                        <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Expected location</th>
-                        <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Found at</th>
-                        <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {MISPLACED_ITEMS.map((item) => (
-                        <tr key={item.code} style={{ borderTop: '1px solid #EEF1F6' }}>
-                          <td style={{ padding: '12px 16px' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <Link to={`/assets/${item.code}`} style={{ fontWeight: 600, color: '#1F5EFF', textDecoration: 'none' }}>
-                                {item.code}
-                              </Link>
-                              <span>{item.name}</span>
-                            </div>
-                          </td>
-                          <td style={{ padding: 12, color: '#33415C' }}>{item.home}</td>
-                          <td style={{ padding: 12, color: '#33415C' }}>{item.seenAt}</td>
-                          <td style={{ padding: '12px 16px' }}>
-                            <span style={{ padding: '3px 8px', borderRadius: 999, background: '#FFF4E0', color: '#8A4B00', fontSize: 12, fontWeight: 600 }}>
-                              {item.action}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {activeTab === 'unknown' && (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse', fontSize: 13 }}>
-                    <thead>
-                      <tr style={{ background: '#F7F9FC', textAlign: 'left', color: '#4A5A78' }}>
-                        <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>EPC</th>
-                        <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Signal</th>
-                        <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600, textAlign: 'right' }}>Reads</th>
-                        <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Note</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {UNKNOWN_TAGS.map((u) => (
-                        <tr key={u.epc} style={{ borderTop: '1px solid #EEF1F6' }}>
-                          <td style={{ padding: '12px 16px', fontFamily: 'ui-monospace, monospace', fontSize: 12 }}>{u.epc}</td>
-                          <td style={{ padding: 12, color: '#33415C' }}>{u.rssi}</td>
-                          <td style={{ padding: 12, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{u.reads}</td>
-                          <td style={{ padding: '12px 16px', color: '#33415C' }}>{u.note}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {activeTab === 'found' && (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse', fontSize: 13 }}>
-                    <thead>
-                      <tr style={{ background: '#F7F9FC', textAlign: 'left', color: '#4A5A78' }}>
-                        <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Asset</th>
-                        <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Method</th>
-                        <th style={{ padding: '10px 12px', fontSize: 12, fontWeight: 600 }}>Read at</th>
-                        <th style={{ padding: '10px 16px', fontSize: 12, fontWeight: 600 }}>Signal</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {FOUND_SAMPLE.map((f) => (
-                        <tr key={f.code} style={{ borderTop: '1px solid #EEF1F6' }}>
-                          <td style={{ padding: '12px 16px' }}>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <Link to={`/assets/${f.code}`} style={{ fontWeight: 600, color: '#1F5EFF', textDecoration: 'none' }}>
-                                {f.code}
-                              </Link>
-                              <span>{f.name}</span>
-                            </div>
-                          </td>
-                          <td style={{ padding: 12 }}>
-                            <span style={{ padding: '3px 8px', borderRadius: 999, background: '#EAF7EF', color: '#126B34', fontSize: 12, fontWeight: 600 }}>
-                              {f.method}
-                            </span>
-                          </td>
-                          <td style={{ padding: 12, color: '#33415C' }}>{f.time}</td>
-                          <td style={{ padding: '12px 16px', color: '#33415C' }}>{f.rssi}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div
-                style={{
-                  padding: '12px 16px',
-                  borderTop: '1px solid #EEF1F6',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 16,
-                  fontSize: 12,
-                  color: '#4A5A78',
-                }}
-              >
-                <span>
-                  Compared with last audit (24 Nov):{' '}
-                  <strong style={{ color: '#A61B1B' }}>2 newly missing</strong> ·{' '}
-                  <strong style={{ color: '#126B34' }}>1 recovered</strong>
-                </span>
-              </div>
-            </section>
-
-            {/* Right aside: Review and approve + Session */}
-            <aside style={{ flex: '1 1 320px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <section
-                aria-label="Approval"
-                style={{
-                  background: '#FFFFFF',
-                  border: '1px solid #E3E8F0',
-                  borderRadius: 14,
-                  padding: 16,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
-                <h2 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 16, fontWeight: 700 }}>
-                  Review and approve
-                </h2>
-                <div style={{ padding: 12, borderRadius: 10, background: '#F7F9FC', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: '#6B7A95' }}>Note from the counter</span>
-                  <span style={{ fontSize: 13 }}>
-                    Cabinet 4 was locked; two laptops may be inside. Requested a re-check tomorrow.
-                  </span>
-                </div>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, fontWeight: 600 }}>
-                  Your comment
-                  <textarea
-                    rows={3}
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    placeholder="Required if you reject"
-                    style={{
-                      padding: 10,
-                      border: '1px solid #D5DCE8',
-                      borderRadius: 10,
-                      font: '400 13px Inter, sans-serif',
-                      color: '#0B1B3F',
-                      resize: 'vertical',
-                    }}
-                  />
-                </label>
-                <div style={{ display: 'flex', gap: 8 }}>
+            <section style={{ ...cardStyle, flex: '999 1 600px' }} aria-label="Results">
+              <div role="tablist" aria-label="Result groups" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, borderBottom: '1px solid #E3E8F0' }}>
+                {tabs.map((t) => (
                   <button
+                    key={t.key}
                     type="button"
-                    onClick={handleReject}
+                    role="tab"
+                    aria-selected={tab === t.key}
+                    onClick={() => setTab(t.key)}
                     style={{
-                      flex: 1,
-                      height: 42,
-                      border: '1px solid #F3C1C1',
-                      borderRadius: 10,
-                      background: '#FFFFFF',
-                      font: '600 14px Inter, sans-serif',
-                      color: '#A61B1B',
+                      height: 38,
+                      padding: '0 12px',
+                      border: 0,
+                      borderBottom: `2px solid ${tab === t.key ? '#16A34A' : 'transparent'}`,
+                      background: 'transparent',
+                      font: '600 13px Inter, sans-serif',
+                      color: tab === t.key ? '#126B34' : '#4A5A78',
                       cursor: 'pointer',
                     }}
                   >
-                    Reject
+                    {t.label} {t.n.toLocaleString('en-US')}
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleApprove}
-                    disabled={isCounterSelf}
-                    style={{
-                      flex: 1.4,
-                      height: 42,
-                      border: 0,
-                      borderRadius: 10,
-                      background: '#16A34A',
-                      font: '600 14px Inter, sans-serif',
-                      color: '#FFFFFF',
-                      cursor: isCounterSelf ? 'not-allowed' : 'pointer',
-                      opacity: isCounterSelf ? 0.5 : 1,
-                    }}
-                  >
-                    Approve result
-                  </button>
-                </div>
-                <p style={{ margin: 0, fontSize: 12, color: '#6B7A95' }}>
-                  Missing items over the 1% tolerance need approval. You can&apos;t approve an audit you counted yourself.
-                </p>
-              </section>
+                ))}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+                <input type="search" aria-label="Search results" placeholder="Search code, name or EPC…" value={q} onChange={(e) => setQ(e.target.value)} style={{ ...inputStyle, flex: '0 1 260px' }} />
+                {tab === 'missing' && canDecide && d.counts.missing > 0 && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }} role="group" aria-label="Action for all">
+                    <span style={{ fontSize: 12, fontWeight: 600, color: '#6B7A95' }}>{selected.size > 0 ? `Action for ${selected.size} selected:` : 'Action for all:'}</span>
+                    {(['mark_missing', 're_audit', 'watchlist'] as const).map((dec) => (
+                      <button key={dec} type="button" style={smallBtn} onClick={() => void setDecision(dec, selected.size > 0 ? Array.from(selected) : 'all')}>
+                        {DECISION_LABEL[dec]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {!rows && <TableSkeleton rows={5} columns={5} />}
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
+                  <thead>
+                    <tr>
+                      {tab === 'missing' && canDecide && (
+                        <th style={{ ...thStyle, width: 32 }}>
+                          <input
+                            type="checkbox"
+                            aria-label="Select all on this page"
+                            checked={rows.length > 0 && rows.every((r) => selected.has(r.id))}
+                            onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())}
+                          />
+                        </th>
+                      )}
+                      <th style={thStyle}>{tab === 'unknown' ? 'EPC' : 'Asset'}</th>
+                      {tab === 'missing' && <th style={thStyle}>Last seen</th>}
+                      {tab === 'misplaced' && <th style={thStyle}>Home → found here</th>}
+                      {tab !== 'unknown' && <th style={thStyle}>Custodian</th>}
+                      {tab === 'found' && <th style={thStyle}>Read at</th>}
+                      {tab === 'unknown' || tab === 'found' ? <th style={thStyle}>Reads · RSSI</th> : null}
+                      {tab !== 'unknown' && <th style={{ ...thStyle, textAlign: 'right' }}>Value</th>}
+                      {tab !== 'found' && <th style={thStyle}>Handheld</th>}
+                      {tab === 'missing' && <th style={thStyle}>Decision</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.id}>
+                        {tab === 'missing' && canDecide && (
+                          <td style={tdStyle}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${r.assetCode ?? r.epc}`}
+                              checked={selected.has(r.id)}
+                              onChange={() =>
+                                setSelected((prev) => {
+                                  const n = new Set(prev);
+                                  if (n.has(r.id)) n.delete(r.id);
+                                  else n.add(r.id);
+                                  return n;
+                                })
+                              }
+                            />
+                          </td>
+                        )}
+                        <td style={tdStyle}>
+                          {r.assetId ? (
+                            <>
+                              <Link to={`/assets/${r.assetId}`} style={{ fontWeight: 600 }}>
+                                {r.assetCode}
+                              </Link>
+                              <div style={{ fontSize: 12, color: '#4A5A78' }}>
+                                {r.assetName}
+                                {r.category ? ` · ${r.category}` : ''}
+                              </div>
+                            </>
+                          ) : (
+                            <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12 }}>{r.epc}</span>
+                          )}
+                        </td>
+                        {tab === 'missing' && (
+                          <td style={tdStyle}>
+                            {fmtWhen(r.lastSeenAt)}
+                            <div style={{ fontSize: 12, color: '#6B7A95' }}>{r.lastSeenLocation ?? '—'}</div>
+                          </td>
+                        )}
+                        {tab === 'misplaced' && (
+                          <td style={tdStyle}>
+                            {r.homeLocation ?? '—'} → {d.locationName}
+                          </td>
+                        )}
+                        {tab !== 'unknown' && <td style={tdStyle}>{r.custodian ?? '—'}</td>}
+                        {tab === 'found' && <td style={tdStyle}>{fmtWhen(r.seenAt)}</td>}
+                        {tab === 'unknown' || tab === 'found' ? (
+                          <td style={tdStyle} className="tabular-nums">
+                            {r.readCount ?? '—'} · {r.rssi !== null ? `${r.rssi} dBm` : '—'}
+                          </td>
+                        ) : null}
+                        {tab !== 'unknown' && (
+                          <td style={{ ...tdStyle, textAlign: 'right' }} className="tabular-nums">
+                            {r.value === null ? '—' : fmtAed(r.value)}
+                          </td>
+                        )}
+                        {tab !== 'found' && (
+                          <td style={tdStyle}>
+                            {ACTION_LABEL[r.actionTaken] ?? r.actionTaken}
+                            {r.linkedAssetCode && <div style={{ fontSize: 12 }}>→ {r.linkedAssetCode}</div>}
+                          </td>
+                        )}
+                        {tab === 'missing' && (
+                          <td style={tdStyle}>
+                            {canDecide ? (
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                <select
+                                  aria-label={`Decision for ${r.assetCode}`}
+                                  value={r.reviewDecision ?? 'mark_missing'}
+                                  onChange={(e) => void setDecision(e.target.value, [r.id], e.target.value === 'watchlist' ? watchlists[0]?.id : undefined)}
+                                  style={{ ...inputStyle, height: 32 }}
+                                >
+                                  {Object.entries(DECISION_LABEL).map(([k, l]) => (
+                                    <option key={k} value={k}>
+                                      {l}
+                                    </option>
+                                  ))}
+                                </select>
+                                {r.reviewDecision === 'watchlist' && watchlists.length > 0 && (
+                                  <select
+                                    aria-label={`Watchlist for ${r.assetCode}`}
+                                    value={watchlists.find((w) => w.name === r.watchlistName)?.id ?? ''}
+                                    onChange={(e) => void setDecision('watchlist', [r.id], e.target.value || undefined)}
+                                    style={{ ...inputStyle, height: 32 }}
+                                  >
+                                    <option value="">Audit follow-up (new)</option>
+                                    {watchlists.map((w) => (
+                                      <option key={w.id} value={w.id}>
+                                        {w.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                              </div>
+                            ) : (
+                              <span>{DECISION_LABEL[r.reviewDecision ?? 'mark_missing']}{r.watchlistName ? ` · ${r.watchlistName}` : ''}</span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                    {rows.length === 0 && (
+                      <tr>
+                        <td colSpan={8} style={{ ...tdStyle, color: '#6B7A95' }}>
+                          Nothing here.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <Pager page={page} pageSize={50} total={total} onPage={setPage} label="Result pages" />
+            </section>
 
-              <section
-                aria-label="Session details"
-                style={{
-                  background: '#FFFFFF',
-                  border: '1px solid #E3E8F0',
-                  borderRadius: 14,
-                  padding: 16,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-              >
-                <h2 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: 16, fontWeight: 700 }}>
-                  Session
-                </h2>
-                <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 14px' }}>
-                  {SESSION_FACTS.map((s) => (
-                    <div key={s.k} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <dt
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          letterSpacing: '0.04em',
-                          textTransform: 'uppercase',
-                          color: '#6B7A95',
-                        }}
-                      >
-                        {s.k}
-                      </dt>
-                      <dd style={{ margin: 0, fontSize: 13 }}>{s.v}</dd>
+            <div style={{ flex: '1 1 320px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <section style={cardStyle} aria-label="Review and approve">
+                <h2 style={h2Style}>Review and approve</h2>
+                {d.session.counterNote && (
+                  <div style={{ padding: 10, borderRadius: 10, background: '#F7F9FC', fontSize: 13 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: '#6B7A95' }}>Counter's note</div>
+                    {d.session.counterNote}
+                  </div>
+                )}
+                {d.status === 'submitted' ? (
+                  <>
+                    {d.reviewBlockedReason && <Notice tone="warning">{d.reviewBlockedReason}</Notice>}
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                      Your comment
+                      <textarea
+                        value={comment}
+                        onChange={(e) => setComment(e.target.value)}
+                        rows={3}
+                        disabled={!d.canReview}
+                        placeholder="Required when rejecting"
+                        style={{ ...inputStyle, height: 'auto', padding: 10, resize: 'vertical' }}
+                      />
+                    </label>
+                    {d.counts.missing > 0 && (
+                      <p style={{ margin: 0, fontSize: 12, color: '#6B7A95' }}>
+                        On approve: {d.decisionCounts.mark_missing ?? 0} marked missing · {d.decisionCounts.re_audit ?? 0} re-audit · {d.decisionCounts.watchlist ?? 0} watchlist ·{' '}
+                        {d.decisionCounts.accept ?? 0} accepted
+                      </p>
+                    )}
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                      <button type="button" style={disabledStyle(dangerOutlineBtn, !d.canReview || busy)} disabled={!d.canReview || busy} onClick={() => void review('reject')}>
+                        Reject
+                      </button>
+                      <button type="button" style={disabledStyle(greenBtn, !d.canReview || busy)} disabled={!d.canReview || busy} onClick={() => void review('approve')}>
+                        {busy ? 'Working…' : 'Approve result'}
+                      </button>
                     </div>
-                  ))}
+                  </>
+                ) : d.status === 'on_hold' ? (
+                  <Notice tone="warning">{d.reviewBlockedReason}</Notice>
+                ) : d.review.reviewer || d.status === 'approved' ? (
+                  <div style={{ fontSize: 13 }}>
+                    <strong>{STATUS_LABEL[d.status]}</strong> by {d.review.reviewer ?? 'automatic approval'} · {fmtWhen(d.review.reviewedAt)}
+                    {d.review.comment && <div style={{ color: '#4A5A78', marginTop: 4 }}>“{d.review.comment}”</div>}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: 13, color: '#6B7A95' }}>Still being counted on the handheld.</p>
+                )}
+              </section>
+              <section style={cardStyle} aria-label="Session">
+                <h2 style={h2Style}>Session</h2>
+                <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '5px 12px', fontSize: 13 }}>
+                  <dt style={{ color: '#6B7A95' }}>Counted by</dt>
+                  <dd style={{ margin: 0 }}>{d.session.countedBy}</dd>
+                  <dt style={{ color: '#6B7A95' }}>Handheld</dt>
+                  <dd style={{ margin: 0 }}>{d.session.handheld}</dd>
+                  <dt style={{ color: '#6B7A95' }}>Started</dt>
+                  <dd style={{ margin: 0 }}>{fmtWhen(d.session.startedAt)}</dd>
+                  <dt style={{ color: '#6B7A95' }}>Finished</dt>
+                  <dd style={{ margin: 0 }}>
+                    {fmtWhen(d.session.finishedAt)}
+                    {d.session.durationSeconds ? ` · ${Math.round(d.session.durationSeconds / 60)} min` : ''}
+                  </dd>
+                  <dt style={{ color: '#6B7A95' }}>Tag reads</dt>
+                  <dd style={{ margin: 0 }}>
+                    {d.session.tagsRead.toLocaleString('en-US')} tags · {d.session.totalReads.toLocaleString('en-US')} reads
+                  </dd>
+                  <dt style={{ color: '#6B7A95' }}>Reader</dt>
+                  <dd style={{ margin: 0 }}>
+                    {d.session.powerDbm ? `${d.session.powerDbm} dBm · ` : ''}
+                    {d.session.readMode} · location by {d.session.locationChosenBy.replace(/_/g, ' ')}
+                  </dd>
+                  <dt style={{ color: '#6B7A95' }}>Report</dt>
+                  <dd style={{ margin: 0 }}>
+                    {d.session.reportConfirmedAt ? `Confirmed by ${d.session.reportConfirmedBy} · ${fmtWhen(d.session.reportConfirmedAt)}` : d.session.reportGeneratedAt ? 'Generated, not confirmed yet' : 'Not finished'}
+                  </dd>
+                  <dt style={{ color: '#6B7A95' }}>Signature</dt>
+                  <dd style={{ margin: 0 }}>{d.session.hasSignature ? 'Captured on handheld' : 'Not captured'}</dd>
                 </dl>
               </section>
-            </aside>
+            </div>
           </div>
         </>
       )}

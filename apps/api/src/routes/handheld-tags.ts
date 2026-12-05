@@ -13,7 +13,7 @@ import { requireAuth, requirePermission, type AuthSessionContext } from '../midd
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EPC_RE = /^[0-9A-F]{8,64}$/;
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(public statusCode: number, message: string) {
     super(message);
   }
@@ -34,7 +34,7 @@ function fail(reply: FastifyReply, err: unknown) {
   throw err;
 }
 
-async function requireDevice(client: PoolClient, auth: AuthSessionContext, request: FastifyRequest) {
+export async function requireDevice(client: PoolClient, auth: AuthSessionContext, request: FastifyRequest) {
   const deviceId = String(request.headers['x-device-id'] ?? '');
   if (!UUID_RE.test(deviceId)) throw new HttpError(400, 'Missing or invalid x-device-id header.');
   const res = await client.query<{ id: string; name: string; branch_id: string; status: string }>(
