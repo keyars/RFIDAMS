@@ -3,9 +3,13 @@ import path from 'node:path';
 import { pool, withAppApi, withTenantContext } from './db.js';
 import { usersForRole } from './lib/approvals.js';
 import { storedPath } from './lib/files.js';
-import { notify } from './lib/missing-engine.js';
+import { config } from './config.js';
+import { noticeOverdueAudits } from './lib/event-notices.js';
+import { emailConfigured, sendMail } from './lib/mailer.js';
+import { notify } from './lib/notify.js';
 import { sendDueReminders } from './lib/maintenance.js';
 import { getOperationsSettings } from './lib/operations-engine.js';
+import { loadCompany, view } from './lib/settings.js';
 
 /** Sends due reminders for every company. Safe to run often: each record is reminded once per due date. */
 export async function runReminderJob(): Promise<void> {
@@ -58,7 +62,7 @@ export async function runDeviceJob(): Promise<void> {
       for (const d of silent) {
         const people: string[] = [];
         for (const r of roles) people.push(...(await usersForRole(client, r.role_id, d.branch_id)));
-        await notify(client, c.id, 'device_offline', people, `${d.name} has not been seen for a day`, 'Check that it is charged and connected.', { deviceId: d.id });
+        await notify(client, c.id, 'device_offline', people, `${d.name} has not been seen for a day`, 'Check that it is charged and connected.', { deviceId: d.id, link: `/devices/handhelds/${d.id}`, branchId: d.branch_id }, { dedupeKey: `device_offline:${d.id}:${new Date().toISOString().slice(0, 10)}` });
       }
     });
   }
@@ -70,4 +74,91 @@ export function startDeviceJobs(): void {
   setTimeout(() => void Promise.all([devices(), partitions()]), 45_000).unref();
   setInterval(devices, 5 * 60_000).unref();
   setInterval(partitions, 24 * 3_600_000).unref();
+}
+
+/** Applies the company's retention settings: old export files, and old months of big tables move to the archive schema. */
+export async function runRetentionJob(): Promise<{ exports: number; partitions: number }> {
+  const companies = (await pool.query<{ id: string }>(`SELECT id FROM app.companies`)).rows;
+  let exports = 0;
+  let partitions = 0;
+  const limits: number[][] = [];
+  for (const c of companies) {
+    await withTenantContext({ companyId: c.id, scopeAll: true }, async (client) => {
+      const lock = (await client.query<{ ok: boolean }>(`SELECT pg_try_advisory_xact_lock(hashtext($1)) AS ok`, [`retention:${c.id}`])).rows[0].ok;
+      if (!lock) return;
+      const r = view(await loadCompany(client)).retention;
+      limits.push([r.scanReadsMonths, r.activityLogMonths]);
+      const old = (
+        await client.query<{ id: string; file_id: string; object_key: string }>(
+          `SELECT e.id, e.file_id, f.object_key FROM app.exports e JOIN app.files f ON f.id = e.file_id WHERE e.created_at < now() - make_interval(days => $1) LIMIT 500`,
+          [r.exportsDays],
+        )
+      ).rows;
+      for (const e of old) {
+        await rm(storedPath(e.object_key), { force: true });
+        await client.query(`UPDATE app.exports SET status = 'expired', file_id = NULL WHERE id = $1`, [e.id]);
+        await client.query(`DELETE FROM app.files WHERE id = $1`, [e.file_id]).catch(() => {});
+        exports++;
+      }
+    });
+  }
+  // Partitions hold every company's rows, so only what is past the shortest limit of all companies moves
+  if (limits.length > 0) {
+    const scan = Math.min(...limits.map((l) => l[0]));
+    const activity = Math.min(...limits.map((l) => l[1]));
+    partitions = (await withAppApi((c) => c.query<{ n: number }>(`SELECT app.apply_retention($1, $2, 3) AS n`, [scan, activity]))).rows[0].n;
+  }
+  return { exports, partitions };
+}
+
+export function startRetentionJob(): void {
+  const run = () => runRetentionJob().catch((err) => console.error('Retention job failed:', err.message));
+  setTimeout(run, 90_000).unref();
+  setInterval(run, 24 * 3_600_000).unref();
+}
+
+/** Sends waiting email notifications, a batch at a time. Failed ones are tried again after 1, 5, 30 and 120 minutes, then marked failed. */
+export async function runEmailJob(): Promise<{ sent: number; failed: number }> {
+  if (!emailConfigured()) return { sent: 0, failed: 0 };
+  return withAppApi(async (c) => {
+    // Only one process sends at a time
+    if (!(await c.query<{ ok: boolean }>(`SELECT pg_try_advisory_xact_lock(hashtext('notification-email')) AS ok`)).rows[0].ok) return { sent: 0, failed: 0 };
+    const rows = (await c.query<{ id: string; title: string; body: string | null; link: string | null; email: string }>(`SELECT * FROM app.waiting_email(25)`)).rows;
+    let sent = 0;
+    let failed = 0;
+    for (const r of rows) {
+      const text = [r.title, r.body, r.link ? `Open: ${config.webOrigin}${r.link}` : null, 'You get this because of your notification settings in RFIDAMS.'].filter(Boolean).join('\n\n');
+      try {
+        await sendMail(r.email, r.title, text);
+        await c.query(`SELECT app.mark_email($1, true, NULL)`, [r.id]);
+        sent++;
+      } catch (e) {
+        await c.query(`SELECT app.mark_email($1, false, $2)`, [r.id, (e as Error).message]);
+        failed++;
+      }
+    }
+    return { sent, failed };
+  });
+}
+
+/** Once a day: tell people about overdue audits, and remove old notifications. */
+export async function runNotificationDailyJob(): Promise<{ overdue: number; removed: number }> {
+  const companies = (await pool.query<{ id: string }>(`SELECT id FROM app.companies`)).rows;
+  let overdue = 0;
+  for (const c of companies) {
+    overdue += await withTenantContext({ companyId: c.id, scopeAll: true }, async (client) => {
+      const lock = (await client.query<{ ok: boolean }>(`SELECT pg_try_advisory_xact_lock(hashtext($1)) AS ok`, [`audit-overdue:${c.id}`])).rows[0].ok;
+      return lock ? noticeOverdueAudits(client, c.id) : 0;
+    });
+  }
+  const removed = (await withAppApi((c) => c.query<{ n: number }>(`SELECT app.clean_notifications() AS n`))).rows[0].n;
+  return { overdue, removed };
+}
+
+export function startNotificationJobs(): void {
+  const mail = () => runEmailJob().catch((err) => console.error('Email job failed:', err.message));
+  const daily = () => runNotificationDailyJob().catch((err) => console.error('Notification job failed:', err.message));
+  setInterval(mail, 60_000).unref();
+  setTimeout(daily, 120_000).unref();
+  setInterval(daily, 24 * 3_600_000).unref();
 }

@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { config } from './config.js';
-import { startDeviceJobs, startReminderJob } from './jobs.js';
+import { startDeviceJobs, startReminderJob, startNotificationJobs, startRetentionJob } from './jobs.js';
+import { startWebhookJob } from './lib/webhooks.js';
 import { startExportWorker } from './reports/exports.js';
 import { startScheduler } from './reports/schedules.js';
 
@@ -10,6 +11,9 @@ async function start() {
   console.log(`RFIDAMS API listening on http://${config.host}:${config.port}`);
   startReminderJob();
   startDeviceJobs();
+  startWebhookJob();
+  startRetentionJob();
+  startNotificationJobs();
   startExportWorker();
   startScheduler();
 }

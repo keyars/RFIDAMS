@@ -25,7 +25,9 @@ import { ReportsPage } from './pages/reports/ReportsPage';
 import { PrintView } from './pages/reports/PrintView';
 import { DevicesPage } from './pages/devices/DevicesPage';
 import { UsersPage } from './pages/users/UsersPage';
+import { InvitePage, ResetPage } from './pages/auth/LinkPages';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { ActivityPage } from './pages/activity/ActivityPage';
 
 export function App() {
@@ -40,6 +42,8 @@ export function App() {
                 {/* Public auth routes ONLY */}
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/login/setup-2fa" element={<LoginMfaSetupPage />} />
+                <Route path="/invite/:token" element={<InvitePage />} />
+                <Route path="/reset/:token" element={<ResetPage />} />
 
                 {/* All application pages require a verified authenticated session */}
                 <Route element={<RequireAuth />}>
@@ -97,6 +101,7 @@ export function App() {
                   <Route path="/settings" element={<Navigate to="/settings/company" replace />} />
                   <Route path="/settings/:section" element={<SettingsPage />} />
 
+                  <Route path="/notifications" element={<NotificationsPage />} />
                   <Route path="/activity" element={<ActivityPage />} />
                 </Route>
 

@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config.js';
 import { withAppApi, withTenantContext } from '../db.js';
+import { ipAllowed, securityPolicy } from '../lib/settings.js';
 import { verifyJwt } from '../security/crypto.js';
 
 export interface AuthSessionContext {
@@ -52,10 +53,22 @@ export async function loadSessionContext(sessionId: string): Promise<AuthSession
 
   const ctx = await loadUserContext(sess.company_id, sess.user_id, sessionId);
   if (ctx) {
-    // Update last_seen_at softly
-    await withTenantContext({ companyId: sess.company_id, userId: sess.user_id, scopeAll: true }, (client) =>
-      client.query(`UPDATE app.sessions SET last_seen_at = now() WHERE id = $1`, [sessionId]),
-    );
+    // Quiet for longer than the company allows: the session ends
+    const policy = await securityPolicy(sess.company_id);
+    const idle = await withTenantContext({ companyId: sess.company_id, userId: sess.user_id, scopeAll: true }, async (client) => {
+      const r = await client.query<{ idle: boolean }>(
+        `UPDATE app.sessions SET last_seen_at = now() WHERE id = $1
+         RETURNING (SELECT last_seen_at < now() - make_interval(mins => $2) FROM app.sessions WHERE id = $1) AS idle`,
+        [sessionId, policy.idleMinutes],
+      );
+      if (r.rows[0]?.idle) {
+        await client.query(`UPDATE app.sessions SET revoked_at = now(), revoked_reason = 'Signed out after being idle' WHERE id = $1`, [sessionId]);
+        await client.query(`UPDATE app.refresh_tokens SET revoked_at = now() WHERE session_id = $1 AND revoked_at IS NULL`, [sessionId]);
+        return true;
+      }
+      return false;
+    });
+    if (idle) return null;
   }
   return ctx;
 }
@@ -148,6 +161,10 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply) 
     return reply.status(401).send({ error: 'Session expired or revoked' });
   }
 
+  const policy = await securityPolicy(ctx.companyId);
+  if (!ipAllowed(request.ip, policy.allowedIps)) {
+    return reply.status(403).send({ error: 'Your network address is not allowed to use the web app.', code: 'IP_BLOCKED' });
+  }
   request.auth = ctx;
 }
 

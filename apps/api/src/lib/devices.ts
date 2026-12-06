@@ -33,6 +33,9 @@ export interface HandheldSettings {
   offlineLimitHours: number;
 }
 
+/** What a handheld receives: its own settings plus company rules that apply to every handheld. */
+export type HandheldView = HandheldSettings & { autoCompleteIdleSeconds: number; badgeSignIn: boolean };
+
 export const SETTING_OPTIONS = {
   gen2Session: ['S0', 'S1', 'S2', 'S3'] as const,
   scanMode: ['rfid', 'barcode'] as const,
@@ -71,7 +74,7 @@ export const effectiveSettings = (profile: ProfileRow | null | undefined, overri
   ...(override ?? {}),
 });
 
-export async function settingsFor(client: PoolClient, deviceId: string): Promise<{ settings: HandheldSettings; version: number }> {
+export async function settingsFor(client: PoolClient, deviceId: string): Promise<{ settings: HandheldView; version: number }> {
   const r = (
     await client.query<ProfileRow & { settings_override: Partial<HandheldSettings>; settings_version: number; profile_id: string | null }>(
       `SELECT d.settings_override, d.settings_version, d.profile_id, ${PROFILE_COLUMNS.split(', ').map((c) => `p.${c}`).join(', ')}
@@ -79,7 +82,19 @@ export async function settingsFor(client: PoolClient, deviceId: string): Promise
       [deviceId],
     )
   ).rows[0];
-  return { settings: effectiveSettings(r.profile_id ? r : null, r.settings_override), version: r.settings_version };
+  const company = (await client.query<{ s: Record<string, any> | null }>(`SELECT settings AS s FROM app.companies LIMIT 1`)).rows[0]?.s ?? {};
+  const base = effectiveSettings(r.profile_id ? r : null, r.settings_override);
+  // The company's offline limit is the most any handheld may be given
+  const limit = company.security?.handheld?.offline_limit_hours;
+  return {
+    settings: {
+      ...base,
+      ...(typeof limit === 'number' ? { offlineLimitHours: Math.min(base.offlineLimitHours, limit) } : {}),
+      autoCompleteIdleSeconds: typeof company.audit?.auto_complete_idle_seconds === 'number' ? company.audit.auto_complete_idle_seconds : 10,
+      badgeSignIn: company.security?.handheld?.badge_sign_in === true,
+    },
+    version: r.settings_version,
+  };
 }
 
 export interface DeviceRules {

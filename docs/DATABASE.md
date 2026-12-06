@@ -1114,6 +1114,10 @@ Trigger `approver_not_requester()` enforces the two-person rule.
 
 ### 11.1 `users` (std)
 
+Added: `pin_must_change` (0038): an administrator-set PIN must be replaced at first handheld sign-in. `attempts_cleared_at` (0039): wrong handheld PINs before this time are not counted, because `login_attempts` is append-only. A `locked` user with `locked_until` in the past is treated as unlocked; `locked` with no `locked_until` is an administrator lock.
+
+Lookups before a company is known (opening an invite or reset link): `app.auth_find_invite(token_hash)` and `app.auth_find_reset(token_hash)`, `SECURITY DEFINER`, executable by `app_api` only.
+
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | full_name | text | no | — | |
@@ -1200,6 +1204,8 @@ Seeded from `packages/shared/permissions`.
 The API builds `app.scope_paths` from these rows on each request.
 
 ### 11.8 `invites` (std)
+
+Added in migration 0038: `login_id` (handheld user ID chosen for the invite), `revoked_at`, `revoked_by`, `resent_at`, `resend_count`. One pending invite per email (`uq_invites_pending_email`). A pending invite past `expires_at` is shown as expired; a job marks it. Sending a new link replaces `token_hash`, so the old link stops.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -1581,9 +1587,13 @@ Saved filters/tabs on list pages (e.g. Asset register: All assets, Untagged, Mis
 
 ## 15. Notifications
 
+### 15.0 `notification_events` (global, no company_id; migration 0040, RLS in 0041)
+
+The events the system really sends, with the wording shown on the Notifications page. Read by everyone, changed only by migrations. Columns: `key` (primary), `module`, `label`, `who` (who is told by default), `sort_order`. Seeded with 17 events: asset_missing, watchlist_hit, writeoff_requested, audit_submitted, audit_rejected, transfer_requested, transfer_received, checkout_overdue, checkout_damaged, clearance_reminder, maintenance_due, disposal_requested, device_enrol_pending, device_offline, invite_accepted, user_reset_requested, report.ready. Migration 0042 adds six more (transfer_dispatched, audit_overdue, user_locked, export_failed, restore_requested, webhook_paused), so the catalogue now holds 23 events, every one of which is sent by real code (a test checks the list against the code). Extra columns: `required` (a person cannot mute it in the app), `handheld_ok` (suits a handheld), `default_in_app`, `default_email`, `default_handheld` (used when a company has no rule row for it).
+
 ### 15.1 `notification_rules` (std)
 
-Settings › Notifications grid (event × Email / In app / Handheld).
+Settings › Notifications grid (event × Email / In app / Handheld). Every event has a row per company. People of the roles in `recipient_role_ids` are told as well as the usual recipients (limited to the asset's branch when the event names one). Email and handheld choices are stored but nothing is sent by those channels yet.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -1594,6 +1604,8 @@ Settings › Notifications grid (event × Email / In app / Handheld).
 | recipient_role_ids | uuid[] | no | `'{}'` | |
 
 ### 15.2 `notifications` (std)
+
+One row per person per channel. In app rows are the inbox; email and handheld rows are the delivery queue. Everyone reads only their own (routes filter by the signed-in person). Migration 0042 adds: `dedupe_key` (unique with `user_id` and `channel`; a second alert with the same key is skipped), `link`, `area` (the module, for filtering), `cleared_at`, `attempts`, `last_attempt_at`, `error` (set after the 5th failed email), `delivered_at` (handheld). Email rows are created only when a mail server is configured; they are tried again after 1, 5, 30 and 120 minutes. The daily job `app.clean_notifications()` deletes read rows older than 90 days, any row older than 12 months, and failed email rows older than 30 days. `app.waiting_email(n)` and `app.mark_email(id, ok, error)` let the sender job work across companies.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -1607,6 +1619,10 @@ Settings › Notifications grid (event × Email / In app / Handheld).
 | read_at | timestamptz | yes | — | |
 
 Index `(user_id, read_at nulls first, created_at desc)`.
+
+### 15.3 `notification_preferences` (std; migration 0042)
+
+A person's own choices per event: `in_app`, `email`, `handheld` (default true). A person can turn a channel off for themselves, never on when the company has it off; required events still show in the app. Unique `(user_id, event_key)`.
 
 ---
 
@@ -1640,6 +1656,13 @@ Validated jsonb. Every change also writes `settings_history` and `activity_log`.
 | `retention.scan_reads_months` | int | 24 | Data and backups |
 | `retention.exports_days` | int | 7 | Data and backups |
 | `branding.primary_colour` | text | #1F5EFF | Branding |
+| `_v.<section>` | int | 3 | Version of each section (`company`, `security`, `audit-rules`, `retention`). A save must send the version it read; a different one is refused with 409 |
+
+Where each setting is used: `audit.default_frequency_days` sets `next_audit_due` when a location has no frequency of its own; `audit.require_reviewer_note_when_missing_pct_over` makes a manual approval need a note; `audit.misplaced_action` decides what approval does with an asset found in another location; `security.web.*` are read at sign-in, at password change and on every request (idle time); `security.network.allowed_ips` is checked at sign-in and on every request (403 `IP_BLOCKED`), and a save that would lock out the person saving is refused; `security.handheld.*` are sent to handhelds with their settings (the offline limit is capped by the company limit); `retention.*` are used by the daily retention job.
+
+Rules read on every request are kept for 30 seconds and cleared when settings are saved.
+
+`companies.short_code` (migration 0040, unique, 2–8 capital letters or digits) is the `{company}` part of number patterns. `settings_history` has a `version` column and its `section` is one of company, numbering, audit_rules, security, notifications, integrations, data (logo changes are filed under company; retention and restore under data).
 
 ### 16.2 `numbering_rules` (std)
 
@@ -1654,7 +1677,11 @@ Settings › Numbering (pattern + live example).
 | reset_period | text | no | `'never'` | never, yearly, monthly |
 | last_reset_at | timestamptz | yes | — | |
 
+Patterns must contain `{seq}` or `{seq:N}` (checked in the database too) and may use `{yyyy}`, `{yy}`, `{mm}`, `{branch}`, `{company}`. A branch rule is used instead of the company rule for that branch. `reset_period` yearly or monthly starts again at 1 when the period changes. The next number can only go up. Asset IDs, print batches, tagging jobs, audit plans and sessions, transfers, check-outs, maintenance, issues, disposals and write-offs all take their number from `takeNumber` (`apps/api/src/lib/numbering.ts`), with the row locked so two people never get the same number.
+
 ### 16.3 `api_keys` (std)
+
+Keys look like `rak_` plus 40 characters and are shown once. A key can read assets, locations and reports or create assets (scopes `assets.read`, `assets.create`, `locations.read`, `reports.read`); each scope needs the creator to hold the matching permission, and a key acts with its creator's current permissions. Keys are used on `/api/v1/…` only (never on the web routes), limited to 120 calls a minute each, and looked up through the function `app.auth_find_api_key(hash)`.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -1677,7 +1704,11 @@ Settings › Numbering (pattern + live example).
 | last_delivery_at | timestamptz | yes | — | |
 | last_status | webhook_delivery_status | yes | — | |
 
+Added by migration 0040: `paused_at` (set when a webhook has failed for 24 hours; administrators are told and can resume it), `failure_since`, `secret_shown_at`. Messages carry `X-Signature: sha256=<HMAC-SHA256 of "<timestamp>.<body>" with the secret>`, `X-Webhook-Timestamp`, `X-Webhook-Id` and `X-Webhook-Event`. Addresses must be public HTTPS; private, loopback and link-local addresses are refused when saved and again at delivery; redirects are not followed; the wait for an answer is 10 seconds. Events: asset.created, asset.updated, asset.disposed, asset.missing, audit.approved, transfer.received.
+
 ### 16.5 `webhook_deliveries` (append-only, partitioned by month)
+
+Each attempt adds a row (rows are never changed). The newest row for a webhook and message id is its current state; `attempt` holds the number of the next try. Seven tries in all, waiting 1, 5, 30 minutes, 2, 6 and 12 hours between them.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
@@ -1704,7 +1735,19 @@ ERP, SSO and email cards.
 | is_enabled | boolean | no | `false` | |
 | last_checked_at | timestamptz | yes | — | |
 
+Added by migration 0040: `last_check_ok`, `last_check_message`. The connectors themselves are not built; a test says so.
+
 ### 16.7 `restore_requests` (std)
+
+Migration 0040 adds `approved_by`, `approved_at` and `decision_note`, and a check that the approver is not the requester. The app records the request and the second administrator's decision; it does not restore anything.
+
+### 16.8 `backup_status` (std; written by the backup job, read by the page)
+
+`finished_at`, `ok`, `size_bytes`, `note`. Empty until a backup job reports; the page then says no backup job is configured.
+
+### 16.9 Functions added by migration 0040
+
+`app.apply_retention(scan_months, activity_months, webhook_months)` detaches monthly partitions older than the limit from `activity_log`, `scan_reads` and `webhook_deliveries` and moves them to the `archive` schema (the activity log hash chain is left valid). It runs daily from the API's retention job, using the shortest limit among companies. `app.auth_find_api_key(hash)` finds a key before the company is known.
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |

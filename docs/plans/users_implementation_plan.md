@@ -1,6 +1,6 @@
 # Users & Roles module — implementation plan
 
-Status: **proposed, not built**. Sources: [design page](../design/pages/18-users-roles.md), [design source](../design/source/Users.dc.html), the `19-users*` screenshots, [DATABASE.md §11](../DATABASE.md), and the code and dev database as of 2026-12-06.
+Status: **built** (see the end of this file for what is and is not covered). Sources: [design page](../design/pages/18-users-roles.md), [design source](../design/source/Users.dc.html), the `19-users*` screenshots, [DATABASE.md §11](../DATABASE.md), and the code and dev database as of 2026-12-06.
 
 ## 1. What the module is for
 
@@ -211,3 +211,9 @@ Steps 3 and 5–6 carry the most risk (they can lock people out).
 | 7 | One Company Admin must always remain. Is a second admin needed for demo and wipe approval? | Yes: there are 2 now; keep at least 2, because wipes need a second person. |
 | 8 | Forgot-password is dead today. Complete it? | **Yes**, through the same reset link (shown to an admin or sent by mail once question 1 is answered). |
 | 9 | Uncommitted Devices work | Commit it first so Users changes stay separate. |
+
+## 13. Built
+
+Done: users list with filters, search, paging, CSV export and the top-bar branch; person page (role and access, sign-in and security, sessions, activity); invites by link (72 hours, one use, resend, cancel) and accounts with a one-time PIN for handheld-only staff; reset of password (link), two-step and PIN; unlock, deactivate (with what it affects) and reactivate; roles (cards, "who can do what", custom role editor, copy, delete when unused); public invite and reset pages; forgot-password now tells the people who manage users; company security rules (attempts, wait, PIN length, password length) used at web and handheld sign-in; forced PIN change on handheld. Tests: `apps/api/tests/users.test.ts`, PIN test in `devices.test.ts`, `apps/web/tests/e2e/18-users.spec.ts`.
+
+Not covered: no email is sent (links are shown to the administrator to pass on); the password check against known-leaked passwords is a local list only; users are not linked to locations, only to branches.

@@ -1,3 +1,6 @@
+import { emitEvent } from './webhooks.js';
+import { takeNumber } from './numbering.js';
+import { getAuditRules } from './settings.js';
 import type { PoolClient } from 'pg';
 import { elevated, getMissingSettings, openCases, recoverCases } from './missing-engine.js';
 
@@ -21,20 +24,8 @@ export interface ActorContext {
 // ---------------------------------------------------------------------------
 // Numbering ({seq}, {seq:N}, {yyyy})
 // ---------------------------------------------------------------------------
-export async function nextNumber(client: PoolClient, kind: 'audit_plan' | 'audit_session' | 'write_off' | 'transfer' | 'checkout' | 'disposal', fallbackPrefix: string): Promise<string> {
-  const res = await client.query<{ v: string; pattern: string }>(
-    `UPDATE app.numbering_rules
-        SET next_value = next_value + 1
-      WHERE id_kind = $1::app.id_kind AND branch_id IS NULL
-      RETURNING (next_value - 1)::text AS v, pattern`,
-    [kind],
-  );
-  const row = res.rows[0];
-  if (!row) return `${fallbackPrefix}${Date.now().toString().slice(-6)}`;
-  const year = String(new Date().getFullYear());
-  return row.pattern
-    .replace('{yyyy}', year)
-    .replace(/\{seq(?::(\d+))?\}/, (_m, pad?: string) => (pad ? row.v.padStart(Number(pad), '0') : row.v));
+export async function nextNumber(client: PoolClient, kind: 'audit_plan' | 'audit_session' | 'write_off' | 'transfer' | 'checkout' | 'disposal' | 'maintenance' | 'issue', fallbackPrefix: string, branchId: string | null = null): Promise<string> {
+  return takeNumber(client, kind, fallbackPrefix, branchId);
 }
 
 // ---------------------------------------------------------------------------
@@ -516,6 +507,11 @@ export async function applyApproval(
   if (opts.reviewerId && opts.reviewerId === s.started_by) {
     throw new AuditHttpError(403, 'You counted this audit. Another reviewer must approve it.');
   }
+  const rules = await getAuditRules(client);
+  // A result with many missing assets needs the reviewer to say why it is approved
+  if (!opts.auto && s.expected_count > 0 && (100 * s.missing_count) / s.expected_count > rules.reviewerNoteOverPct && !opts.comment?.trim()) {
+    throw new AuditHttpError(400, `${s.missing_count} of ${s.expected_count} expected assets are missing, which is over ${rules.reviewerNoteOverPct}%. Add a note before approving.`);
+  }
   const when = s.finished_at ?? new Date();
   const summary: ApproveSummary = { markedMissing: 0, watchlisted: 0, reAuditTaskId: null, recovered: 0, moved: 0, found: 0 };
 
@@ -576,14 +572,15 @@ export async function applyApproval(
        SELECT r.asset_id, a.location_id AS from_loc, COALESCE(r.action_location_id, $2) AS to_loc
          FROM app.audit_results r JOIN app.assets a ON a.id = r.asset_id
         WHERE r.session_id = $1 AND r.result IN ('misplaced', 'found_from_lost')
-          AND r.action_taken IN ('department_changed', 'marked_misplaced')
+          AND $3 <> 'ignore'
+          AND (r.action_taken IN ('department_changed', 'marked_misplaced') OR ($3 = 'move_automatically' AND r.result = 'misplaced' AND r.action_taken = 'none'))
           AND a.location_id IS DISTINCT FROM COALESCE(r.action_location_id, $2)
           -- Assets on an open transfer or disposal are moved by that flow, not by a count
           AND NOT EXISTS (SELECT 1 FROM app.operation_locks l WHERE l.asset_id = a.id AND l.op_type IN ('transfer', 'disposal'))
      )
      UPDATE app.assets a SET location_id = m.to_loc FROM m WHERE a.id = m.asset_id
      RETURNING a.id AS asset_id, m.from_loc`,
-    [sessionId, s.location_id],
+    [sessionId, s.location_id, rules.misplacedAction],
   ));
   summary.moved = moved.rowCount ?? 0;
   if (moved.rows.length > 0) {
@@ -653,9 +650,9 @@ export async function applyApproval(
   // 6. Location, session, task, summary
   await client.query(
     `UPDATE app.locations SET last_audited_at = $2::timestamptz,
-            next_audit_due = CASE WHEN audit_frequency_days IS NOT NULL THEN (($2::timestamptz)::date + audit_frequency_days) ELSE next_audit_due END
+            next_audit_due = (($2::timestamptz)::date + COALESCE(audit_frequency_days, $3::int))
       WHERE id = $1`,
-    [s.location_id, when],
+    [s.location_id, when, rules.defaultFrequencyDays],
   );
   await client.query(`UPDATE app.audit_results SET approved = true WHERE session_id = $1`, [sessionId]);
   await client.query(
@@ -686,6 +683,7 @@ export async function applyApproval(
       `${opts.auto ? 'Auto-approved' : 'Approved'} audit ${s.session_code}: ${s.found_count} found, ${s.missing_count} missing (${summary.markedMissing} marked missing, ${summary.watchlisted} watchlisted${summary.reAuditTaskId ? ', re-audit scheduled' : ''})`,
     ],
   );
+  await emitEvent(client, actor.companyId, 'audit.approved', { id: sessionId, code: s.session_code, found: s.found_count, missing: s.missing_count });
   return summary;
 }
 

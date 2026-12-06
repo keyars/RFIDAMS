@@ -1,80 +1,90 @@
-import { test, expect } from '@playwright/test';
-import {
-  assertNoHorizontalOverflow,
-  assertNoSeriousA11yViolations,
-  expectDesignMatch,
-  waitForFonts,
-} from './helpers/screenshot';
+import { expect, test } from '@playwright/test';
+import { assertNoHorizontalOverflow, assertNoSeriousA11yViolations, waitForFonts } from './helpers/screenshot';
 
-test('Users & Roles matches Users, Ravi Menon detail, Roles matrix, Role editor, Invites, and 3 modals', async ({
-  page,
-}, testInfo) => {
-  await page.goto('/users');
-  await waitForFonts(page);
+const run = Date.now().toString(36);
 
-  await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
-  await assertNoHorizontalOverflow(page);
-  await assertNoSeriousA11yViolations(page);
+test.describe.serial('18 · Users & Roles on live data', () => {
+  test('lists live users, filters them, opens a person, shows roles and the matrix', async ({ page }) => {
+    await page.goto('/users');
+    await waitForFonts(page);
+    await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible();
+    const summary = await (await page.request.get('/api/users/summary')).json();
+    await expect(page.getByRole('button', { name: new RegExp(`^Active ${summary.active}\\b`) })).toBeVisible();
+    await expect(page.getByText('Sample data')).toHaveCount(0);
+    await assertNoHorizontalOverflow(page);
+    await assertNoSeriousA11yViolations(page);
 
-  if (testInfo.project.name === 'design-parity') {
-    await expectDesignMatch(page, '19-users.png');
-  }
+    await page.getByRole('searchbox', { name: 'Search users' }).fill('omar');
+    await expect(page.getByRole('link', { name: 'Omar Haddad' })).toBeVisible();
+    await page.getByRole('link', { name: 'Omar Haddad' }).click();
+    await expect(page.getByRole('heading', { name: 'Omar Haddad', level: 2 })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Sign-in and security' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Active sessions' })).toBeVisible();
+    await assertNoSeriousA11yViolations(page);
 
-  // Invite user window
-  await page.getByRole('button', { name: '+ Invite user' }).click();
-  await expect(page.getByRole('dialog', { name: 'Invite a user' })).toBeVisible();
-  await assertNoSeriousA11yViolations(page);
-  if (testInfo.project.name === 'design-parity') {
-    await expectDesignMatch(page, '19-users--window-invite-user.png');
-  }
-  await page.keyboard.press('Escape');
+    await page.goto('/roles');
+    await expect(page.getByRole('link', { name: /Company Admin/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Who can do what' }).click();
+    await expect(page.getByRole('region', { name: 'Who can do what' })).toBeVisible();
+    await assertNoSeriousA11yViolations(page);
 
-  // Ravi Menon user detail + Reset & Deactivate windows
-  await page.getByRole('button', { name: /Ravi Menon/ }).click();
-  await expect(page.getByRole('heading', { name: 'Ravi Menon', exact: true }).first()).toBeVisible();
-  await assertNoSeriousA11yViolations(page);
-  if (testInfo.project.name === 'design-parity') {
-    await expectDesignMatch(page, '19-users--user-detail.png');
-  }
+    await page.getByRole('button', { name: 'Roles', exact: true }).click();
+    await page.getByRole('link', { name: /Company Admin/ }).click();
+    await expect(page.getByText('Built-in roles cannot be changed')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+    await assertNoSeriousA11yViolations(page);
+  });
 
-  await page.getByRole('button', { name: 'Reset two-step or PIN' }).click();
-  await expect(page.getByRole('dialog', { name: 'Reset sign-in' })).toBeVisible();
-  await assertNoSeriousA11yViolations(page);
-  if (testInfo.project.name === 'design-parity') {
-    await expectDesignMatch(page, '19-users--window-reset-two-step-or-pin.png');
-  }
-  await page.keyboard.press('Escape');
+  test('invites a person, shows the link once, and the link sets up the account', async ({ page, browser }) => {
+    const email = `e2e.${run}@company.example`;
+    await page.goto('/users');
+    await waitForFonts(page);
+    await page.getByRole('button', { name: '+ Invite a user' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Invite a user' });
+    await expect(dialog).toBeVisible();
+    await assertNoSeriousA11yViolations(page);
+    await dialog.getByLabel('Full name').fill(`E2E Person ${run}`);
+    await dialog.getByLabel('Work email').fill(email);
+    await dialog.getByRole('group', { name: /Branches/ }).getByRole('checkbox').first().check();
+    await dialog.getByRole('button', { name: 'Make invite link' }).click();
 
-  await page.getByRole('button', { name: 'Deactivate' }).click();
-  await expect(page.getByRole('dialog', { name: 'Deactivate Ravi Menon?' })).toBeVisible();
-  await expect(page.getByText(/Ravi still holds 3 checked-out assets/)).toBeVisible();
-  await assertNoSeriousA11yViolations(page);
-  if (testInfo.project.name === 'design-parity') {
-    await expectDesignMatch(page, '19-users--window-deactivate.png');
-  }
-  await page.keyboard.press('Escape');
+    const secret = page.getByRole('dialog', { name: 'Invite ready' });
+    await expect(secret).toBeVisible();
+    const link = (await secret.locator('div[style*="monospace"] span').first().innerText()).trim();
+    expect(link).toMatch(/\/invite\/[A-Za-z0-9_-]{20,}$/);
+    await secret.getByRole('button', { name: 'Done' }).click();
 
-  // Roles and permissions tab
-  await page.getByRole('tab', { name: 'Roles and permissions' }).click();
-  await expect(page.getByRole('heading', { name: 'Who can do what' })).toBeVisible();
-  await assertNoSeriousA11yViolations(page);
-  if (testInfo.project.name === 'design-parity') {
-    await expectDesignMatch(page, '19-users--tab-roles-and-permissions.png');
-  }
+    await page.getByRole('tab', { name: /Invites/ }).click();
+    await expect(page.getByRole('cell', { name: new RegExp(email) })).toBeVisible();
 
-  // Role editor
-  await page.getByRole('button', { name: /Regional Auditor/ }).click();
-  await expect(page.getByRole('heading', { name: 'Edit role · Regional Auditor' })).toBeVisible();
-  await assertNoSeriousA11yViolations(page);
-  if (testInfo.project.name === 'design-parity') {
-    await expectDesignMatch(page, '19-users--role-editor.png');
-  }
+    // The person opens the link signed out
+    const ctx = await browser.newContext();
+    const guest = await ctx.newPage();
+    await guest.goto(new URL(link).pathname);
+    await expect(guest.getByRole('heading', { name: new RegExp(`Welcome, E2E Person ${run}`) })).toBeVisible();
+    await guest.locator('input[type=password]').first().fill('short');
+    await guest.locator('input[type=password]').nth(1).fill('short');
+    await guest.getByRole('button', { name: 'Create my account' }).click();
+    await expect(guest.getByRole('alert')).toBeVisible();
+    const pw = `Amber-Falcon-${run}-Ridge-5512`;
+    await guest.locator('input[type=password]').first().fill(pw);
+    await guest.locator('input[type=password]').nth(1).fill(pw);
+    await guest.getByRole('button', { name: 'Create my account' }).click();
+    await expect(guest.getByRole('heading', { name: 'You are all set' })).toBeVisible();
+    await guest.goto(new URL(link).pathname);
+    await expect(guest.getByRole('heading', { name: 'This invite cannot be used' })).toBeVisible();
+    await ctx.close();
 
-  // Invites tab
-  await page.getByRole('tab', { name: 'Invites' }).click();
-  await expect(page.getByRole('heading', { name: 'Invites' })).toBeVisible();
-  await assertNoSeriousA11yViolations(page);
-  if (testInfo.project.name === 'design-parity') {
-    await expectDesignMatch(page, '19-users--tab-invites.png');
-  }
+    // Tidy: the new person ends deactivated
+    const found = await (await page.request.get(`/api/users?q=${encodeURIComponent(email)}`)).json();
+    expect(found.total).toBe(1);
+    const csrf = {};
+    const out = await page.request.post(`/api/users/${found.rows[0].id}/deactivate`, { data: { reason: 'test cleanup' }, headers: csrf });
+    expect(out.status()).toBe(200);
+  });
+
+  test('a bad reset link says so', async ({ page }) => {
+    await page.goto('/reset/not-a-real-token');
+    await expect(page.getByRole('heading', { name: 'This link cannot be used' })).toBeVisible();
+  });
 });

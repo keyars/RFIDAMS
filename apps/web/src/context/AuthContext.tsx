@@ -27,7 +27,7 @@ export interface AuthUser {
 
 export interface LoginPasswordResult {
   ok: boolean;
-  next?: 'mfa_verify' | 'mfa_setup';
+  next?: 'mfa_verify' | 'mfa_setup' | 'signed_in';
   email?: string;
   fullName?: string;
   error?: string;
@@ -275,7 +275,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify({ email, password, rememberMe }),
         });
         const data = (await res.json().catch(() => ({}))) as {
-          next?: 'mfa_verify' | 'mfa_setup';
+          next?: 'mfa_verify' | 'mfa_setup' | 'signed_in';
+          user?: ApiUserPayload;
           email?: string;
           fullName?: string;
           error?: string;
@@ -289,6 +290,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             locked: data.locked,
             attemptsLeft: data.attemptsLeft,
           };
+        }
+        if (data.next === 'signed_in' && data.user) {
+          setUser(mapApiUser(data.user));
+          setExplicitlySignedOut(false);
+          setSessionExpired(false);
+          setIsLoading(false);
         }
         return {
           ok: true,

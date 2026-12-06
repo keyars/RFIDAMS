@@ -48,12 +48,15 @@ The web shows a QR holding `{"app":"rfidams","server":"https://…","code":"ABC-
 
 ## 3. Sign-in
 
-`POST sign-in` `{ "loginId", "pin" }` → `{ "token", "expiresInSeconds", "user": { "name", "role", "permissions" }, "settings" }`
+`POST sign-in` `{ "loginId", "pin" }` → `{ "token", "expiresInSeconds", "user": { "name", "role", "permissions" }, "pinMustChange", "settings" }`
 
 - Scanning calls send `authorization: Handheld <token>` in addition to the signature. The token lasts 12 hours and only on this handheld.
 - One person is signed in at a time; a new sign-in ends the previous one.
-- 5 wrong PINs lock that user on that handheld for 15 minutes (`429`).
+- Wrong PINs are counted for the person across all handhelds. The limit and the wait come from company settings (5 and 15 minutes by default). Past the limit sign-in answers `429` until the wait ends or an administrator unlocks the person. An administrator lock answers `423`.
+- `pinMustChange: true` means an administrator set the PIN. Every route except `POST pin/change` and `POST sign-out` answers `403` with `code: "PIN_CHANGE_REQUIRED"` until the PIN is changed.
 - The user sees only the branches both they and the handheld are allowed.
+
+`POST pin/change` `{ "currentPin", "newPin" }` needs the sign-in token. The new PIN follows the company PIN rules (length, no runs or repeats) and must differ from the old one. Wrong current PIN is `401`.
 
 `POST sign-out` ends the session.
 
@@ -109,6 +112,11 @@ These need the signature and the sign-in token.
 | Audits | `GET audit-tasks`, `GET audit-tasks/:id/expected`, `POST audit-sessions`, then `…/:id/reads`, `finish`, `resolve`, `confirm`, `abandon` |
 | Missing | `GET watchlist`, `POST sightings` |
 | Operations | `GET`/`POST transfers`, `POST transfers/:id/dispatch`, `receive`, `GET`/`POST checkouts`, `POST checkins`, `POST moves` |
+| Notifications | `GET notifications`, `POST notifications/ack` (see 7.1) |
+
+### 7.1 Notifications
+
+The handheld fetches; nothing is pushed. Call `GET /api/handheld/notifications` when signing in and on every sync. It returns up to 50 notifications for the signed-in person that this handheld has not yet confirmed: `{ items: [{ id, eventKey, title, body, link, at }] }`. Fetching alone does not consume them, so a lost response is safe. Show them, then call `POST /api/handheld/notifications/ack` with `{ ids: [...], read?: true }`; they are not returned again. Only events marked as suitable for handhelds are sent here (missing assets, watched assets, audits sent back or overdue, transfers sent or received, overdue check-outs), and only if the company switched Handheld on for the event in Settings and the person has not turned it off. Items older than 30 days are dropped.
 
 Request bodies are defined by the schemas at the top of each `apps/api/src/routes/handheld-*.ts` file.
 

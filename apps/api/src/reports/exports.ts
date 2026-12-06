@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { pool, withTenantContext } from '../db.js';
 import { AuditHttpError } from '../lib/audit-engine.js';
 import { newGeneratedFile, registerGeneratedFile, removeStoredFile, storedPath } from '../lib/files.js';
-import { notify } from '../lib/missing-engine.js';
+import { notify } from '../lib/notify.js';
 import { tenant } from '../lib/operations-http.js';
 import { loadUserContext, type AuthSessionContext } from '../middleware/auth.js';
 import { buildContext, listCount, streamList, stripSummary, visibleColumns } from './engine.js';
@@ -272,7 +272,11 @@ export async function runExport(companyId: string, exportId: string): Promise<{ 
     const known = err instanceof AuditHttpError;
     if (!known) console.error('Export failed:', exportId, (err as Error).message);
     const message = known ? (err as Error).message : 'The file could not be built. Try again.';
-    await system((c) => c.query(`UPDATE app.exports SET status = 'failed', error = $2 WHERE id = $1`, [exportId, message]));
+    await system(async (c) => {
+      await c.query(`UPDATE app.exports SET status = 'failed', error = $2 WHERE id = $1`, [exportId, message]);
+      const who = (await c.query<{ requested_by: string; title: string }>(`SELECT requested_by, title FROM app.exports WHERE id = $1`, [exportId])).rows[0];
+      if (who?.requested_by) await notify(c, companyId, 'export_failed', [who.requested_by], `${who.title} could not be built`, message, { link: '/reports/exports', exportId }, { dedupeKey: `export_failed:${exportId}` });
+    });
     return { status: 'failed', error: message };
   }
 }

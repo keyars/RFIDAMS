@@ -19,6 +19,7 @@ import {
   type ActorContext,
   type PlanRow,
 } from '../lib/audit-engine.js';
+import { noticeAuditRejected } from '../lib/event-notices.js';
 import { buildAuditResultPdf } from '../lib/audit-pdf.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1453,6 +1454,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
     try {
       return await withTenantContext(tenant(auth), async (client) => {
         const r = await applyRejection(client, actorOf(auth, request.ip), id, auth.userId, comment);
+        await noticeAuditRejected(client, auth.companyId, id, auth.userId, comment);
         return { ok: true, ...r };
       });
     } catch (err) {

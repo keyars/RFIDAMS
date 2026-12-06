@@ -4,6 +4,10 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { withAppApi, withTenantContext } from '../db.js';
 import { loadSessionContext, requireAuth } from '../middleware/auth.js';
+import { getSecurityRules } from '../lib/users.js';
+import { ipAllowed, securityPolicy } from '../lib/settings.js';
+import { notify } from '../lib/notify.js';
+import { holdersOf } from '../lib/event-notices.js';
 import {
   buildOtpAuthUrl,
   decryptSecret,
@@ -246,12 +250,16 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       });
     }
 
+    // Company network rule
+    if (!ipAllowed(ip, (await securityPolicy(user.company_id)).allowedIps)) {
+      return reply.status(403).send({ error: 'Your network address is not allowed to sign in.', code: 'IP_BLOCKED' });
+    }
+
     // Check temporary lockout
     const now = Date.now();
-    if (
-      user.status === 'locked' ||
-      (user.locked_until && new Date(user.locked_until).getTime() > now)
-    ) {
+    // A lock with an end time that has passed is over; one without an end time is an administrator's lock
+    const lockActive = user.locked_until ? new Date(user.locked_until).getTime() > now : user.status === 'locked';
+    if (lockActive) {
       await withTenantContext({ companyId: user.company_id, scopeAll: true }, async (client) => {
         await client.query(
           `INSERT INTO app.login_attempts (company_id, identifier_hash, client, ip, success, failure_reason)
@@ -260,7 +268,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         );
       });
       return reply.status(423).send({
-        error: 'Account is locked for 15 minutes after 5 wrong attempts.',
+        error: user.locked_until ? 'Account is locked after too many wrong attempts. Try again later or ask an administrator.' : 'This account is locked. Ask an administrator to unlock it.',
         code: 'ACCOUNT_LOCKED',
         locked: true,
         attemptsLeft: 0,
@@ -269,9 +277,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     const valid = await verifyPassword(user.password_hash, password);
     if (!valid) {
-      const nextAttempts = user.failed_attempts + 1;
-      const shouldLock = nextAttempts >= config.maxFailedAttempts;
-      const attemptsLeft = Math.max(0, config.maxFailedAttempts - nextAttempts);
+      const rules = await withTenantContext({ companyId: user.company_id, scopeAll: true }, (c) => getSecurityRules(c));
+      // After a lock has run out the count starts again
+      const base = user.locked_until && new Date(user.locked_until).getTime() <= now ? 0 : user.failed_attempts;
+      const nextAttempts = base + 1;
+      const shouldLock = nextAttempts >= rules.lockoutAttempts;
+      const attemptsLeft = Math.max(0, rules.lockoutAttempts - nextAttempts);
 
       await withTenantContext({ companyId: user.company_id, scopeAll: true }, async (client) => {
         await client.query(
@@ -279,7 +290,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
               SET failed_attempts = $2,
                   locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE NULL END
             WHERE id = $1`,
-          [user.id, nextAttempts, shouldLock, config.lockoutMinutes],
+          [user.id, nextAttempts, shouldLock, rules.lockoutMinutes],
         );
         await client.query(
           `INSERT INTO app.login_attempts (company_id, identifier_hash, client, ip, success, failure_reason)
@@ -296,16 +307,20 @@ export async function registerAuthRoutes(app: FastifyInstance) {
             ip,
             shouldLock ? 'user.locked' : 'user.sign_in_failed',
             shouldLock
-              ? `Account locked for 15 minutes after ${nextAttempts} failed web sign-in attempts`
+              ? `Account locked for ${rules.lockoutMinutes} minutes after ${nextAttempts} failed web sign-in attempts`
               : `Failed web sign-in attempt (${attemptsLeft} attempts remaining)`,
           ],
         );
+        if (shouldLock) {
+          const who = (await client.query<{ full_name: string }>(`SELECT full_name FROM app.users WHERE id = $1`, [user.id])).rows[0]?.full_name ?? 'Someone';
+          await notify(client, user.company_id, 'user_locked', await holdersOf(client, 'user.manage', null), `${who} was locked out`, `Locked for ${rules.lockoutMinutes} minutes after ${nextAttempts} wrong passwords. Unlock them from Users if needed.`, { link: `/users/${user.id}` }, { dedupeKey: `user_locked:${user.id}:${Math.floor(now / 60_000)}` });
+        }
       });
 
       return reply.status(shouldLock ? 423 : 401).send({
         error: shouldLock
-          ? 'Account is locked for 15 minutes after 5 wrong attempts.'
-          : `Email or password is incorrect. ${attemptsLeft} attempts left before the account is locked for 15 minutes.`,
+          ? `Account is locked for ${rules.lockoutMinutes} minutes after ${rules.lockoutAttempts} wrong attempts.`
+          : `Email or password is incorrect. ${attemptsLeft} attempts left before the account is locked for ${rules.lockoutMinutes} minutes.`,
         code: shouldLock ? 'ACCOUNT_LOCKED' : 'INVALID_CREDENTIALS',
         locked: shouldLock,
         attemptsLeft,
@@ -314,6 +329,16 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     // Password valid! Issue short-lived pre-MFA challenge cookie (cannot access app routes!)
     const needsSetup = !user.mfa_enabled || !user.mfa_secret_enc;
+    // "Admins only": people without management rights who have not set up two-step sign in with the password alone
+    if (needsSetup && (await securityPolicy(user.company_id)).mfa === 'required_admins') {
+      const admin = await withTenantContext({ companyId: user.company_id, scopeAll: true }, async (client) =>
+        (await client.query(`SELECT 1 FROM app.role_permissions p JOIN app.users u ON u.role_id = p.role_id WHERE u.id = $1 AND p.permission_key IN ('settings.manage', 'user.manage', 'role.manage') LIMIT 1`, [user.id])).rowCount === 1,
+      );
+      if (!admin) {
+        const { ctx } = await issueSessionAndCookies(reply, request, user.company_id, user.id, user.email, 'Signed in to web admin with password only (two-step not required for this person)', Boolean(parsed.data.rememberMe));
+        return reply.send({ next: 'signed_in', user: ctx, email: user.email, fullName: user.full_name });
+      }
+    }
     setMfaChallengeCookie(reply, {
       typ: 'mfa_challenge',
       uid: user.id,
@@ -767,15 +792,13 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     });
 
     if (user && user.status === 'active') {
-      const rawToken = generateOpaqueToken(32);
       await withTenantContext(
         { companyId: user.company_id, userId: user.id, scopeAll: true },
         async (client) => {
-          await client.query(
-            `INSERT INTO app.password_resets (company_id, user_id, token_hash, expires_at, requested_ip)
-             VALUES ($1, $2, $3, now() + interval '30 minutes', $4::inet)`,
-            [user.company_id, user.id, sha256Hex(rawToken), ip],
-          );
+          // No email is sent: the people who manage users are told, and send a link from the Users page
+          const who = (await client.query<{ full_name: string }>(`SELECT full_name FROM app.users WHERE id = $1`, [user.id])).rows[0];
+          const admins = (await client.query<{ id: string }>(`SELECT u.id FROM app.users u JOIN app.role_permissions p ON p.role_id = u.role_id AND p.permission_key = 'user.manage' WHERE u.status = 'active'`)).rows.map((r) => r.id);
+          await notify(client, user.company_id, 'user_reset_requested', admins, `${who?.full_name ?? 'A user'} asked for a password reset`, 'Open their profile and send a reset link.', { link: `/users/${user.id}` });
           await client.query(
             `INSERT INTO app.activity_log (
                company_id, actor_user_id, ip, category, module, action, entity_type, entity_id, summary
@@ -789,7 +812,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     // Always uniform response to prevent email enumeration
     return reply.send({
       ok: true,
-      message: 'If an account exists for that email, a reset link has been sent (valid for 30 minutes).',
+      message: 'If an account exists for that email, your administrator has been told. They will send you a reset link.',
     });
   });
 }

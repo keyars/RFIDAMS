@@ -156,9 +156,13 @@ describe('RFIDAMS Devices API', () => {
 
   it('signs in with the PIN, locks after repeated failures, and signs out from the web', async () => {
     const d = await handheld();
+    // Wrong tries count for the person on any handheld, so start and end with the count cleared
+    const clear = () => pool.query(`UPDATE app.users SET attempts_cleared_at = now() WHERE login_id = 'rmenon'`);
+    await clear();
     const wrong = () => d.post('/api/handheld/sign-in', { loginId: 'rmenon', pin: '000000' });
     for (let i = 0; i < 5; i++) expect((await wrong()).statusCode).toBe(401);
     expect((await d.post('/api/handheld/sign-in', { loginId: 'rmenon', pin: DEV_PIN })).statusCode).toBe(429);
+    await clear();
     // A web-only account cannot use a handheld
     expect((await d.post('/api/handheld/sign-in', { loginId: 'lgeorge', pin: DEV_PIN })).statusCode).toBe(401);
 
@@ -284,6 +288,34 @@ describe('RFIDAMS Devices API', () => {
     return t.app.inject({ method: 'POST', url: '/api/devices/releases/check', payload, headers: { cookie, 'content-type': `multipart/form-data; boundary=${boundary}` } });
   }
 
+  it('makes a PIN set by an administrator be replaced, and honours the lockout rules and unlock', async () => {
+    const d = await handheld();
+    const role = (await pool.query(`SELECT id FROM app.roles WHERE name = 'Branch Manager'`)).rows[0].id;
+    const made = await ok(await t.post('/api/users', { fullName: `Pin Test ${run}`, roleId: role, branchIds: [dxb] }), 201);
+    try {
+      const body = { loginId: made.loginId, pin: made.pin };
+      const first = await ok(await d.post('/api/handheld/sign-in', body));
+      expect(first.pinMustChange).toBe(true);
+      const auth = { authorization: `Handheld ${first.token}` };
+      const blocked = await d.get('/api/handheld/watchlist', auth);
+      expect(blocked.statusCode).toBe(403);
+      expect(blocked.json().code).toBe('PIN_CHANGE_REQUIRED');
+      expect((await d.post('/api/handheld/pin/change', { currentPin: made.pin, newPin: '123456' }, auth)).statusCode).toBe(400); // a run of digits
+      expect((await d.post('/api/handheld/pin/change', { currentPin: '000000', newPin: '582913' }, auth)).statusCode).toBe(401);
+      await ok(await d.post('/api/handheld/pin/change', { currentPin: made.pin, newPin: '582913' }, auth));
+      expect((await d.get('/api/handheld/watchlist', auth)).statusCode).not.toBe(403);
+      expect((await pool.query(`SELECT pin_must_change FROM app.users WHERE id = $1`, [made.id])).rows[0].pin_must_change).toBe(false);
+
+      // Five wrong PINs lock the handheld sign-in; an administrator unlock clears the count
+      for (let i = 0; i < 5; i++) expect((await d.post('/api/handheld/sign-in', { loginId: made.loginId, pin: '000000' })).statusCode).toBe(401);
+      expect((await d.post('/api/handheld/sign-in', { loginId: made.loginId, pin: '582913' })).statusCode).toBe(429);
+      await ok(await t.post(`/api/users/${made.id}/unlock`, {}));
+      await ok(await d.post('/api/handheld/sign-in', { loginId: made.loginId, pin: '582913' }));
+    } finally {
+      await pool.query(`UPDATE app.users SET status = 'disabled', deactivated_reason = 'test cleanup' WHERE id = $1`, [made.id]);
+    }
+  });
+
   it('publishes only APKs signed with the release key, rolls them out, and enforces the minimum', async () => {
     const key = createSigningKey();
     const base = 900_000 + Math.floor(Math.random() * 1000) * 10;
@@ -365,4 +397,5 @@ describe('RFIDAMS Devices API', () => {
     await runDeviceJob();
     expect(await count()).toBe(first);
   }, 60_000);
+
 });

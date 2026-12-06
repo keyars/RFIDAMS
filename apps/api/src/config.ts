@@ -18,6 +18,14 @@ export const config = {
   encryptionKey:
     process.env.AUTH_ENCRYPTION_KEY ||
     'dev-rfidams-mfa-aes256gcm-key-change-in-production',
+  /** Outgoing mail. Nothing is sent until a host is given. */
+  mail: {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT || '587'),
+    user: process.env.SMTP_USER || '',
+    password: process.env.SMTP_PASSWORD || '',
+    from: process.env.MAIL_FROM || '',
+  },
   isProd: process.env.NODE_ENV === 'production',
   accessTokenTtlSeconds: 15 * 60, // 15 minutes (auto-refreshed transparently by client)
   standardSessionTtlHours: 8, // 8 hours when "Remember me" is unchecked

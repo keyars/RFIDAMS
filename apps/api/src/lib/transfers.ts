@@ -1,3 +1,4 @@
+import { emitEvent } from './webhooks.js';
 import type { PoolClient } from 'pg';
 import { chainFor, createApprovals, decideStep, skipPending, usersForRole, type Approver } from './approvals.js';
 import { AuditHttpError, nextNumber, type ActorContext } from './audit-engine.js';
@@ -349,6 +350,7 @@ export async function receiveTransfer(client: PoolClient, actor: ActorContext, i
     const recipients = [t.requested_by, ...(await roleUsers(client, 'Branch Manager', t.from_branch_id))];
     await notify(client, actor.companyId, 'transfer_received', recipients, `${t.transfer_code} ${status === 'received' ? 'received' : 'partly received'}`,
       `${arrived.length} of ${lines.length} scanned in at ${t.to_name}.`, { link: LINK(id), transferId: id });
+    await emitEvent(client, actor.companyId, 'transfer.received', { id, code: t.transfer_code, status, received: arrived.length, expected: lines.length });
     await logOps(client, actor, 'transfer.received', `Scanned in ${t.transfer_code}: ${arrived.length} of ${lines.length}${extra.length ? `, ${extra.length} extra` : ''}`, { type: 'transfer', id, branchId: t.to_branch_id, deviceId: input.device.id });
     return { status, repeated: false, received: arrived.length, missing: missing.map((m) => m.asset_code), extra: extra.map((a) => a.asset_code), unknown };
   });

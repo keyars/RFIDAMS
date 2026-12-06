@@ -1,3 +1,4 @@
+import { emitEvent } from './webhooks.js';
 import type { PoolClient } from 'pg';
 import { chainFor, createApprovals, decideStep, skipPending, usersForRole, type Approver } from './approvals.js';
 import { AuditHttpError, nextNumber, type ActorContext } from './audit-engine.js';
@@ -100,25 +101,8 @@ export async function elevated<T>(client: PoolClient, fn: () => Promise<T>): Pro
 // ---------------------------------------------------------------------------
 // Notifications (in-app only; no mail sender exists yet)
 // ---------------------------------------------------------------------------
-export async function notify(
-  client: PoolClient,
-  companyId: string,
-  eventKey: string,
-  userIds: string[],
-  title: string,
-  body: string,
-  payload: Record<string, unknown>,
-) {
-  const ids = Array.from(new Set(userIds));
-  if (ids.length === 0) return;
-  await client.query(
-    `INSERT INTO app.notifications (company_id, user_id, event_key, title, body, payload, channel, sent_at)
-     SELECT $1, u, $2, $3, $4, $5::jsonb, 'in_app', now()
-       FROM unnest($6::uuid[]) u
-      WHERE COALESCE((SELECT in_app FROM app.notification_rules WHERE event_key = $2), true)`,
-    [companyId, eventKey, title, body, JSON.stringify(payload), ids],
-  );
-}
+export { notify } from './notify.js';
+import { notify } from './notify.js';
 
 async function branchManagers(client: PoolClient, branchId: string): Promise<string[]> {
   const role = (await client.query<{ id: string }>(`SELECT id FROM app.roles WHERE name = 'Branch Manager' LIMIT 1`)).rows[0];
@@ -165,6 +149,7 @@ export async function openCases(client: PoolClient, actor: ActorContext, assetId
         WHERE a.id = ANY($1::uuid[]) GROUP BY 1, 2`,
       [opened],
     );
+    for (const assetId of opened) await emitEvent(client, actor.companyId, 'asset.missing', { id: assetId });
     for (const row of byBranch.rows) {
       await notify(client, actor.companyId, 'asset_missing', await branchManagers(client, row.branch_id), `${row.n} asset(s) marked missing`, `${row.name}: see the Missing workbench.`, { link: '/missing/workbench' });
     }

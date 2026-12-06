@@ -13,6 +13,7 @@ import {
   todayIso,
   addDays,
 } from '../lib/audit-engine.js';
+import { noticeAuditSubmitted } from '../lib/event-notices.js';
 import { elevated, getMissingSettings, recordSightings } from '../lib/missing-engine.js';
 
 /**
@@ -497,6 +498,7 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
           [auth.companyId, auth.userId, device.id, id, `Confirmed final report and submitted audit ${s.session_code}`],
         );
         const auto = await maybeAutoApprove(client, { companyId: auth.companyId, userId: auth.userId, ip: request.ip }, id);
+        if (!auto) await noticeAuditSubmitted(client, auth.companyId, id);
         return { status: auto ? 'approved' : 'submitted', autoApproved: auto };
       });
     } catch (err) {

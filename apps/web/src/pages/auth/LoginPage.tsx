@@ -87,6 +87,10 @@ export function LoginPage() {
         return;
       }
 
+      if (res.next === 'signed_in') {
+        navigate(nextPath, { replace: true });
+        return;
+      }
       if (res.next === 'mfa_setup') {
         const preservedNext = searchParams.get('next');
         navigate(
@@ -671,9 +675,9 @@ export function LoginPage() {
                 fontWeight: 500,
               }}
             >
-              Request sent. If the email belongs to an account, your admin will
-              contact you with a temporary password. You&apos;ll set a new one
-              when you sign in.
+              Request sent. If the email belongs to an account, your admin has
+              been told and will send you a reset link. The link works once
+              and for 30 minutes.
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

@@ -15,7 +15,8 @@ import { loadUserContext } from '../middleware/auth.js';
 import { checkSignature, handheldToken, HANDHELD_SESSION_HOURS, inactiveMessage, limitToBranches, requireHandheld, requireSignedDevice } from '../middleware/handheld.js';
 import { config } from '../config.js';
 import { withAppApi } from '../db.js';
-import { sha256Hex, verifyPassword } from '../security/crypto.js';
+import { hashPassword, sha256Hex, verifyPassword } from '../security/crypto.js';
+import { getSecurityRules, logUser, pinProblem } from '../lib/users.js';
 import { normalizeEnrolCode } from '../lib/enrolment.js';
 
 /** What the handheld itself calls: enrol, sign in with a PIN, report status, wipe, update. */
@@ -122,7 +123,7 @@ async function enrol(request: FastifyRequest) {
     const roles = (await client.query<{ role_id: string }>(`SELECT role_id FROM app.role_permissions WHERE permission_key = 'device.enrol'`)).rows;
     const people: string[] = [];
     for (const r of roles) people.push(...(await usersForRole(client, r.role_id, code.branch_id)));
-    await notify(client, found.company_id, 'device_enrol_pending', people, `${code.device_name} is waiting for approval`, `Serial ${body.serialNumber}`, { deviceId: id });
+    await notify(client, found.company_id, 'device_enrol_pending', people, `${code.device_name} is waiting for approval`, `Serial ${body.serialNumber}`, { deviceId: id, link: `/devices/handhelds/${id}`, branchId: code.branch_id }, { dedupeKey: `device_enrol_pending:${id}` });
     await logDevice(client, { companyId: found.company_id, userId: null, ip: request.ip, deviceActor: true }, 'enrolled', `${code.device_name} enrolled with a one-time code · waiting for approval`, { id, branchId: code.branch_id });
     return { deviceId: id, name: code.device_name, status: 'pending_approval' };
   });
@@ -139,27 +140,33 @@ async function signIn(request: FastifyRequest) {
       client.query(`INSERT INTO app.login_attempts (company_id, identifier_hash, client, device_id, ip, success, failure_reason) VALUES ($1, $2, 'handheld', $3, $4::inet, false, $5)`, [
         device.companyId, identifier, device.id, request.ip, reason,
       ]);
+    const rules = await getSecurityRules(client);
+    // Wrong tries before an administrator cleared them do not count
     const recent = (
       await client.query<{ n: number }>(
         `SELECT count(*)::int AS n FROM app.login_attempts a
-          WHERE a.device_id = $1 AND a.identifier_hash = $2 AND NOT a.success AND a.attempted_at > now() - ($3 || ' minutes')::interval`,
-        [device.id, identifier, config.lockoutMinutes],
+          WHERE a.identifier_hash = $1 AND NOT a.success AND a.client = 'handheld'
+            AND a.attempted_at > GREATEST(now() - ($2 || ' minutes')::interval, COALESCE((SELECT attempts_cleared_at FROM app.users WHERE upper(login_id) = upper($3)), '-infinity'))`,
+        [identifier, rules.lockoutMinutes, body.loginId],
       )
     ).rows[0].n;
-    if (recent >= config.maxFailedAttempts) return { status: 429, error: `Too many wrong PINs. Wait ${config.lockoutMinutes} minutes.` };
+    if (recent >= rules.lockoutAttempts) return { status: 429, error: `Too many wrong PINs. Wait ${rules.lockoutMinutes} minutes, or ask an administrator to unlock you.` };
 
     const user = (
-      await client.query<{ id: string; pin_hash: string | null; status: string; signs_in_on: string }>(
-        `SELECT id, pin_hash, status::text, signs_in_on::text FROM app.users WHERE upper(login_id) = upper($1)`,
+      await client.query<{ id: string; pin_hash: string | null; status: string; signs_in_on: string; must_change: boolean; locked: boolean }>(
+        `SELECT id, pin_hash, status::text, signs_in_on::text, pin_must_change AS must_change,
+                (status = 'locked' AND (locked_until IS NULL OR locked_until > now())) AS locked
+           FROM app.users WHERE upper(login_id) = upper($1)`,
         [body.loginId],
       )
     ).rows[0];
-    const ok = user && user.status === 'active' && user.signs_in_on !== 'web' && (await verifyPassword(user.pin_hash, body.pin));
+    if (user?.locked) return { status: 423, error: 'This account is locked. Ask an administrator to unlock it.' };
+    const ok = user && (user.status === 'active' || user.status === 'locked') && user.signs_in_on !== 'web' && (await verifyPassword(user.pin_hash, body.pin));
     if (!ok) {
       await fail(user ? 'bad_pin' : 'bad_password');
       return { status: 401, error: 'The user ID or PIN is wrong.' };
     }
-    return { userId: user.id };
+    return { userId: user.id, mustChange: user.must_change };
   });
   if ('error' in out) throw new AuditHttpError(out.status!, out.error!);
 
@@ -190,6 +197,7 @@ async function signIn(request: FastifyRequest) {
       token: handheldToken({ sid: sessionId, uid: user.userId, cid: device.companyId, did: device.id }),
       expiresInSeconds: HANDHELD_SESSION_HOURS * 3600,
       user: { name: user.fullName, role: user.roleName, permissions: user.permissions },
+      pinMustChange: out.mustChange,
       settings: { version, ...settings },
     };
   });
@@ -259,6 +267,23 @@ export async function registerHandheldDeviceRoutes(app: FastifyInstance) {
   });
 
   app.post('/api/handheld/sign-in', signed, signIn);
+
+  app.post('/api/handheld/pin/change', { preHandler: [requireHandheld] }, async (request) => {
+    const b = parse(z.object({ currentPin: z.string().min(1).max(12), newPin: z.string().min(1).max(12) }), request.body);
+    const device = request.handheld!;
+    const auth = request.auth!;
+    return system(device.companyId, async (client) => {
+      const rules = await getSecurityRules(client);
+      const u = (await client.query<{ pin_hash: string | null; full_name: string }>(`SELECT pin_hash, full_name FROM app.users WHERE id = $1 FOR UPDATE`, [auth.userId])).rows[0];
+      if (!u || !(await verifyPassword(u.pin_hash, b.currentPin))) throw new AuditHttpError(401, 'The current PIN is wrong.');
+      if (b.newPin === b.currentPin) throw new AuditHttpError(400, 'Choose a different PIN.');
+      const problem = pinProblem(b.newPin, rules);
+      if (problem) throw new AuditHttpError(400, problem);
+      await client.query(`UPDATE app.users SET pin_hash = $2, pin_set_at = now(), pin_must_change = false WHERE id = $1`, [auth.userId, await hashPassword(b.newPin)]);
+      await logUser(client, { companyId: device.companyId, userId: auth.userId, ip: request.ip }, 'user.pin_changed', `${u.full_name} changed their PIN on a handheld`, { id: auth.userId });
+      return { ok: true };
+    });
+  });
 
   app.post('/api/handheld/sign-out', { preHandler: [requireHandheld] }, async (request) => {
     await system(request.handheld!.companyId, (client) => endHandheldSessions(client, request.handheld!.id, 'Signed out on the handheld'));

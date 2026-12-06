@@ -1,3 +1,4 @@
+import { emitEvent } from './webhooks.js';
 import type { PoolClient } from 'pg';
 import { chainFor, createApprovals, decideStep, skipPending, usersForRole, type Approver } from './approvals.js';
 import { AuditHttpError, nextNumber, type ActorContext } from './audit-engine.js';
@@ -176,5 +177,6 @@ export async function completeDisposal(client: PoolClient, actor: ActorContext, 
     );
     await history(client, actor, d.asset_ids, 'disposed', { request: d.disposal_code, method: d.method, collectedBy: input.collectedBy });
   });
+  for (const assetId of d.asset_ids) await emitEvent(client, actor.companyId, 'asset.disposed', { id: assetId, disposal: d.disposal_code });
   await logOps(client, actor, 'disposal.completed', `Marked ${d.disposal_code} disposed: ${d.asset_ids.length} asset(s)`, { type: 'disposal', id, branchId: d.branch_id });
 }

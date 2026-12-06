@@ -113,10 +113,16 @@ export async function requireHandheld(request: FastifyRequest, reply: FastifyRep
     if (!s.rowCount) return null;
     const rules = await getDeviceRules(client);
     const version = (await client.query<{ c: number | null }>(`SELECT app_version_code AS c FROM app.devices WHERE id = $1`, [device.id])).rows[0].c;
-    return { settings: (await settingsFor(client, device.id)).settings, blocked: version !== null && version < rules.minVersionCode, min: rules.minVersionName };
+    const mustChange = (await client.query<{ m: boolean }>(`SELECT pin_must_change AS m FROM app.users WHERE id = $1`, [jwt.uid])).rows[0]?.m ?? false;
+    return { settings: (await settingsFor(client, device.id)).settings, blocked: version !== null && version < rules.minVersionCode, min: rules.minVersionName, mustChange };
   });
   if (!live) return reply.status(401).send({ error: 'Sign in on this handheld.' });
   if (live.blocked) return reply.status(426).send({ error: `Update the app to version ${live.min} or later.` });
+  // A PIN set by an administrator must be replaced before anything else
+  const path = request.url.split('?')[0];
+  if (live.mustChange && path !== '/api/handheld/pin/change' && path !== '/api/handheld/sign-out') {
+    return reply.status(403).send({ error: 'Change your PIN first.', code: 'PIN_CHANGE_REQUIRED' });
+  }
 
   const user = await loadUserContext(device.companyId, jwt.uid, jwt.sid);
   if (!user) return reply.status(401).send({ error: 'This account can no longer sign in.' });

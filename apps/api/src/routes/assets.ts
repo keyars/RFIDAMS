@@ -1,3 +1,5 @@
+import { emitEvent } from '../lib/webhooks.js';
+import { takeNumber } from '../lib/numbering.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -126,14 +128,13 @@ function cleanOptionalDate(val: string | null | undefined): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
 }
 
-async function generateNextAssetCode(client: PoolClient): Promise<string> {
-  const res = await client.query<{ max_num: string | null }>(
-    `SELECT max(substring(asset_code FROM '^AST-([0-9]+)$')::bigint)::text AS max_num
-       FROM app.assets
-      WHERE asset_code ~ '^AST-[0-9]+$'`,
-  );
-  const nextNum = (res.rows[0]?.max_num ? Number(res.rows[0].max_num) : 100000) + 1;
-  return `AST-${String(nextNum).padStart(6, '0')}`;
+async function generateNextAssetCode(client: PoolClient, branchId: string): Promise<string> {
+  // A code someone typed in by hand may already hold the next number, so skip to a free one
+  for (let i = 0; i < 50; i++) {
+    const code = await takeNumber(client, 'asset', 'AST-', branchId);
+    if (!(await client.query(`SELECT 1 FROM app.assets WHERE asset_code = $1`, [code])).rowCount) return code;
+  }
+  throw new Error('Could not find a free asset ID. Check the numbering rule in Settings.');
 }
 
 function formatStatusLabel(status: string): string {
@@ -2063,7 +2064,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                   ? qty === 1
                     ? d.assetCode.trim().toUpperCase()
                     : `${d.assetCode.trim().toUpperCase()}-${String(i + 1).padStart(2, '0')}`
-                  : await generateNextAssetCode(client);
+                  : await generateNextAssetCode(client, d.branchId);
 
               const serial =
                 qty === 1
@@ -2116,7 +2117,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                   cleanOptionalDate(d.purchaseDate),
                   cleanOptionalDate(d.inServiceDate),
                   costVal,
-                  d.currency ?? 'AED',
+                  d.currency ?? (await client.query<{ c: string }>(`SELECT base_currency AS c FROM app.companies LIMIT 1`)).rows[0].c,
                   cleanOptionalUuid(d.glAccountId),
                   cleanOptionalUuid(d.costCentreId),
                   d.depreciationMethod ?? 'straight_line',
@@ -2132,6 +2133,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
 
               const row = insRes.rows[0];
               createdRows.push({ id: row.id, assetCode: row.asset_code, name: row.name });
+              await emitEvent(client, auth.companyId, 'asset.created', { id: row.id, code: row.asset_code, name: row.name });
 
               await client.query(
                 `INSERT INTO app.asset_history (
@@ -2416,6 +2418,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 JSON.stringify({ changes: fieldChanges }),
               ],
             );
+            await emitEvent(client, auth.companyId, 'asset.updated', { id: row.id, summary: editSummary });
 
             return {
               id: row.id,

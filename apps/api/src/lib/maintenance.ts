@@ -310,7 +310,7 @@ export async function sendDueReminders(client: PoolClient, companyId: string, du
   ).rows;
   for (const r of maintenance) {
     const to = r.user_id ? [r.user_id] : await roleUsers(client, 'Branch Manager', r.branch_id);
-    await notify(client, companyId, 'maintenance_due', to, `${r.n} asset(s) due for maintenance`, `Earliest due ${r.first}.`, { link: '/operations/maintenance' });
+    await notify(client, companyId, 'maintenance_due', to, `${r.n} asset(s) due for maintenance`, `Earliest due ${r.first}.`, { link: '/operations/maintenance', branchId: r.branch_id }, { dedupeKey: `maintenance_due:${r.branch_id}:${r.user_id ?? 'managers'}:${r.first}` });
   }
 
   const checkouts = (
@@ -328,11 +328,11 @@ export async function sendDueReminders(client: PoolClient, companyId: string, du
   ).rows;
   const managers = new Map<string, number>();
   for (const r of checkouts) {
-    if (r.user_id) await notify(client, companyId, 'checkout_overdue', [r.user_id], `${r.n} checked-out asset(s) due back`, `Held by ${r.employee_code}.`, { link: '/operations/check-outs' });
+    if (r.user_id) await notify(client, companyId, 'checkout_overdue', [r.user_id], `${r.n} checked-out asset(s) due back`, `Held by ${r.employee_code}.`, { link: '/operations/check-outs', branchId: r.branch_id }, { dedupeKey: `checkout_due:${r.user_id}:${new Date().toISOString().slice(0, 10)}` });
     managers.set(r.branch_id, (managers.get(r.branch_id) ?? 0) + r.n);
   }
   for (const [branchId, n] of managers) {
-    await notify(client, companyId, 'checkout_overdue', await roleUsers(client, 'Branch Manager', branchId), `${n} check-out(s) due or overdue`, 'See Operations › Check-outs.', { link: '/operations/check-outs' });
+    await notify(client, companyId, 'checkout_overdue', await roleUsers(client, 'Branch Manager', branchId), `${n} check-out(s) due or overdue`, 'See Operations › Check-outs.', { link: '/operations/check-outs', branchId }, { dedupeKey: `checkout_due:${branchId}:${new Date().toISOString().slice(0, 10)}` });
   }
   return {
     maintenance: maintenance.reduce((s, r) => s + r.n, 0),

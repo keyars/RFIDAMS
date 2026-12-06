@@ -1,3 +1,4 @@
+import { takeNumber } from '../lib/numbering.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -192,19 +193,7 @@ async function describeSelection(client: PoolClient, sel: Selection, count: numb
 // Shared helpers
 // ---------------------------------------------------------------------------
 async function nextCode(client: PoolClient, kind: 'print_batch' | 'tagging_job'): Promise<string> {
-  const res = await client.query<{ v: string; pattern: string }>(
-    `UPDATE app.numbering_rules
-        SET next_value = next_value + 1
-      WHERE id_kind = $1::app.id_kind AND branch_id IS NULL
-      RETURNING (next_value - 1)::text AS v, pattern`,
-    [kind],
-  );
-  const row = res.rows[0];
-  const fallbackPrefix = kind === 'print_batch' ? 'PB-' : 'TJ-';
-  if (!row) return `${fallbackPrefix}${Date.now().toString().slice(-6)}`;
-  return row.pattern.replace(/\{seq(?::(\d+))?\}/, (_m, pad?: string) =>
-    pad ? row.v.padStart(Number(pad), '0') : row.v,
-  );
+  return takeNumber(client, kind, kind === 'print_batch' ? 'PB-' : 'TJ-');
 }
 
 async function reserveEpcs(client: PoolClient, n: number): Promise<string[]> {

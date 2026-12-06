@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
 import { useJobs } from '../../context/JobsContext';
+import { NotificationsBell } from './NotificationsBell';
 import { UiIcon } from '../icons/Icons';
 import { IconButton, LinkButton } from '../primitives/Button';
 import { DropdownMenu } from '../primitives/DropdownMenu';
@@ -17,24 +18,18 @@ export function TopBar() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [jobsOpen, setJobsOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
 
   const jobsRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function onDocClick(e: MouseEvent) {
       if (jobsRef.current && !jobsRef.current.contains(e.target as Node)) {
         setJobsOpen(false);
       }
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setNotifOpen(false);
-      }
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setJobsOpen(false);
-        setNotifOpen(false);
       }
     }
     document.addEventListener('mousedown', onDocClick);
@@ -96,8 +91,7 @@ export function TopBar() {
           aria-expanded={jobsOpen}
           onClick={() => {
             setJobsOpen((v) => !v);
-            setNotifOpen(false);
-          }}
+              }}
         >
           <UiIcon name="jobs" size={18} color="var(--c-text)" />
         </IconButton>
@@ -167,35 +161,7 @@ export function TopBar() {
         )}
       </div>
 
-      <div ref={notifRef} style={{ position: 'relative' }}>
-        <IconButton
-          aria-label="Notifications, 4 unread"
-          aria-expanded={notifOpen}
-          onClick={() => {
-            setNotifOpen((v) => !v);
-            setJobsOpen(false);
-          }}
-        >
-          <UiIcon name="bell" size={18} color="var(--c-text)" />
-        </IconButton>
-        {notifOpen && (
-          <div className={styles.popover} role="dialog" aria-label="Notifications">
-            <span className={styles.popoverTitle}>Notifications (4)</span>
-            <div className={styles.jobItem}>
-              <span className={styles.jobItemTitle}>Audit waiting for approval</span>
-              <Link to="/audits/sessions/AUD-2041" onClick={() => setNotifOpen(false)}>
-                Floor 2 · Finance · 3 missing
-              </Link>
-            </div>
-            <div className={styles.jobItem}>
-              <span className={styles.jobItemTitle}>Watchlist hit · Live</span>
-              <Link to="/missing/workbench" onClick={() => setNotifOpen(false)}>
-                AST-009812 spotted by HH-07 at Dubai HQ
-              </Link>
-            </div>
-          </div>
-        )}
-      </div>
+      <NotificationsBell />
 
       <DropdownMenu
         trigger={({ toggle, ...aria }) => (
@@ -214,6 +180,11 @@ export function TopBar() {
             id: 'settings',
             label: 'Settings',
             onSelect: () => navigate('/settings/company'),
+          },
+          {
+            id: 'notifications',
+            label: 'Notifications',
+            onSelect: () => navigate('/notifications'),
           },
           {
             id: 'activity',

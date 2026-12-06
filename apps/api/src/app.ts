@@ -30,6 +30,13 @@ import { registerReportRoutes } from './routes/reports.js';
 import { registerDeviceRoutes } from './routes/devices.js';
 import { registerDeviceReleaseRoutes } from './routes/device-releases.js';
 import { registerHandheldDeviceRoutes } from './routes/handheld-device.js';
+import { registerUserRoutes } from './routes/users.js';
+import { registerRoleRoutes } from './routes/roles.js';
+import { registerInviteRoutes } from './routes/invites.js';
+import { registerSettingsRoutes } from './routes/settings.js';
+import { registerIntegrationRoutes } from './routes/integrations.js';
+import { registerNotificationRoutes } from './routes/notifications.js';
+import { registerApiV1Routes } from './routes/apiv1.js';
 import { captureHandheldBodies } from './middleware/handheld.js';
 
 export async function buildApp() {
@@ -90,6 +97,13 @@ export async function buildApp() {
   await registerDeviceRoutes(app);
   await registerDeviceReleaseRoutes(app);
   await registerHandheldDeviceRoutes(app);
+  await registerUserRoutes(app);
+  await registerRoleRoutes(app);
+  await registerInviteRoutes(app);
+  await registerSettingsRoutes(app);
+  await registerIntegrationRoutes(app);
+  await registerApiV1Routes(app);
+  await registerNotificationRoutes(app);
 
   return app;
 }
