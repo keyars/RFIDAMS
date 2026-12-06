@@ -7,12 +7,16 @@ import { pool } from './db.js';
 import { AuditHttpError } from './lib/audit-engine.js';
 import { HttpError } from './routes/handheld-tags.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerTwoFactorRoutes } from './routes/two-factor.js';
 import { registerDashboardRoutes } from './routes/dashboard.js';
+import { forgetCompany, forgetEverything } from './lib/memo.js';
 import { registerAssetImportRoutes } from './routes/asset-imports.js';
 import { registerAssetRoutes } from './routes/assets.js';
 import { registerLocationRoutes } from './routes/locations.js';
+import { registerPublicRoutes } from './routes/public.js';
+import { registerSearchRoutes } from './routes/search.js';
 import { registerMasterRoutes } from './routes/masters.js';
-import { registerTagRoutes } from './routes/tags.js';
+import { registerTagRoutes, registerAssetLabelRoutes } from './routes/tags.js';
 import { registerHandheldTagRoutes } from './routes/handheld-tags.js';
 import { registerAuditRoutes } from './routes/audits.js';
 import { registerHandheldAuditRoutes } from './routes/handheld-audits.js';
@@ -61,7 +65,7 @@ export async function buildApp() {
 
   // Rule errors thrown from any route keep their message in `error`, which the web app shows
   app.setErrorHandler((err, _request, reply) => {
-    if (err instanceof AuditHttpError || err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message });
+    if (err instanceof AuditHttpError || err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message, ...(err instanceof AuditHttpError ? err.extra : {}) });
     const pg = err as { code?: string; constraint?: string };
     if (pg.code === '23505' && pg.constraint === 'operation_locks_one_per_asset') {
       return reply.status(409).send({ error: 'One of these assets is already in another operation. Refresh and select again.' });
@@ -75,12 +79,26 @@ export async function buildApp() {
   });
 
   await registerAuthRoutes(app);
+  await registerTwoFactorRoutes(app);
   await registerDashboardRoutes(app);
+  // Anything written through the API makes the company's remembered counts stale: drop them (see lib/memo.ts)
+  app.addHook('onResponse', async (request) => {
+    // Handheld sync, sign-in and notification reads are frequent and change no counts people wait on: they rely on the short time limit instead
+    const quiet = /^\/api\/(handheld|auth|notifications|search|dashboard\/layout)/.test(request.url);
+    if (!quiet && request.method !== 'GET' && request.method !== 'HEAD' && request.method !== 'OPTIONS') {
+      const company = request.auth?.companyId;
+      if (company) forgetCompany(company);
+      else forgetEverything();
+    }
+  });
   await registerAssetImportRoutes(app);
   await registerAssetRoutes(app);
   await registerLocationRoutes(app);
+  await registerPublicRoutes(app);
+  await registerSearchRoutes(app);
   await registerMasterRoutes(app);
   await registerTagRoutes(app);
+  await registerAssetLabelRoutes(app);
   await registerHandheldTagRoutes(app);
   await registerAuditRoutes(app);
   await registerHandheldAuditRoutes(app);

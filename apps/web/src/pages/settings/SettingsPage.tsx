@@ -10,11 +10,12 @@ import { CompanySection } from './CompanySection';
 import { DataSection } from './DataSection';
 import { IntegrationsSection } from './IntegrationsSection';
 import { NotificationsSection } from './NotificationsSection';
+import { PublicLinksSection } from './PublicLinksSection';
 import { NumberingSection } from './NumberingSection';
 import { SecuritySection } from './SecuritySection';
 import { Loading } from './settingsUi';
 
-type Slug = 'company' | 'numbering' | 'audit-rules' | 'security' | 'notifications' | 'integrations' | 'data-and-backups';
+type Slug = 'company' | 'numbering' | 'audit-rules' | 'security' | 'notifications' | 'integrations' | 'public-links' | 'data-and-backups';
 const SECTIONS: Array<{ slug: Slug; name: string; d: string }> = [
   { slug: 'company', name: 'Company', d: 'Name, time zone, branding' },
   { slug: 'numbering', name: 'Numbering', d: 'Asset IDs and document numbers' },
@@ -22,6 +23,7 @@ const SECTIONS: Array<{ slug: Slug; name: string; d: string }> = [
   { slug: 'security', name: 'Security', d: 'Passwords, two-step, PIN, sessions' },
   { slug: 'notifications', name: 'Notifications', d: 'Who hears about what' },
   { slug: 'integrations', name: 'Integrations', d: 'Connections, API keys, webhooks' },
+  { slug: 'public-links', name: 'Public links', d: 'QR and web links on labels' },
   { slug: 'data-and-backups', name: 'Data and backups', d: 'Retention, export, restore' },
 ];
 
@@ -85,6 +87,7 @@ export function SettingsPage() {
               {active.slug === 'security' && <SecuritySection all={a} tick={tick} onSaved={saved} onDirty={onDirty} />}
               {active.slug === 'notifications' && <NotificationsSection canManage={canManage} tick={tick} onSaved={saved} onDirty={onDirty} />}
               {active.slug === 'integrations' && <IntegrationsSection canManage={canIntegrate} tick={tick} onSaved={saved} />}
+              {active.slug === 'public-links' && <PublicLinksSection all={a} tick={tick} onSaved={saved} onDirty={onDirty} />}
               {active.slug === 'data-and-backups' && <DataSection all={a} tick={tick} onSaved={saved} onDirty={onDirty} />}
             </>
           )}

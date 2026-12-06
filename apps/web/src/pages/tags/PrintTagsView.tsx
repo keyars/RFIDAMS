@@ -544,6 +544,7 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
               <LabelPreview
                 name={first.assetName}
                 code={first.barcodeValue}
+                qrValue={first.qrValue}
                 location={preview?.template?.encodesEpc ? undefined : first.location}
                 encodesEpc={!!preview?.template?.encodesEpc}
                 widthMm={selectedType.widthMm}

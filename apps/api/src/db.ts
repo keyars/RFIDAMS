@@ -45,6 +45,8 @@ export async function withTenantContext<T>(
   try {
     await client.query('BEGIN');
     await client.query('SET LOCAL ROLE app_api');
+    watchSlowQueries(client);
+    (client as unknown as { tenant?: TenantDbContext }).tenant = ctx;
     await client.query(`SELECT set_config('app.company_id', $1, true)`, [ctx.companyId]);
     if (ctx.userId) {
       await client.query(`SELECT set_config('app.user_id', $1, true)`, [ctx.userId]);
@@ -64,4 +66,24 @@ export async function withTenantContext<T>(
   } finally {
     client.release();
   }
+}
+
+/** Statements slower than SLOW_QUERY_MS (default off) are printed with their time, so slow pages can be traced to a query. */
+const SLOW_MS = Number(process.env.SLOW_QUERY_MS ?? 0);
+function watchSlowQueries(client: pg.PoolClient) {
+  if (!SLOW_MS || (client as unknown as { __watched?: boolean }).__watched) return;
+  (client as unknown as { __watched?: boolean }).__watched = true;
+  const original = client.query.bind(client) as (...a: unknown[]) => Promise<unknown>;
+  (client as unknown as { query: unknown }).query = async (...args: unknown[]) => {
+    const t = Date.now();
+    try {
+      return await original(...args);
+    } finally {
+      const ms = Date.now() - t;
+      if (ms >= SLOW_MS) {
+        const text = typeof args[0] === 'string' ? args[0] : (args[0] as { text?: string })?.text ?? '';
+        console.warn(`SLOW ${ms} ms: ${text.replace(/\s+/g, ' ').slice(0, 200)}`);
+      }
+    }
+  };
 }

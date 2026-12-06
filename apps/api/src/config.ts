@@ -38,6 +38,7 @@ export const config = {
     access: 'rfid_access',
     refresh: 'rfid_refresh',
     mfaChallenge: 'rfid_mfa_challenge',
+    mfaPending: 'rfid_mfa_pending',
   },
 } as const;
 

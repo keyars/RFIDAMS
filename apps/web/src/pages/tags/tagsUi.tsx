@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { BATCH_STATUS_COLORS, BATCH_STATUS_LABEL, ITEM_STATE_COLORS } from './tagsApi';
+import { code128, qrSvg } from '../../lib/codes';
 
 export const HEADING_FONT = "'Plus Jakarta Sans', sans-serif";
 
@@ -215,23 +216,6 @@ export function Notice({
   );
 }
 
-/** Deterministic Code-128-like bar pattern for previews (visual only). */
-export function barcodeBars(value: string, width = 200): Array<{ x: number; w: number }> {
-  const bars: Array<{ x: number; w: number }> = [];
-  let x = 0;
-  let seed = 0;
-  for (const ch of value) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-  let i = 0;
-  while (x < width - 4) {
-    seed = (seed * 1103515245 + 12345) >>> 0;
-    const w = 1 + (seed % 3);
-    if (i % 2 === 0) bars.push({ x, w });
-    x += w + 1 + ((seed >> 4) % 2);
-    i += 1;
-  }
-  return bars;
-}
-
 export function LabelPreview({
   name,
   code,
@@ -239,9 +223,12 @@ export function LabelPreview({
   encodesEpc,
   widthMm,
   heightMm,
+  qrValue,
 }: {
   name: string;
   code: string;
+  /** What the QR holds; the label code when not given */
+  qrValue?: string;
   location?: string;
   encodesEpc: boolean;
   widthMm: number;
@@ -250,7 +237,8 @@ export function LabelPreview({
   const ratio = Math.max(0.2, Math.min(0.7, heightMm / Math.max(widthMm, 1)));
   const w = 340;
   const h = Math.max(110, Math.round(w * ratio));
-  const bars = barcodeBars(code);
+  const { bars, width: barsWidth } = code128(code);
+  const qr = qrSvg(qrValue || code);
   return (
     <div style={{ flex: '0 0 auto', padding: 16, borderRadius: 12, background: '#EEF1F6', maxWidth: '100%' }}>
       <div
@@ -275,7 +263,7 @@ export function LabelPreview({
           {location && (
             <span style={{ fontSize: 10, color: '#33415C', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{location}</span>
           )}
-          <svg width="200" height="40" viewBox="0 0 200 40" role="img" aria-label={`Barcode ${code}`} style={{ maxWidth: '100%' }}>
+          <svg width="200" height="40" viewBox={`0 0 ${barsWidth} 40`} preserveAspectRatio="none" role="img" aria-label={`Barcode ${code}`} style={{ maxWidth: '100%' }}>
             {bars.map((b, i) => (
               <rect key={i} x={b.x} y={0} width={b.w} height={40} fill="#000000" />
             ))}
@@ -283,11 +271,9 @@ export function LabelPreview({
           <span style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.1em' }}>{code}</span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between' }}>
-          <svg width="64" height="64" viewBox="0 0 21 21" role="img" aria-label="QR code" shapeRendering="crispEdges">
-            <path
-              d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3zM0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2zM8 1h2v2H8zM11 0h1v3h-1zM9 4h3v2H9zM8 8h1v3H8zM10 9h3v1h-3zM14 8h2v2h-2zM18 8h3v1h-3zM1 9h3v2H1zM5 8h1v2H5zM11 11h2v2h-2zM15 11h3v1h-3zM8 14h2v1H8zM12 14h1v3h-1zM14 15h3v2h-3zM19 14h2v2h-2zM8 17h3v1H8zM16 18h1v3h-1zM18 19h3v1h-3zM9 19h2v2H9z"
-              fill="#000000"
-            />
+          <svg width="104" height="104" viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} role="img" aria-label={`QR code ${qrValue || code}`} shapeRendering="crispEdges">
+            <rect x="-2" y="-2" width={qr.size + 4} height={qr.size + 4} fill="#FFFFFF" />
+            <path d={qr.path} fill="#000000" />
           </svg>
           {encodesEpc && (
             <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 700 }}>

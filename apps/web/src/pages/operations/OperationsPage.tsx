@@ -37,10 +37,18 @@ export function OperationsPage() {
   const [modal, setModal] = useState<{ kind: 'transfer' } | { kind: 'clearance'; employeeId: string | null } | { kind: 'schedule' } | { kind: 'disposal'; id: string | null } | { kind: 'rules' } | null>(null);
   const [optionsTick, setOptionsTick] = useState(0);
   const { branchId, setBranch } = useBranchFilter();
-  const [disposalState, setDisposalState] = useState<DisposalFilters>({ status: 'all', branchId: '', q: '' });
-  const [maintenanceState, setMaintenanceState] = useState<MaintenanceFilters>({ status: 'all', branchId: '', q: '' });
-  const [checkoutState, setCheckoutState] = useState<CheckoutFilters>({ status: 'all', branchId: '', q: '' });
-  const [transferState, setTransferState] = useState<TransferFilters>({ status: 'all', branchId: '', q: '' });
+  // A search from the top bar arrives as ?q= and fills the box of the tab it opens
+  const urlQ = new URLSearchParams(location.search).get('q') ?? '';
+  const [disposalState, setDisposalState] = useState<DisposalFilters>({ status: 'all', branchId: '', q: tab === 'disposals' ? urlQ : '' });
+  const [maintenanceState, setMaintenanceState] = useState<MaintenanceFilters>({ status: 'all', branchId: '', q: tab === 'maintenance' ? urlQ : '' });
+  const [checkoutState, setCheckoutState] = useState<CheckoutFilters>({ status: 'all', branchId: '', q: tab === 'check-outs' ? urlQ : '' });
+  const [transferState, setTransferState] = useState<TransferFilters>({ status: 'all', branchId: '', q: tab === 'transfers' ? urlQ : '' });
+
+  useEffect(() => {
+    if (!urlQ) return;
+    const set = <F extends { q: string }>(f: F) => ({ ...f, q: urlQ });
+    if (tab === 'transfers') setTransferState(set); else if (tab === 'check-outs') setCheckoutState(set); else if (tab === 'maintenance') setMaintenanceState(set); else setDisposalState(set);
+  }, [urlQ, tab]);
 
   // The branch always comes from the top bar; a tab's own branch dropdown changes the top bar
   const branched = <F extends { branchId: string }>(state: F, setState: (f: F) => void): [F, (f: F) => void] => [

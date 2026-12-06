@@ -187,6 +187,7 @@ const CASE_ORDER: Record<string, string> = {
 // ---------------------------------------------------------------------------
 interface WatchlistRow {
   id: string;
+  updated_at: Date;
   name: string;
   mode: 'assets' | 'filter';
   asset_ids: string[];
@@ -202,7 +203,7 @@ interface WatchlistRow {
 }
 
 const WATCHLIST_COLS = `w.id, w.name, w.mode, w.asset_ids, w.filter, w.push_branch_ids, w.stop_after::text, w.alert_user_ids, w.alert_branch_manager,
-  w.is_active, (w.stop_after IS NOT NULL AND w.stop_after < current_date) AS expired, w.created_at, w.created_by`;
+  w.is_active, (w.stop_after IS NOT NULL AND w.stop_after < current_date) AS expired, w.created_at, w.updated_at, w.created_by`;
 
 const watchVisible = (auth: AuthSessionContext, w: WatchlistRow) =>
   auth.scopeAll || w.created_by === auth.userId || w.push_branch_ids.length === 0 || w.push_branch_ids.some((b) => auth.branchIds.includes(b));
@@ -215,6 +216,8 @@ async function visibleWatchlists(client: PoolClient, auth: AuthSessionContext, b
   // With a branch picked: the lists that reach its handhelds (no push branches means every branch)
   return rows.filter((w) => watchVisible(auth, w) && (!branch || w.push_branch_ids.length === 0 || w.push_branch_ids.includes(branch)));
 }
+
+const WATCH_COUNTS = new Map<string, { at: number; assets: number; found: number }>();
 
 async function ruleText(client: PoolClient, w: WatchlistRow, matched: number): Promise<string> {
   if (w.mode === 'assets') return `Fixed list · ${w.asset_ids.length.toLocaleString('en-US')} asset${w.asset_ids.length === 1 ? '' : 's'}`;
@@ -708,10 +711,20 @@ export async function registerMissingRoutes(app: FastifyInstance) {
       return await withTenantContext(tenant(auth), async (client) => {
         const lists = await visibleWatchlists(client, auth, branch);
         const devices = (await client.query<{ branch_id: string; n: number }>(`SELECT branch_id, count(*)::int AS n FROM app.devices WHERE status = 'active' GROUP BY 1`)).rows;
+        const hitTotals = new Map((await client.query<{ id: string; n: number }>(`SELECT watchlist_id AS id, count(*)::int AS n FROM app.watchlist_hits GROUP BY 1`)).rows.map((r) => [r.id, r.n]));
         const items = [];
         for (const w of lists) {
-          const assets = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.watchlists w ${WATCHLIST_ASSETS('w', 'a')} WHERE w.id = $1 AND ($2::uuid IS NULL OR a.branch_id = $2)`, [w.id, branch])).rows[0].n;
-          const found = (await client.query<{ n: number }>(`SELECT count(DISTINCT h.asset_id)::int AS n FROM app.watchlist_hits h JOIN app.assets a ON a.id = h.asset_id WHERE h.watchlist_id = $1 AND ($2::uuid IS NULL OR a.branch_id = $2)`, [w.id, branch])).rows[0].n;
+          // Counting is the slow part and changes slowly: a list's counts are kept for a minute (and dropped when the list is edited)
+          const cacheKey = `${auth.companyId}:${w.id}:${new Date(w.updated_at).getTime()}:${hitTotals.get(w.id) ?? 0}:${branch ?? ''}`;
+          let counts = WATCH_COUNTS.get(cacheKey);
+          if (!counts || counts.at < Date.now() - 60_000) {
+            const assets = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM app.watchlists w ${WATCHLIST_ASSETS('w', 'a')} WHERE w.id = $1 AND ($2::uuid IS NULL OR a.branch_id = $2)`, [w.id, branch])).rows[0].n;
+            const found = (await client.query<{ n: number }>(`SELECT count(DISTINCT h.asset_id)::int AS n FROM app.watchlist_hits h JOIN app.assets a ON a.id = h.asset_id WHERE h.watchlist_id = $1 AND ($2::uuid IS NULL OR a.branch_id = $2)`, [w.id, branch])).rows[0].n;
+            counts = { at: Date.now(), assets, found };
+            if (WATCH_COUNTS.size > 5000) WATCH_COUNTS.clear();
+            WATCH_COUNTS.set(cacheKey, counts);
+          }
+          const { assets, found } = counts;
           items.push({
             id: w.id,
             name: w.name,

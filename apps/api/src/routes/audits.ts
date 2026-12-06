@@ -1,3 +1,4 @@
+import { memoQuery } from '../lib/memo.js';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -170,7 +171,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
         )
       ).rows;
       const direct = (
-        await client.query<{ location_id: string; cnt: number }>(
+        await memoQuery<{ location_id: string; cnt: number }>(client, 
           `SELECT location_id, count(*)::int AS cnt FROM app.assets
             WHERE is_active = true AND status NOT IN ('disposed', 'reverted', 'in_transit') GROUP BY location_id`,
         )

@@ -10,12 +10,13 @@ import { subStyle, TableCard, useLoad } from '../operations/opsUi';
 import { ago, api, num, plural, SIGNS_LABEL, type SignsIn, type UserList, type UserState, type UsersSummary } from './usersApi';
 import { Avatar, RoleChip, StatePill, STATE } from './usersUi';
 
-export interface UserFilters { state: '' | UserState; roleId: string; signsIn: '' | SignsIn; q: string }
+export interface UserFilters { state: '' | UserState; roleId: string; signsIn: '' | SignsIn; twoStep: '' | 'on' | 'off'; q: string }
 export const userParams = (f: UserFilters, branchId: string) => ({
   ...(branchId && { branchId }),
   ...(f.state && { state: f.state }),
   ...(f.roleId && { roleId: f.roleId }),
   ...(f.signsIn && { signsIn: f.signsIn }),
+  ...(f.twoStep && { twoStep: f.twoStep }),
   ...(f.q.trim() && { q: f.q.trim() }),
 });
 
@@ -68,6 +69,11 @@ export function UsersView({ summary, filters, onFilters, tick }: { summary: User
         <select aria-label="Filter by sign-in" value={filters.signsIn} onChange={(e) => set({ signsIn: e.target.value as UserFilters['signsIn'] })} style={inputStyle}>
           <option value="">Signs in: Any</option>
           {(Object.keys(SIGNS_LABEL) as SignsIn[]).map((s) => <option key={s} value={s}>{SIGNS_LABEL[s]}</option>)}
+        </select>
+        <select aria-label="Filter by two-step" value={filters.twoStep} onChange={(e) => set({ twoStep: e.target.value as UserFilters['twoStep'] })} style={inputStyle}>
+          <option value="">Two-step: Any</option>
+          <option value="on">Two-step on</option>
+          <option value="off">Two-step off</option>
         </select>
       </div>
 

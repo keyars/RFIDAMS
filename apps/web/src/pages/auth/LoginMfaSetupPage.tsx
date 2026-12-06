@@ -1,479 +1,103 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { createShortLivedDownload } from '../../services/security';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { CodeInput, RecoveryCodes, SetupQr } from '../../components/auth/TwoFactorParts';
 import { AuthSplitLayout } from './AuthSplitLayout';
 
-const DEFAULT_RECOVERY_CODES = [
-  '4F7K-92QX',
-  'M2PD-7HCW',
-  'X9RT-4LBN',
-  'Q6ZA-8VME',
-  'T3GJ-5YKU',
-  'B8NC-1WFP',
-  'H5ES-6QDR',
-  'K7VL-3ZAX',
-  'P2MW-9TGB',
-  'R4YH-0CJN',
-];
+const muted = { margin: 0, fontSize: 14, color: 'var(--c-text-muted)' } as const;
+const primaryBtn = { height: 48, border: 0, borderRadius: 'var(--r-md)', background: 'var(--c-primary)', color: '#fff', font: '600 15px var(--font-body)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', width: '100%' } as const;
 
+/**
+ * First sign-in with two-step required: scan a real QR with an authenticator app, type one code from it, then save recovery codes.
+ * Nothing on this page is a sample: the QR, the key and the codes all come from the server for this person.
+ */
 export function LoginMfaSetupPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { startMfaSetup, confirmMfaSetup } = useAuth();
 
-  const step = searchParams.get('step') === 'recovery' ? 'recovery' : 'qr';
-  const [showKey, setShowKey] = useState(false);
-  const [manualKey, setManualKey] = useState('JBSW Y3DP EHPK 3PXP');
-  const [hasServerChallenge, setHasServerChallenge] = useState(false);
-  const [recoveryCodes, setRecoveryCodes] = useState<string[]>(DEFAULT_RECOVERY_CODES);
+  const [start, setStart] = useState<{ otpauthUrl: string; manualKey: string; issuer?: string; email?: string } | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
   const [code, setCode] = useState('');
-  const [setupError, setSetupError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [clockHint, setClockHint] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [codes, setCodes] = useState<string[] | null>(null);
   const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let active = true;
-    startMfaSetup().then((res) => {
+    void startMfaSetup().then((res) => {
       if (!active) return;
-      if (res.ok && res.manualKey) {
-        setManualKey(res.manualKey);
-        setHasServerChallenge(true);
-      }
+      if (res.ok && res.otpauthUrl && res.manualKey) setStart({ otpauthUrl: res.otpauthUrl, manualKey: res.manualKey, issuer: res.issuer, email: res.email });
+      else setStartError(res.error || 'Sign in with your email and password first.');
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [startMfaSetup]);
 
-  function goToStep(next: 'qr' | 'recovery') {
-    const preservedNext = searchParams.get('next');
-    if (next === 'qr') {
-      setSearchParams(preservedNext ? { next: preservedNext } : {});
-    } else {
-      setSearchParams(preservedNext ? { step: 'recovery', next: preservedNext } : { step: 'recovery' });
-    }
-  }
+  const next = (() => { const n = searchParams.get('next'); return n && n.startsWith('/') && !n.startsWith('//') ? n : '/'; })();
+  const onRecovery = codes !== null && codes.length > 0;
 
-  async function handleConfirmSetup() {
-    if (submitting) return;
-    setSetupError(null);
-    if (!hasServerChallenge) {
-      // Preview mode only (no server challenge cookie; dashboard link stays gated by RequireAuth!)
-      goToStep('recovery');
-      return;
-    }
-    if (!/^\d{6}$/.test(code.trim())) {
-      setSetupError('Enter the 6-digit code from your authenticator app.');
-      return;
-    }
-    setSubmitting(true);
+  async function confirm(value = code) {
+    if (busy) return;
+    if (!/^\d{6}$/.test(value)) { setError('Enter the 6-digit code from your authenticator app.'); return; }
+    setBusy(true); setError(null); setClockHint(false);
     try {
-      const res = await confirmMfaSetup(code.trim());
-      if (!res.ok) {
-        setSetupError(res.error || 'That 6-digit code did not match.');
-        return;
-      }
-      if (res.recoveryCodes && res.recoveryCodes.length > 0) {
-        setRecoveryCodes(res.recoveryCodes);
-      }
-      goToStep('recovery');
-    } finally {
-      setSubmitting(false);
-    }
+      const res = await confirmMfaSetup(value);
+      if (!res.ok) { setError(res.error || 'That 6-digit code did not match.'); setClockHint(Boolean(res.clockHint)); setCode(''); return; }
+      const made = res.recoveryCodes ?? [];
+      // The company may have switched recovery codes off: then there is nothing to save
+      if (made.length === 0) navigate(next, { replace: true }); else setCodes(made);
+    } finally { setBusy(false); }
   }
-
-  function handleDownloadTxt() {
-    const dl = createShortLivedDownload(
-      'rfid-admin-recovery-codes.txt',
-      recoveryCodes.join('\n') + '\n',
-    );
-    const a = document.createElement('a');
-    a.href = dl.url;
-    a.download = dl.filename;
-    a.click();
-  }
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(recoveryCodes.join('\n'));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard unavailable in headless context
-    }
-  }
-
-  const isScan = step === 'qr';
 
   return (
-    <AuthSplitLayout
-      rightAriaLabel="Set up two-step verification"
-      cardMaxWidth={460}
-      cardPadding={32}
-      cardGap={20}
-    >
-      <div
-        role="progressbar"
-        aria-valuemin={1}
-        aria-valuemax={2}
-        aria-valuenow={isScan ? 1 : 2}
-        aria-label={`Step ${isScan ? '1' : '2'} of 2`}
-        style={{ display: 'flex', gap: 6 }}
-      >
-        <span
-          style={{
-            flex: 1,
-            height: 4,
-            borderRadius: 'var(--r-pill)',
-            background: 'var(--c-primary)',
-          }}
-        />
-        <span
-          style={{
-            flex: 1,
-            height: 4,
-            borderRadius: 'var(--r-pill)',
-            background: isScan ? 'var(--c-border)' : 'var(--c-primary)',
-          }}
-        />
+    <AuthSplitLayout rightAriaLabel="Set up two-step verification" cardMaxWidth={460} cardPadding={32} cardGap={20}>
+      <div role="progressbar" aria-valuemin={1} aria-valuemax={2} aria-valuenow={onRecovery ? 2 : 1} aria-label={`Step ${onRecovery ? '2' : '1'} of 2`} style={{ display: 'flex', gap: 6 }}>
+        <span style={{ flex: 1, height: 4, borderRadius: 'var(--r-pill)', background: 'var(--c-primary)' }} />
+        <span style={{ flex: 1, height: 4, borderRadius: 'var(--r-pill)', background: onRecovery ? 'var(--c-primary)' : 'var(--c-border)' }} />
       </div>
 
-      {isScan ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {startError ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 24, fontWeight: 800 }}>Sign in first</h2>
+          <p role="alert" style={muted}>{startError} The set-up step lasts five minutes after you enter your password.</p>
+          <Link to="/login" style={primaryBtn}>Go to sign in</Link>
+        </div>
+      ) : !onRecovery ? (
+        <form style={{ display: 'flex', flexDirection: 'column', gap: 18 }} onSubmit={(e) => { e.preventDefault(); void confirm(); }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: 'var(--c-primary-hover)',
-              }}
-            >
-              First sign-in · Step 1 of 2
-            </span>
-            <h2
-              style={{
-                margin: 0,
-                fontFamily: 'var(--font-heading)',
-                fontSize: 24,
-                fontWeight: 800,
-              }}
-            >
-              Set up two-step verification
-            </h2>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--c-text-muted)' }}>
-              Your role requires it. Scan this code with an authenticator app
-              such as Google Authenticator or Microsoft Authenticator.
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-primary-hover)' }}>First sign-in · Step 1 of 2</span>
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 24, fontWeight: 800 }}>Set up two-step verification</h2>
+            <p style={muted}>
+              Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, Authy, 1Password and others work), choose <strong>Scan a QR code</strong>, and point it at this code.
             </p>
           </div>
-
-          <div
-            style={{
-              display: 'flex',
-              gap: 16,
-              alignItems: 'center',
-              flexWrap: 'wrap',
-            }}
-          >
-            <div
-              style={{
-                width: 148,
-                height: 148,
-                border: '1px solid var(--c-border)',
-                borderRadius: 'var(--r-card)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flex: 'none',
-              }}
-            >
-              <svg
-                width="124"
-                height="124"
-                viewBox="0 0 25 25"
-                role="img"
-                aria-label="Setup QR code"
-                shapeRendering="crispEdges"
-              >
-                <path
-                  d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM18 0h7v7h-7zM19 1v5h5V1zM20 2h3v3h-3zM0 18h7v7H0zM1 19v5h5v-5zM2 20h3v3H2zM9 0h2v1H9zM12 1h3v2h-3zM8 3h2v3H8zM11 4h1v2h-1zM14 4h2v3h-2zM9 8h3v1H9zM13 9h2v2h-2zM16 8h1v3h-1zM18 9h3v1h-3zM22 8h3v2h-3zM0 9h2v2H0zM3 8h2v1H3zM5 10h2v2H5zM8 11h2v2H8zM11 12h2v1h-2zM18 12h2v2h-2zM21 11h2v3h-2zM1 13h3v1H1zM9 14h3v2H9zM14 13h3v1h-3zM16 15h2v2h-2zM20 16h3v1h-3zM8 17h2v1H8zM12 17h3v2h-3zM18 18h2v3h-2zM22 19h3v2h-3zM9 20h2v3H9zM13 21h3v1h-3zM16 22h2v3h-2zM20 23h3v2h-3zM11 23h2v2h-2z"
-                  fill="#0B1B3F"
-                />
-              </svg>
-            </div>
-            <div
-              style={{
-                flex: '1 1 160px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-              }}
-            >
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: 'var(--c-text-faint)',
-                }}
-              >
-                Can&apos;t scan? Enter this key
-              </span>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: 10,
-                  borderRadius: 'var(--r-md)',
-                  background: 'var(--c-surface)',
-                  font: '600 13px var(--font-mono)',
-                  letterSpacing: '0.06em',
-                }}
-              >
-                <span style={{ flex: 1 }}>
-                  {showKey ? manualKey : '•••• •••• •••• ••••'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowKey((v) => !v)}
-                  style={{
-                    height: 28,
-                    padding: '0 8px',
-                    border: 0,
-                    borderRadius: 7,
-                    background: 'var(--c-card)',
-                    font: '600 12px var(--font-body)',
-                    color: 'var(--c-primary-hover)',
-                  }}
-                >
-                  {showKey ? 'Hide' : 'Show'}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <label
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              fontSize: 13,
-              fontWeight: 600,
-            }}
-          >
+          <SetupQr otpauthUrl={start?.otpauthUrl ?? null} manualKey={start?.manualKey ?? null} />
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
             Enter the 6-digit code the app shows
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="000000"
-              style={{
-                height: 54,
-                padding: '0 14px',
-                border: '1px solid var(--c-border-input)',
-                borderRadius: 'var(--r-md)',
-                font: '700 24px var(--font-heading)',
-                letterSpacing: '0.5em',
-                textAlign: 'center',
-                color: 'var(--c-text)',
-              }}
-            />
+            <CodeInput value={code} onChange={setCode} onComplete={(v) => void confirm(v)} disabled={busy || !start} />
           </label>
-
-          {setupError && (
-            <div
-              role="alert"
-              style={{
-                padding: '12px 14px',
-                borderRadius: 'var(--r-md)',
-                background: 'var(--c-danger-bg)',
-                color: 'var(--c-danger-fg)',
-                fontSize: 13,
-                fontWeight: 500,
-              }}
-            >
-              {setupError}
+          {error && (
+            <div role="alert" style={{ padding: 10, borderRadius: 'var(--r-md)', background: 'var(--c-danger-bg)', color: 'var(--c-danger-fg)', fontSize: 13, fontWeight: 600 }}>
+              {error}
+              {clockHint && <div style={{ fontWeight: 400, marginTop: 4 }}>Check that your phone&apos;s date and time are set automatically.</div>}
             </div>
           )}
-
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => void handleConfirmSetup()}
-            style={{
-              height: 48,
-              border: 0,
-              borderRadius: 'var(--r-lg)',
-              background: 'var(--c-primary)',
-              font: '600 15px var(--font-body)',
-              color: 'var(--c-on-dark)',
-            }}
-          >
+          <button type="submit" disabled={busy || !start || code.length !== 6} style={{ ...primaryBtn, opacity: busy || !start || code.length !== 6 ? 0.6 : 1 }}>
             Verify and continue
           </button>
-        </div>
+        </form>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: 'var(--c-primary-hover)',
-              }}
-            >
-              Step 2 of 2
-            </span>
-            <h2
-              style={{
-                margin: 0,
-                fontFamily: 'var(--font-heading)',
-                fontSize: 24,
-                fontWeight: 800,
-              }}
-            >
-              Save your recovery codes
-            </h2>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--c-text-muted)' }}>
-              Each code works once if you lose your phone. They are shown only
-              now; we store them encrypted and can&apos;t show them again.
-            </p>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-primary-hover)' }}>Step 2 of 2</span>
+            <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 24, fontWeight: 800 }}>Save your recovery codes</h2>
+            <p style={muted}>Each code works once if you lose your phone. They are shown only now; only an unreadable form of each is kept, so they cannot be shown again. You can make a new set later in My security.</p>
           </div>
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: 8,
-              padding: 14,
-              borderRadius: 'var(--r-lg)',
-              background: 'var(--c-surface)',
-              font: '600 14px var(--font-mono)',
-              letterSpacing: '0.04em',
-            }}
-          >
-            {recoveryCodes.map((c) => (
-              <span key={c}>{c}</span>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              onClick={handleDownloadTxt}
-              style={{
-                flex: 1,
-                height: 40,
-                border: '1px solid var(--c-border-input)',
-                borderRadius: 'var(--r-md)',
-                background: 'var(--c-card)',
-                font: '600 13px var(--font-body)',
-                color: 'var(--c-text)',
-              }}
-            >
-              Download .txt
-            </button>
-            <button
-              type="button"
-              onClick={handleCopy}
-              style={{
-                flex: 1,
-                height: 40,
-                border: '1px solid var(--c-border-input)',
-                borderRadius: 'var(--r-md)',
-                background: 'var(--c-card)',
-                font: '600 13px var(--font-body)',
-                color: 'var(--c-text)',
-              }}
-            >
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              style={{
-                flex: 1,
-                height: 40,
-                border: '1px solid var(--c-border-input)',
-                borderRadius: 'var(--r-md)',
-                background: 'var(--c-card)',
-                font: '600 13px var(--font-body)',
-                color: 'var(--c-text)',
-              }}
-            >
-              Print
-            </button>
-          </div>
-
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              fontSize: 14,
-              cursor: 'pointer',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={saved}
-              onChange={(e) => setSaved(e.target.checked)}
-              style={{ width: 18, height: 18 }}
-            />
-            I&apos;ve saved these codes somewhere safe
-          </label>
-
-          {saved ? (
-            <Link
-              to="/"
-              style={{
-                height: 48,
-                borderRadius: 'var(--r-lg)',
-                background: 'var(--c-primary)',
-                font: '600 15px var(--font-body)',
-                color: 'var(--c-on-dark)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              Finish and open the dashboard
-            </Link>
-          ) : (
-            <button
-              type="button"
-              disabled
-              style={{
-                height: 48,
-                border: 0,
-                borderRadius: 'var(--r-lg)',
-                background: '#A9BCF5',
-                opacity: 1,
-                font: '600 15px var(--font-body)',
-                color: 'var(--c-on-dark)',
-                width: '100%',
-              }}
-            >
-              Finish and open the dashboard
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => goToStep('qr')}
-            style={{
-              alignSelf: 'center',
-              border: 0,
-              background: 'transparent',
-              padding: 0,
-              font: '600 13px var(--font-body)',
-              color: 'var(--c-primary)',
-            }}
-          >
-            ← Back
+          <RecoveryCodes codes={codes!} title="Recovery codes" saved={saved} onSaved={setSaved} />
+          <button type="button" disabled={!saved} onClick={() => navigate(next, { replace: true })} style={{ ...primaryBtn, opacity: saved ? 1 : 0.6, cursor: saved ? 'pointer' : 'not-allowed' }}>
+            Finish and open the dashboard
           </button>
         </div>
       )}

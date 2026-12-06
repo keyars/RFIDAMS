@@ -19,6 +19,7 @@ import {
   type AssetDetailResponse,
   type AssetTimelineEvent,
 } from './assetsApi';
+import { AssetLabelCard } from './AssetLabelCard';
 import { AssetMaintenanceTab } from './AssetMaintenanceTab';
 import { MoreMenu } from './MoreMenu';
 import { NewDisposalModal } from '../operations/NewDisposalModal';
@@ -329,8 +330,8 @@ export function AssetDetailPage() {
         actions={
           asset ? (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button to={`/tags/print?asset=${encodeURIComponent(asset.assetCode)}`} variant="secondary">
-                Print tag (ZPL)
+              <Button to={`/assets/${asset.id}/tags`} variant="secondary">
+                Tag &amp; print label
               </Button>
               {asset.isActive && (
                 <MoreMenu
@@ -639,9 +640,10 @@ export function AssetDetailPage() {
                   RFID Tags (Handheld-Bound Only)
                 </h2>
                 <Link to={`/tags/print?asset=${encodeURIComponent(asset.assetCode)}`} style={{ fontSize: 13, fontWeight: 600 }}>
-                  Print a ZPL label for this asset →
+                  Make labels in bulk →
                 </Link>
               </div>
+              <AssetLabelCard assetId={asset.id} assetCode={asset.assetCode} />
               <p style={{ margin: 0, fontSize: 13, color: 'var(--c-text-muted)' }}>
                 RFID tag binding, verification, and replacement happen exclusively on enrolled Chainway handhelds.
               </p>

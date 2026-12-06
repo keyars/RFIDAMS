@@ -7,7 +7,7 @@ import { AuditHttpError } from './audit-engine.js';
 
 /** Company settings: validation, saving with history, and the few rules read on every request. */
 
-export const SECTIONS = ['company', 'security', 'audit-rules', 'retention'] as const;
+export const SECTIONS = ['company', 'security', 'audit-rules', 'retention', 'public-links'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 const DATE_FORMATS = ['DD MMM YYYY', 'DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'] as const;
@@ -53,7 +53,13 @@ export const companySchema = z.object({
 export const securitySchema = z.object({
   version: z.number().int().min(0),
   web: z.object({
-    mfa: z.enum(['required_all', 'required_admins']),
+    mfa: z.enum(['required_all', 'required_admins', 'optional']),
+    mfaGraceDays: z.number().int().min(0).max(14),
+    mfaWindowSteps: z.number().int().min(0).max(2),
+    mfaLockoutAttempts: z.number().int().min(3, 'At least 3.').max(10),
+    mfaLockoutMinutes: z.number().int().min(1).max(1440),
+    mfaRecoveryEnabled: z.boolean(),
+    mfaIssuer: z.string().trim().max(60),
     sessionIdleMinutes: z.number().int().min(5, 'At least 5 minutes.').max(480),
     passwordMinLength: z.number().int().min(8, 'At least 8.').max(64),
     lockoutAttempts: z.number().int().min(3, 'At least 3.').max(10),
@@ -91,6 +97,7 @@ export interface SettingsDoc {
   security?: { web?: Record<string, unknown>; handheld?: Record<string, unknown>; network?: Record<string, unknown> };
   retention?: Record<string, unknown>;
   branding?: Record<string, unknown>;
+  public_links?: Record<string, unknown>;
 }
 
 export const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -114,7 +121,9 @@ export function view(c: CompanyRow) {
   const hand = sec.handheld ?? {};
   const a = s.audit ?? {};
   const r = s.retention ?? {};
+  const pl = s.public_links ?? {};
   return {
+    publicLinks: { enabled: pl.enabled !== false, baseUrl: String(pl.base_url ?? ''), contactNote: String(pl.contact_note ?? ''), version: sectionVersion(s, 'public-links') },
     company: {
       name: c.name, code: c.code, shortCode: c.short_code, address: c.address, taxNumber: c.tax_number, currency: c.base_currency, fiscalYearStartMonth: c.fiscal_year_start_month,
       timeZone: c.time_zone, dateFormat: c.date_format, language: c.default_language, hasLogo: Boolean(c.logo_file_id), primaryColour: String(s.branding?.primary_colour ?? '#1F5EFF'),
@@ -124,6 +133,9 @@ export function view(c: CompanyRow) {
       web: {
         mfa: String(web.mfa ?? 'required_all'), sessionIdleMinutes: num(web.session_idle_minutes, 30), passwordMinLength: num(web.password_min_length, 12),
         lockoutAttempts: num(web.lockout_attempts, 5), lockoutMinutes: num(web.lockout_minutes, 15),
+        mfaGraceDays: num(web.mfa_grace_days, 0), mfaWindowSteps: num(web.mfa_window_steps, 1),
+        mfaLockoutAttempts: num(web.mfa_lockout_attempts, 5), mfaLockoutMinutes: num(web.mfa_lockout_minutes, 15),
+        mfaRecoveryEnabled: web.mfa_recovery_enabled !== false, mfaIssuer: String(web.mfa_issuer ?? ''),
       },
       handheld: { pinLength: num(hand.pin_length, 6), badgeSignIn: hand.badge_sign_in === true, offlineLimitHours: num(hand.offline_limit_hours, 72) },
       network: { allowedIps: Array.isArray(sec.network?.allowed_ips) ? (sec.network!.allowed_ips as string[]) : [] },
@@ -140,10 +152,11 @@ export function view(c: CompanyRow) {
 const LABELS: Record<string, string> = {
   name: 'Company name', shortCode: 'Short code', address: 'Address', taxNumber: 'Tax number', currency: 'Currency', fiscalYearStartMonth: 'Financial year starts in month', timeZone: 'Time zone',
   dateFormat: 'Date format', language: 'Language', primaryColour: 'Primary colour', mfa: 'Two-step verification', sessionIdleMinutes: 'Session idle minutes', passwordMinLength: 'Password length',
+  mfaGraceDays: 'Two-step grace days', mfaWindowSteps: 'Code window steps', mfaLockoutAttempts: 'Lock after wrong codes', mfaLockoutMinutes: 'Code lock minutes', mfaRecoveryEnabled: 'Recovery codes allowed', mfaIssuer: 'Name in the phone app',
   lockoutAttempts: 'Lock after wrong attempts', lockoutMinutes: 'Lock minutes', pinLength: 'PIN length', badgeSignIn: 'Badge sign-in', offlineLimitHours: 'Offline work limit hours',
   allowedIps: 'Allowed IP addresses', defaultFrequencyDays: 'Default audit frequency days', autoCompleteIdleSeconds: 'Auto-complete after idle seconds',
   reviewerNoteOverPct: 'Reviewer note needed above missing %', misplacedAction: 'Found in a wrong place', foundFromLostAutoRecover: 'Recover found assets automatically',
-  activityLogMonths: 'Keep activity log months', scanReadsMonths: 'Keep scan data months', exportsDays: 'Keep exports days',
+  activityLogMonths: 'Keep activity log months', scanReadsMonths: 'Keep scan data months', exportsDays: 'Keep exports days', enabled: 'Public links', baseUrl: 'Public address', contactNote: 'Note on public pages',
 };
 
 /** "Lock after wrong attempts: 5 → 3" for every value that changed. */
@@ -186,7 +199,12 @@ export async function saveSettingsSection(client: PoolClient, who: { companyId: 
 }
 
 // ---- Rules read on every request, kept for a short time ----
-export interface Policy { idleMinutes: number; mfa: 'required_all' | 'required_admins'; allowedIps: string[] }
+export interface Policy {
+  idleMinutes: number; mfa: 'required_all' | 'required_admins' | 'optional'; allowedIps: string[];
+  mfaGraceDays: number; mfaWindowSteps: number; mfaLockoutAttempts: number; mfaLockoutMinutes: number; mfaRecoveryEnabled: boolean;
+  /** Name shown in the phone app: the one set in Settings, else the company name */
+  mfaIssuer: string;
+}
 const cache = new Map<string, { at: number; policy: Policy }>();
 export function clearPolicyCache() { cache.clear(); }
 
@@ -195,7 +213,12 @@ export async function securityPolicy(companyId: string): Promise<Policy> {
   if (hit && Date.now() - hit.at < 30_000) return hit.policy;
   const policy = await withTenantContext({ companyId, scopeAll: true }, async (client) => {
     const s = view(await loadCompany(client)).security;
-    return { idleMinutes: s.web.sessionIdleMinutes, mfa: s.web.mfa as Policy['mfa'], allowedIps: s.network.allowedIps };
+    const w = s.web;
+    return {
+      idleMinutes: w.sessionIdleMinutes, mfa: w.mfa as Policy['mfa'], allowedIps: s.network.allowedIps,
+      mfaGraceDays: w.mfaGraceDays, mfaWindowSteps: w.mfaWindowSteps, mfaLockoutAttempts: w.mfaLockoutAttempts, mfaLockoutMinutes: w.mfaLockoutMinutes,
+      mfaRecoveryEnabled: w.mfaRecoveryEnabled, mfaIssuer: w.mfaIssuer.trim() || view(await loadCompany(client)).company.name,
+    };
   });
   cache.set(companyId, { at: Date.now(), policy });
   return policy;

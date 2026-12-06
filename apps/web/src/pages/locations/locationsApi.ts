@@ -107,6 +107,8 @@ export interface LocationDetailResponse {
   locationTag: {
     epc: string | null;
     qr: string | null;
+    /** What the QR really holds: the public link when public links are on */
+    qrPayload?: string | null;
     summary: TagSummaryLabel;
     isActive: boolean;
   };
@@ -218,30 +220,3 @@ export function formatDateShort(iso: string | null | undefined): string {
  * Generates a deterministic 21x21 QR-like SVG path from any QR string
  * so every location's preview visually reflects its real QR value.
  */
-export function buildQrSvgPath(value: string): string {
-  const parts: string[] = [
-    // Three standard QR finder patterns
-    'M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2z',
-    'M14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3z',
-    'M0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2z',
-  ];
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  for (let y = 0; y < 21; y++) {
-    for (let x = 0; x < 21; x++) {
-      const inTopLeft = x < 8 && y < 8;
-      const inTopRight = x >= 13 && y < 8;
-      const inBotLeft = x < 8 && y >= 13;
-      if (inTopLeft || inTopRight || inBotLeft) continue;
-      hash ^= (x * 31 + y * 17 + 7) & 0xff;
-      hash = Math.imul(hash, 16777619);
-      if ((hash >>> 0) % 2 === 0) {
-        parts.push(`M${x} ${y}h1v1H${x}z`);
-      }
-    }
-  }
-  return parts.join('');
-}

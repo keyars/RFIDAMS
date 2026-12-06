@@ -10,7 +10,6 @@ import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { TableSkeleton } from '../../components/feedback/Skeleton';
 import {
-  buildQrSvgPath,
   formatDateShort,
   formatEpcChunks,
   formatRelativeAudit,
@@ -21,6 +20,7 @@ import {
   type LocationTypeValue,
   type LocationsTreeResponse,
 } from './locationsApi';
+import { qrSvg } from '../../lib/codes';
 
 type LocModal = 'add' | 'branch' | 'edit' | 'move' | 'levels' | 'tag' | 'import' | null;
 
@@ -919,7 +919,7 @@ export function LocationsPage() {
     mutating;
 
   const lastAuditBadge = formatRelativeAudit(detail?.stats.lastAuditedAt);
-  const qrValue = detail?.locationTag.qr ?? (detail ? `LOC:${detail.code}` : 'LOC:NONE');
+  const qrValue = detail?.locationTag.qrPayload ?? detail?.locationTag.qr ?? (detail ? `LOC:${detail.code}` : 'LOC:NONE');
 
   return (
     <AppShell activeModule="locations">
@@ -1721,8 +1721,8 @@ export function LocationsPage() {
                   <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
                     <div
                       style={{
-                        width: 84,
-                        height: 84,
+                        width: 124,
+                        height: 124,
                         border: '1px solid var(--c-border)',
                         borderRadius: 'var(--r-lg)',
                         display: 'flex',
@@ -1733,14 +1733,15 @@ export function LocationsPage() {
                       }}
                     >
                       <svg
-                        width="64"
-                        height="64"
-                        viewBox="0 0 21 21"
+                        width="112"
+                        height="112"
+                        viewBox={`-2 -2 ${qrSvg(qrValue).size + 4} ${qrSvg(qrValue).size + 4}`}
                         role="img"
                         aria-label={`QR code for location ${detail.code}`}
                         shapeRendering="crispEdges"
                       >
-                        <path d={buildQrSvgPath(qrValue)} fill="#0B1B3F" />
+                        <rect x="-2" y="-2" width={qrSvg(qrValue).size + 4} height={qrSvg(qrValue).size + 4} fill="#FFFFFF" />
+                        <path d={qrSvg(qrValue).path} fill="#0B1B3F" />
                       </svg>
                     </div>
                     <dl
@@ -1781,7 +1782,7 @@ export function LocationsPage() {
                           QR value
                         </dt>
                         <dd className="mono" style={{ margin: 0, fontSize: 13 }}>
-                          {detail.locationTag.qr ?? 'Not assigned'}
+                          {detail.locationTag.qrPayload ?? detail.locationTag.qr ?? 'Not assigned'}
                         </dd>
                       </div>
                     </dl>

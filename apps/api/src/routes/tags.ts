@@ -1,3 +1,5 @@
+import { loadPublicLinks, qrPayload, type PublicLinks } from '../lib/public-links.js';
+import { memoQuery } from '../lib/memo.js';
 import { takeNumber } from '../lib/numbering.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -219,12 +221,12 @@ async function peekEpc(client: PoolClient): Promise<string | null> {
   return row ? formatEpc(row.prefix_hex, BigInt(row.next_serial)) : null;
 }
 
-function labelValues(a: Pick<LabelAssetRow, 'asset_code' | 'name' | 'barcode_value' | 'qr_value' | 'branch_name' | 'location_name'>, epc: string | null): LabelValues {
+function labelValues(a: Pick<LabelAssetRow, 'asset_code' | 'name' | 'barcode_value' | 'qr_value' | 'branch_name' | 'location_name'>, epc: string | null, pl: PublicLinks): LabelValues {
   return {
     asset_code: a.asset_code,
     asset_name: a.name,
     barcode_value: a.barcode_value || a.asset_code,
-    qr_value: a.qr_value || a.barcode_value || a.asset_code,
+    qr_value: qrPayload(pl, 'AST', a.asset_code, a.qr_value || a.barcode_value || a.asset_code),
     location: `${a.branch_name} › ${a.location_name}`,
     epc: epc ?? '',
   };
@@ -354,7 +356,8 @@ async function regenerateBatchFile(client: PoolClient, batchId: string, fileInde
     }
   }
 
-  const text = rows.map((r) => renderLabel(meta.body, labelValues(r, r.epc_planned))).join('\n') + '\n';
+  const pl = await loadPublicLinks(client);
+  const text = rows.map((r) => renderLabel(meta.body, labelValues(r, r.epc_planned, pl))).join('\n') + '\n';
   await mkdir(ZPL_DIR, { recursive: true });
   await writeFile(path.join(ZPL_DIR, `${batchId}-${fileIndex}.zpl`), text, 'utf8');
   return Buffer.from(text, 'utf8');
@@ -505,7 +508,7 @@ export async function registerTagRoutes(app: FastifyInstance) {
            LEFT JOIN app.zpl_templates zt ON zt.tag_type_id = tt.id AND zt.is_current = true
           ORDER BY tt.is_active DESC, tt.name ASC`,
       );
-      const tagged = await client.query<{ tag_type_id: string; cnt: number }>(
+      const tagged = await memoQuery<{ tag_type_id: string; cnt: number }>(client, 
         `SELECT t.tag_type_id, count(*)::int AS cnt
            FROM app.asset_tags t
            JOIN app.assets a ON a.id = t.asset_id
@@ -608,13 +611,14 @@ export async function registerTagRoutes(app: FastifyInstance) {
           template = await currentTemplate(client, sel.tagTypeId).catch(() => null);
         }
         const firstEpc = template?.encodes_epc ? await peekEpc(client) : null;
+        const pl = await loadPublicLinks(client);
         const labels = rows.map((r, i) => {
           let epc: string | null = null;
           if (firstEpc) {
             const prefix = firstEpc.slice(0, 12);
             epc = formatEpc(prefix, BigInt(`0x${firstEpc.slice(12)}`) + BigInt(i));
           }
-          const values = labelValues(r, epc);
+          const values = labelValues(r, epc, pl);
           return {
             n: i + 1,
             assetId: r.id,
@@ -713,10 +717,11 @@ export async function registerTagRoutes(app: FastifyInstance) {
           [rows.map((r) => r.id)],
         );
 
+        const pl = await loadPublicLinks(client);
         const files = await writeZplFiles(
           batchId,
           template.body,
-          rows.map((r, i) => ({ values: labelValues(r, epcs[i] ?? null) })),
+          rows.map((r, i) => ({ values: labelValues(r, epcs[i] ?? null, pl) })),
           d.labelsPerFile,
         );
 
@@ -1293,10 +1298,11 @@ export async function registerTagRoutes(app: FastifyInstance) {
           `UPDATE app.print_batch_items SET state = 'voided', void_reason = 'reprinted', updated_by = $2 WHERE id = ANY($1::uuid[])`,
           [items.map((i) => i.id), auth.userId],
         );
+        const pl = await loadPublicLinks(client);
         const files = await writeZplFiles(
           newId,
           tpl.body,
-          items.map((i) => ({ values: labelValues(i, i.epc_planned) })),
+          items.map((i) => ({ values: labelValues(i, i.epc_planned, pl) })),
           b.labels_per_file,
         );
         await client.query(
@@ -1718,7 +1724,7 @@ export async function registerTagRoutes(app: FastifyInstance) {
           ).rows[0];
           if (!asset) throw new HttpError(404, 'Sample asset not found in your scope.');
           const epc = (await peekEpc(client)) ?? 'E28011606001000000000001';
-          const zpl = renderLabel(source, labelValues(asset, epc));
+          const zpl = renderLabel(source, labelValues(asset, epc, await loadPublicLinks(client)));
           await logActivity(client, auth, request.ip || null, {
             category: 'export',
             action: 'zpl_template.test_render',
@@ -1738,4 +1744,83 @@ export async function registerTagRoutes(app: FastifyInstance) {
       }
     },
   );
+}
+
+/** A label for one asset, in the format of a chosen tag type: to view, to print from the browser, or to download as ZPL. */
+export async function registerAssetLabelRoutes(app: FastifyInstance) {
+  app.get('/api/assets/:id/label', { preHandler: [requireAuth, requirePermission('tag.read')] }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id } = request.params as { id: string };
+    const q = request.query as { tagTypeId?: string };
+    if (!isUuid(id)) return reply.status(404).send({ error: 'Asset not found.' });
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const asset = (await client.query<LabelAssetRow & { current_epc: string | null; bound_epc: string | null; bound_type: string | null }>(
+          `SELECT a.id, a.asset_code, a.name, a.barcode_value, a.qr_value, a.tag_state::text, a.current_epc,
+                  b.id AS branch_id, b.name AS branch_name, l.id AS location_id, l.name AS location_name,
+                  c.id AS category_id, c.name AS category_name, c.default_tag_type_id,
+                  (SELECT t.epc FROM app.asset_tags t WHERE t.asset_id = a.id AND t.state = 'active' ORDER BY t.bound_at DESC LIMIT 1) AS bound_epc,
+                  (SELECT t.tag_type_id FROM app.asset_tags t WHERE t.asset_id = a.id AND t.state = 'active' ORDER BY t.bound_at DESC LIMIT 1) AS bound_type
+             FROM app.assets a
+             JOIN app.branches b ON b.id = a.branch_id
+             JOIN app.locations l ON l.id = a.location_id
+             JOIN app.categories c ON c.id = a.category_id
+            WHERE a.id = $1`, [id],
+        )).rows[0];
+        if (!asset) throw new HttpError(404, 'Asset not found.');
+        const types = (await client.query<{ id: string; name: string; width_mm: string; height_mm: string; encodes_epc: boolean | null; tpl_id: string | null; tpl_name: string | null; tpl_version: number | null }>(
+          `SELECT tt.id, tt.name, tt.width_mm::text, tt.height_mm::text, zt.encodes_epc, zt.id AS tpl_id, zt.name AS tpl_name, zt.version_number AS tpl_version
+             FROM app.tag_types tt LEFT JOIN app.zpl_templates zt ON zt.tag_type_id = tt.id AND zt.is_current = true
+            WHERE tt.is_active = true ORDER BY tt.name`,
+        )).rows;
+        const withTpl = types.filter((t) => t.tpl_id);
+        const pick = (tid?: string | null) => (tid ? types.find((t) => t.id === tid) : undefined);
+        const chosen = pick(q.tagTypeId) ?? pick(asset.bound_type) ?? pick(asset.default_tag_type_id) ?? withTpl[0] ?? types[0];
+        if (!chosen) throw new HttpError(409, 'There are no tag types yet. Add one under Tags & Printing › Tag types.');
+        const epc = asset.bound_epc ?? asset.current_epc ?? null;
+        const pl = await loadPublicLinks(client);
+        const values = labelValues(asset, epc, pl);
+        let zpl: string | null = null;
+        let zplNote: string | null = null;
+        if (!chosen.tpl_id) zplNote = 'This tag type has no ZPL template yet. Add one under Tags & Printing › ZPL templates.';
+        else if (chosen.encodes_epc && !epc) zplNote = 'This asset has no RFID number yet, and this format writes one into the tag. Make the label from Print tags so a number is reserved.';
+        else zpl = renderLabel((await currentTemplate(client, chosen.id)).body, values);
+        return {
+          asset: { id: asset.id, code: asset.asset_code, name: asset.name, tagState: asset.tag_state, epc },
+          tagTypes: types.map((t) => ({ id: t.id, name: t.name, widthMm: Number(t.width_mm), heightMm: Number(t.height_mm), encodesEpc: Boolean(t.encodes_epc), hasTemplate: Boolean(t.tpl_id) })),
+          selectedTagTypeId: chosen.id,
+          label: {
+            name: asset.name, code: values.barcode_value, qrValue: values.qr_value, location: values.location, epc,
+            widthMm: Number(chosen.width_mm), heightMm: Number(chosen.height_mm), encodesEpc: Boolean(chosen.encodes_epc),
+            templateName: chosen.tpl_name ? `${chosen.tpl_name} v${chosen.tpl_version}` : null, zpl, zplNote,
+          },
+          qrIsLink: pl.enabled,
+          canPrint: auth.permissions.includes('tag.print'),
+        };
+      });
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
+
+  // Recorded when someone prints or downloads the label, so reprints can be traced
+  app.post('/api/assets/:id/label/printed', { preHandler: [requireAuth, requirePermission('tag.print')] }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id } = request.params as { id: string };
+    const b = (request.body ?? {}) as { method?: string; tagTypeId?: string };
+    if (!isUuid(id) || !['browser', 'zpl'].includes(String(b.method))) return reply.status(400).send({ error: 'Invalid request.' });
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const a = (await client.query<{ asset_code: string; name: string; branch_id: string }>(`SELECT asset_code, name, branch_id FROM app.assets WHERE id = $1`, [id])).rows[0];
+        if (!a) throw new HttpError(404, 'Asset not found.');
+        await logActivity(client, auth, request.ip || null, {
+          category: 'export', action: 'asset.label_printed', entityType: 'asset', entityId: id, branchId: a.branch_id,
+          summary: `${b.method === 'zpl' ? 'Downloaded ZPL label' : 'Printed label'} for ${a.name} (${a.asset_code})`,
+        });
+        return { ok: true };
+      });
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
 }

@@ -6,6 +6,7 @@ import { withAppApi, withTenantContext } from '../db.js';
 import { loadSessionContext, requireAuth } from '../middleware/auth.js';
 import { getSecurityRules } from '../lib/users.js';
 import { ipAllowed, securityPolicy } from '../lib/settings.js';
+import { FRESH_MINUTES, checkCode, requirementFor, saveSecret } from '../lib/two-factor.js';
 import { notify } from '../lib/notify.js';
 import { holdersOf } from '../lib/event-notices.js';
 import {
@@ -21,7 +22,7 @@ import {
   signJwt,
   verifyJwt,
   verifyPassword,
-  verifyTotpCode,
+  matchTotpStep,
 } from '../security/crypto.js';
 
 interface MfaChallengePayload extends Record<string, unknown> {
@@ -81,6 +82,7 @@ function clearAuthCookies(reply: FastifyReply) {
   reply.clearCookie(config.cookieNames.access, { path: '/' });
   reply.clearCookie(config.cookieNames.refresh, { path: '/api/auth' });
   reply.clearCookie(config.cookieNames.mfaChallenge, { path: '/api/auth' });
+  reply.clearCookie(config.cookieNames.mfaPending, { path: '/api/auth' });
 }
 
 function setMfaChallengeCookie(reply: FastifyReply, payload: MfaChallengePayload) {
@@ -107,6 +109,8 @@ async function issueSessionAndCookies(
   email: string,
   actionSummary: string,
   rememberMe = false,
+  /** A code was typed to get here, so risky actions are open for a few minutes */
+  fresh = false,
 ) {
   const ip = getClientIp(request);
   const userAgent = request.headers['user-agent'] ?? null;
@@ -122,11 +126,12 @@ async function issueSessionAndCookies(
     async (client) => {
       const sessRes = await client.query<{ id: string }>(
         `INSERT INTO app.sessions (
-           company_id, user_id, client, last_seen_at, expires_at, ip, user_agent, mfa_passed_at
+           company_id, user_id, client, last_seen_at, expires_at, ip, user_agent, mfa_passed_at, mfa_fresh_until
          ) VALUES (
-           $1, $2, 'web', now(), now() + make_interval(secs => $3), $4::inet, $5, now()
+           $1, $2, 'web', now(), now() + make_interval(secs => $3), $4::inet, $5, now(),
+           CASE WHEN $6::boolean THEN now() + make_interval(mins => $7) END
          ) RETURNING id`,
-        [companyId, userId, sessionTtlSeconds, ip, userAgent],
+        [companyId, userId, sessionTtlSeconds, ip, userAgent, fresh, FRESH_MINUTES],
       );
       const sid = sessRes.rows[0].id;
 
@@ -329,13 +334,13 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     // Password valid! Issue short-lived pre-MFA challenge cookie (cannot access app routes!)
     const needsSetup = !user.mfa_enabled || !user.mfa_secret_enc;
-    // "Admins only": people without management rights who have not set up two-step sign in with the password alone
-    if (needsSetup && (await securityPolicy(user.company_id)).mfa === 'required_admins') {
-      const admin = await withTenantContext({ companyId: user.company_id, scopeAll: true }, async (client) =>
-        (await client.query(`SELECT 1 FROM app.role_permissions p JOIN app.users u ON u.role_id = p.role_id WHERE u.id = $1 AND p.permission_key IN ('settings.manage', 'user.manage', 'role.manage') LIMIT 1`, [user.id])).rowCount === 1,
-      );
-      if (!admin) {
-        const { ctx } = await issueSessionAndCookies(reply, request, user.company_id, user.id, user.email, 'Signed in to web admin with password only (two-step not required for this person)', Boolean(parsed.data.rememberMe));
+    // Who must use two-step is the company's choice (Settings > Security): everyone, administrators only, or nobody
+    if (needsSetup) {
+      const policy = await securityPolicy(user.company_id);
+      const need = await withTenantContext({ companyId: user.company_id, scopeAll: true }, (client) => requirementFor(client, user.id, policy));
+      if (need !== 'required') {
+        const why = need === 'grace' ? 'two-step not yet required for this new person' : 'two-step not required for this person';
+        const { ctx } = await issueSessionAndCookies(reply, request, user.company_id, user.id, user.email, `Signed in to web admin with password only (${why})`, Boolean(parsed.data.rememberMe));
         return reply.send({ next: 'signed_in', user: ctx, email: user.email, fullName: user.full_name });
       }
     }
@@ -352,6 +357,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       next: needsSetup ? 'mfa_setup' : 'mfa_verify',
       email: user.email,
       fullName: user.full_name,
+      // Whether the code screen offers recovery codes at all
+      recoveryEnabled: (await securityPolicy(user.company_id)).mfaRecoveryEnabled,
     });
   });
 
@@ -372,7 +379,8 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     return reply.send({
       email: challenge.email,
-      otpauthUrl: buildOtpAuthUrl(secret, challenge.email),
+      otpauthUrl: buildOtpAuthUrl(secret, challenge.email, (await securityPolicy(challenge.cid)).mfaIssuer),
+      issuer: (await securityPolicy(challenge.cid)).mfaIssuer,
       manualKey: formatManualKey(secret),
     });
   });
@@ -396,45 +404,17 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Enter the 6-digit code from your authenticator app.' });
     }
 
-    if (!verifyTotpCode(challenge.pendingSecret, parsed.data.code)) {
-      return reply.status(401).send({ error: 'That 6-digit code did not match. Try the current code.' });
+    const policy = await securityPolicy(challenge.cid);
+    const step = matchTotpStep(challenge.pendingSecret, parsed.data.code, policy.mfaWindowSteps);
+    if (step === null) {
+      return reply.status(401).send({ error: 'That 6-digit code did not match. Try the current code.', code: 'MFA_INVALID', clockHint: true });
     }
 
-    const encryptedSecret = encryptSecret(challenge.pendingSecret);
-    const recoveryCodes = generateRecoveryCodes(10);
     const ip = getClientIp(request);
-
-    await withTenantContext(
+    // The code that proved the phone is spent, so it cannot be used again straight away to sign in
+    const recoveryCodes = await withTenantContext(
       { companyId: challenge.cid, userId: challenge.uid, scopeAll: true },
-      async (client) => {
-        await client.query(
-          `UPDATE app.users
-              SET mfa_enabled = true,
-                  mfa_secret_enc = $2,
-                  mfa_enrolled_at = now()
-            WHERE id = $1`,
-          [challenge.uid, encryptedSecret],
-        );
-
-        await client.query(`DELETE FROM app.mfa_recovery_codes WHERE user_id = $1`, [
-          challenge.uid,
-        ]);
-
-        for (const rc of recoveryCodes) {
-          await client.query(
-            `INSERT INTO app.mfa_recovery_codes (company_id, user_id, code_hash)
-             VALUES ($1, $2, $3)`,
-            [challenge.cid, challenge.uid, sha256Hex(rc)],
-          );
-        }
-
-        await client.query(
-          `INSERT INTO app.activity_log (
-             company_id, actor_user_id, ip, category, module, action, entity_type, entity_id, summary
-           ) VALUES ($1, $2, $3::inet, 'security', 'users', 'user.mfa_enrolled', 'user', $2, 'Completed first-time two-step verification setup and generated 10 recovery codes')`,
-          [challenge.cid, challenge.uid, ip],
-        );
-      },
+      (client) => saveSecret(client, { companyId: challenge.cid, userId: challenge.uid, ip }, challenge.pendingSecret!, 'enrolled', policy.mfaRecoveryEnabled, step),
     );
 
     const { ctx } = await issueSessionAndCookies(
@@ -445,10 +425,11 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       challenge.email,
       'Signed in to web admin after two-step verification setup',
       Boolean(challenge.rememberMe),
+      true,
     );
 
     return reply.send({
-      recoveryCodes, // Shown ONCE; only SHA-256 hashes are persisted
+      recoveryCodes: recoveryCodes ?? [], // Shown ONCE; only SHA-256 hashes are persisted
       user: ctx,
       rememberMe: Boolean(challenge.rememberMe),
     });
@@ -470,59 +451,41 @@ export async function registerAuthRoutes(app: FastifyInstance) {
 
     const ip = getClientIp(request);
     const { code, useRecoveryCode } = parsed.data;
+    const policy = await securityPolicy(challenge.cid);
 
-    let verified = false;
-    let methodLabel = 'two-step authenticator code';
-
-    await withTenantContext(
+    const result = await withTenantContext(
       { companyId: challenge.cid, userId: challenge.uid, scopeAll: true },
       async (client) => {
-        if (useRecoveryCode) {
-          const normalized = normalizeRecoveryCode(code);
-          const hash = sha256Hex(normalized);
-          const rcRes = await client.query<{ id: string }>(
-            `UPDATE app.mfa_recovery_codes
-                SET used_at = now()
-              WHERE user_id = $1
-                AND code_hash = $2
-                AND used_at IS NULL
-              RETURNING id`,
-            [challenge.uid, hash],
-          );
-          if (rcRes.rows[0]) {
-            verified = true;
-            methodLabel = 'single-use recovery code';
-          }
-        } else {
-          const uRes = await client.query<{ mfa_secret_enc: Buffer | null }>(
-            `SELECT mfa_secret_enc FROM app.users WHERE id = $1`,
-            [challenge.uid],
-          );
-          const secretEnc = uRes.rows[0]?.mfa_secret_enc;
-          if (secretEnc) {
-            const secretBase32 = decryptSecret(secretEnc);
-            verified = verifyTotpCode(secretBase32, code);
-          }
-        }
-
-        if (!verified) {
+        const r = await checkCode(client, { companyId: challenge.cid, userId: challenge.uid, ip }, code, useRecoveryCode, policy);
+        if (!r.ok) {
           await client.query(
             `INSERT INTO app.login_attempts (company_id, identifier_hash, client, ip, success, failure_reason)
              VALUES ($1, $2, 'web', $3::inet, false, 'mfa_failed')`,
             [challenge.cid, sha256Hex(challenge.email.toLowerCase()), ip],
           );
         }
+        return r;
       },
     );
 
-    if (!verified) {
+    if (!result.ok) {
+      const mins = result.lockedUntil ? Math.max(1, Math.ceil((new Date(result.lockedUntil).getTime() - Date.now()) / 60_000)) : 0;
+      if (result.reason === 'locked') {
+        return reply.status(423).send({ error: `Too many wrong codes. Two-step sign-in is locked for ${mins} more ${mins === 1 ? 'minute' : 'minutes'}.`, code: 'MFA_LOCKED', lockedMinutes: mins });
+      }
+      if (result.reason === 'used') {
+        return reply.status(401).send({ error: 'That code was already used. Wait for the next one on your phone.', code: 'MFA_USED' });
+      }
       return reply.status(401).send({
         error: useRecoveryCode
           ? 'That recovery code is invalid or has already been used.'
           : 'That 6-digit code is incorrect or expired.',
         code: 'MFA_INVALID',
+        attemptsLeft: result.attemptsLeft,
+        clockHint: !useRecoveryCode && (result.failedInRow ?? 0) >= 2,
       });
     }
+    const methodLabel = result.method === 'recovery' ? 'single-use recovery code' : 'two-step authenticator code';
 
     const { ctx } = await issueSessionAndCookies(
       reply,
@@ -532,9 +495,10 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       challenge.email,
       `Signed in to web admin with ${methodLabel}`,
       Boolean(challenge.rememberMe),
+      true,
     );
 
-    return reply.send({ user: ctx, rememberMe: Boolean(challenge.rememberMe) });
+    return reply.send({ user: ctx, rememberMe: Boolean(challenge.rememberMe), recoveryLeft: result.recoveryLeft ?? null });
   });
 
   // ---- 5. POST /api/auth/refresh (Rotate refresh token; detect reuse & revoke family) ----

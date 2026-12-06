@@ -10,6 +10,7 @@ interface Made {
   code: string;
   expiresAt: string;
   qrSvg: string;
+  server?: string;
 }
 
 export function EnrolModal({ summary, defaultBranchId, onClose, onChanged }: { summary: DeviceSummary; defaultBranchId: string; onClose: () => void; onChanged: (message: string) => void }) {
@@ -116,6 +117,7 @@ export function EnrolModal({ summary, defaultBranchId, onClose, onChanged }: { s
           {made && !used && (
             <div style={{ flex: '0 1 200px', textAlign: 'center', padding: 12, border: '1px solid #E3E8F0', borderRadius: 12, background: '#F7F9FC', opacity: dead ? 0.4 : 1 }}>
               <img src={`data:image/svg+xml;utf8,${encodeURIComponent(made.qrSvg)}`} alt="QR code to scan with the handheld app" width={160} height={160} />
+              {made.server && <div data-testid="enrol-server" style={{ fontSize: 11, color: '#4A5A78', wordBreak: 'break-all' }}>Server in the QR: {made.server}</div>}
               <div data-testid="enrol-code" style={{ fontSize: 20, fontWeight: 800, letterSpacing: 4 }}>{made.code}</div>
               <div style={{ fontSize: 12, fontWeight: 600, color: '#A61B1B' }}>
                 {dead ? 'No longer valid' : `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · single use`}
@@ -128,7 +130,7 @@ export function EnrolModal({ summary, defaultBranchId, onClose, onChanged }: { s
             {status?.status === 'waiting' ? `A handheld with serial ${status.serialNumber} used the code and waits for approval.` : `Handheld ${status?.serialNumber} is enrolled and approved.`}
           </Notice>
         ) : (
-          <p style={noteStyle}>Scan this QR or type the code in the app's first screen. The handheld creates its own key pair; the private key never leaves it. An admin approves the device before anyone can sign in.</p>
+          <p style={noteStyle}>Scan this QR or type the code in the app's first screen. The handheld creates its own key pair; the private key never leaves it. An admin approves the device before anyone can sign in. The server address in the QR is for testing on this computer only until the handheld app is built.</p>
         )}
       </div>
     </ModalWindow>

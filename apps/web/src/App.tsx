@@ -4,7 +4,6 @@ import { BranchProvider } from './context/BranchContext';
 import { JobsProvider } from './context/JobsContext';
 import { RequireAuth } from './components/auth/RequireAuth';
 import { ScrollToTop } from './components/shell/ScrollToTop';
-import { ComponentsShowcasePage } from './pages/dev/ComponentsShowcasePage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { LoginMfaSetupPage } from './pages/auth/LoginMfaSetupPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
@@ -27,7 +26,10 @@ import { UsersPage } from './pages/users/UsersPage';
 import { InvitePage, ResetPage } from './pages/auth/LinkPages';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
+import { PublicProfilePage } from './pages/public/PublicProfilePage';
 import { ActivityPage } from './pages/activity/ActivityPage';
+import { SearchPage } from './pages/search/SearchPage';
+import { MySecurityPage } from './pages/security/MySecurityPage';
 
 export function App() {
   return (
@@ -42,10 +44,11 @@ export function App() {
                 <Route path="/login/setup-2fa" element={<LoginMfaSetupPage />} />
                 <Route path="/invite/:token" element={<InvitePage />} />
                 <Route path="/reset/:token" element={<ResetPage />} />
+                {/* Read-only profile pages opened from a QR or link on a label; no sign-in */}
+                <Route path="/q/:company/:kind/:code" element={<PublicProfilePage />} />
 
                 {/* All application pages require a verified authenticated session */}
                 <Route element={<RequireAuth />}>
-                  <Route path="/dev/components" element={<ComponentsShowcasePage />} />
 
                   {/* Dashboard */}
                   <Route path="/" element={<DashboardPage />} />
@@ -101,6 +104,8 @@ export function App() {
 
                   <Route path="/notifications" element={<NotificationsPage />} />
                   <Route path="/activity" element={<ActivityPage />} />
+                  <Route path="/search" element={<SearchPage />} />
+                  <Route path="/my-security" element={<MySecurityPage />} />
                 </Route>
 
                 {/* Catch-all routes through protected root -> redirects unauthenticated users to /login */}

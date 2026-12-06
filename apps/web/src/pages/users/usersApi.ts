@@ -37,7 +37,7 @@ export interface UserOptions {
   passwordMinLength: number;
 }
 export interface UserDetail extends UserRow {
-  isSelf: boolean; hasPassword: boolean; passwordChangedAt: string | null; twoStepEnrolledAt: string | null; pinSetAt: string | null; pinMustChange: boolean;
+  isSelf: boolean; hasPassword: boolean; passwordChangedAt: string | null; twoStepEnrolledAt: string | null; twoStepLastUsedAt: string | null; twoStepLockedUntil: string | null; recoveryCodesLeft: number; pinSetAt: string | null; pinMustChange: boolean;
   lastSignInAt: string | null; webFailedAttempts: number; handheldFailedToday: number; attemptLimit: number; lockedUntil: string | null; deactivatedReason: string | null;
   addedAt: string; addedBy: string | null; employee: { id: string; code: string | null; name: string | null } | null; dataScope: string; branchIds: string[];
 }

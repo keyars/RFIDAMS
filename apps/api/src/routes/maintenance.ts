@@ -1,3 +1,4 @@
+import { memoQuery } from '../lib/memo.js';
 import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import type { PoolClient } from 'pg';
@@ -191,7 +192,7 @@ export async function registerMaintenanceRoutes(app: FastifyInstance) {
       const settings = await getOperationsSettings(client);
       const view = branchesInView(auth, q.branchId);
       const k = (
-        await client.query<{ week: number; under_contract: number; overdue: number; oldest: number | null }>(
+        await memoQuery<{ week: number; under_contract: number; overdue: number; oldest: number | null }>(client, 
           `SELECT count(*) FILTER (WHERE d.next_due_date BETWEEN current_date AND current_date + $1::int)::int AS week,
                   count(*) FILTER (WHERE d.next_due_date BETWEEN current_date AND current_date + $1::int AND EXISTS (
                       SELECT 1 FROM app.service_contracts c WHERE c.vendor_id = s.vendor_id AND c.is_active AND c.ends_on >= current_date))::int AS under_contract,

@@ -1,3 +1,4 @@
+import { memoQuery } from '../lib/memo.js';
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { PoolClient } from 'pg';
@@ -986,7 +987,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
             const subCntRes = await client.query<{ category_id: string; cnt: number }>(
               `SELECT category_id, count(*)::int AS cnt FROM app.sub_categories WHERE is_active = true GROUP BY category_id`,
             );
-            const assetCntRes = await client.query<{ category_id: string; cnt: number }>(
+            const assetCntRes = await memoQuery<{ category_id: string; cnt: number }>(client, 
               `SELECT category_id, count(*)::int AS cnt FROM app.assets WHERE is_active = true AND status <> 'disposed' GROUP BY category_id`,
             );
             const cfRes = await client.query<{

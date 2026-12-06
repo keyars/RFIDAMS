@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
 import { useJobs } from '../../context/JobsContext';
 import { NotificationsBell } from './NotificationsBell';
+import { SearchBox } from './SearchBox';
 import { UiIcon } from '../icons/Icons';
 import { IconButton, LinkButton } from '../primitives/Button';
 import { DropdownMenu } from '../primitives/DropdownMenu';
@@ -16,7 +17,6 @@ export function TopBar() {
   const { jobs } = useJobs();
   const navigate = useNavigate();
 
-  const [searchQuery, setSearchQuery] = useState('');
   const [jobsOpen, setJobsOpen] = useState(false);
 
   const jobsRef = useRef<HTMLDivElement>(null);
@@ -40,32 +40,9 @@ export function TopBar() {
     };
   }, []);
 
-  function onSearchSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const q = searchQuery.trim();
-    if (q) {
-      navigate(`/assets?q=${encodeURIComponent(q)}`);
-    } else {
-      navigate('/assets');
-    }
-  }
-
   return (
     <header className={styles.topbar}>
-      <form className={styles.searchWrap} onSubmit={onSearchSubmit} role="search">
-        <UiIcon name="search" size={18} />
-        <label htmlFor="global-asset-search" className="sr-only">
-          Search
-        </label>
-        <input
-          id="global-asset-search"
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search assets by code, name, serial or EPC"
-          className={styles.searchInput}
-        />
-      </form>
+      <SearchBox />
 
       <DropdownMenu
         trigger={({ toggle, ...aria }) => (
@@ -182,6 +159,11 @@ export function TopBar() {
             onSelect: () => navigate('/settings/company'),
           },
           {
+            id: 'my-security',
+            label: 'My security',
+            onSelect: () => navigate('/my-security'),
+          },
+          {
             id: 'notifications',
             label: 'Notifications',
             onSelect: () => navigate('/notifications'),
@@ -190,12 +172,6 @@ export function TopBar() {
             id: 'activity',
             label: 'Activity log',
             onSelect: () => navigate('/activity'),
-          },
-          {
-            id: 'dev',
-            label: 'Components showcase',
-            dividerBefore: true,
-            onSelect: () => navigate('/dev/components'),
           },
           {
             id: 'signout',

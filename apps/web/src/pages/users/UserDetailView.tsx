@@ -7,6 +7,8 @@ import { cardStyle, dangerOutlineBtn, disabledStyle, h2Style, inputStyle, labelS
 import { dangerBtn, noteStyle } from '../devices/devicesUi';
 import { useLoad, useSubmit } from '../operations/opsUi';
 import { SecretWindow } from './SecretWindow';
+import { useFresh } from '../../components/auth/StepUp';
+import { secApi } from '../../lib/securityApi';
 import {
   ago, api, plural, SCOPE_LABEL, SIGNS_LABEL, when,
   type SignsIn, type UserActivity, type UserDetail, type UserImpact, type UserOptions, type UserSession, type UsersSummary,
@@ -78,7 +80,14 @@ export function UserDetailView({ id, summary, tick, onChanged }: { id: string; s
           {u.signsIn !== 'handheld' && (
             <>
               <Row label="Password">{u.hasPassword ? `Set ${ago(u.passwordChangedAt)}` : 'Not set yet'}</Row>
-              <Row label="Two-step">{u.twoStep ? `On since ${when(u.twoStepEnrolledAt)}` : 'Not set up. They will be asked at next sign-in.'}</Row>
+              <Row label="Two-step">{u.twoStep ? `On since ${when(u.twoStepEnrolledAt)}${u.twoStepLastUsedAt ? ` · last used ${ago(u.twoStepLastUsedAt)}` : ''}` : 'Not set up. They will be asked at next sign-in.'}</Row>
+              {u.twoStep && <Row label="Recovery codes">{u.recoveryCodesLeft} unused</Row>}
+              {u.twoStepLockedUntil && (
+                <Row label="Two-step lock">
+                  <span style={{ color: '#8A4B00' }}>Locked until {when(u.twoStepLockedUntil)} after wrong codes. </span>
+                  {can && <button type="button" style={smallBtn} onClick={() => quick('unlock-mfa', `Two-step unlocked for ${u.name}.`)}>Unlock</button>}
+                </Row>
+              )}
               <Row label="Wrong passwords">{u.webFailedAttempts} of {u.attemptLimit}</Row>
             </>
           )}
@@ -184,10 +193,12 @@ function ResetWindow({ user, onClose, onSecret, onDone }: { user: UserDetail; on
   const hand = user.signsIn !== 'web';
   const [what, setWhat] = useState<'mfa' | 'pin' | 'password'>(web ? 'password' : 'pin');
   const go = useSubmit();
+  const fresh = useFresh();
   const submit = () =>
     void go.run(async () => {
       if (what === 'mfa') {
-        await api(`/api/users/${user.id}/reset-mfa`, 'POST', {});
+        // Removing someone's second lock needs the administrator's own fresh code
+        await fresh.run(() => secApi(`/api/users/${user.id}/reset-mfa`, 'POST', {}));
         onDone(`Two-step reset for ${user.name}. They set it up again at next sign-in.`);
       } else if (what === 'pin') {
         const r = await api<{ pin: string; loginId: string }>(`/api/users/${user.id}/reset-pin`, 'POST', {});
@@ -207,7 +218,8 @@ function ResetWindow({ user, onClose, onSecret, onDone }: { user: UserDetail; on
     <ModalWindow open onClose={onClose} module="users" title="Reset sign-in" subtitle={user.name}
       footer={<><button type="button" style={secondaryBtn} onClick={onClose}>Cancel</button><button type="button" style={disabledStyle(primaryBtn, go.busy)} disabled={go.busy} onClick={submit}>{go.busy ? 'Working…' : 'Reset'}</button></>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {go.error && <Notice tone="error">{go.error}</Notice>}
+        {go.error && go.error !== 'Cancelled.' && <Notice tone="error">{go.error}</Notice>}
+        {fresh.modal}
         {web && opt('password', 'Password reset link', 'Makes a one-use link, valid 30 minutes, for them to choose a new password.')}
         {web && opt('mfa', 'Two-step verification', 'Removes their authenticator so they set it up again at next sign-in.')}
         {hand && opt('pin', 'Handheld PIN', 'Makes a new one-time PIN and clears wrong-PIN counts.')}

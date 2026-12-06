@@ -1,3 +1,4 @@
+import { memoQuery } from '../lib/memo.js';
 import type { FastifyInstance } from 'fastify';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -58,7 +59,7 @@ export async function registerOperationsRoutes(app: FastifyInstance) {
       const settings = await getOperationsSettings(client);
       const mine = branchesInView(auth, viewBranch(request.query));
       const row = (
-        await client.query<{ transfers: number; checkouts: number; maintenance: number; disposals: number }>(
+        await memoQuery<{ transfers: number; checkouts: number; maintenance: number; disposals: number }>(client, 
           `SELECT
              (SELECT count(*)::int FROM app.transfers t
                WHERE ${visibleTransfer('t', '$1')} AND (t.status IN ('requested', 'approved', 'in_transit')

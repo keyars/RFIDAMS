@@ -507,7 +507,7 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
     });
     // The handheld reads the server address and the code from the QR. The code is shown only now.
     const qr = await QRCode.toString(JSON.stringify({ app: 'rfidams', server: config.handheldServerUrl, code: out.code }), { type: 'svg', margin: 1 });
-    return reply.status(201).send({ ...out, qrSvg: qr });
+    return reply.status(201).send({ ...out, qrSvg: qr, server: config.handheldServerUrl });
   });
 
   app.get('/api/devices/enrolment-codes/:id', enrolling, async (request) => {

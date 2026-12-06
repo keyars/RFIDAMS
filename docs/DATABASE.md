@@ -1909,6 +1909,57 @@ Partitions are created 3 months ahead by a scheduled job.
 
 ---
 
+## 21a. Speed at larger volumes
+
+Checked with about 107,000 assets (the plan is for ten times that).
+
+- **Indexes:** `0046` (missing cases by asset and status), `0049` (assets by company, branch and updated date, name, code). `0047` and `0048` rewrite `app.watchlist_has_asset` so a watchlist no longer scans every asset.
+- **Page queries:** the asset list picks its page first (limit inside a sub-select) and joins names afterwards.
+- **`app.asset_stats` (`0050`):** counts of assets by company, branch, category, location, status, tag state and active flag, kept up to date by statement-level triggers on `app.assets`. The asset list header counts read it for people who see every branch. `app.asset_stats_rebuild()` rebuilds it if it is ever suspected to be wrong.
+- **Short-lived cache (`apps/api/src/lib/memo.ts`):** the heavy summary counts (dashboard, assets, tags, audits, locations, masters, operations, maintenance) are kept for 30 seconds per company and user scope, and dropped on any change made through the API. Changes made directly in the database show after at most 30 seconds.
+- **Still scanned when cold:** the asset facets (category, location, make, vendor), the filtered total, tag type counts and the dashboard KPIs. At ten times the data expect each to take a few seconds on the first request after a change. Next step if that is too slow: widen `asset_stats` or add per-branch counters.
+- Set `SLOW_QUERY_MS=200` to log every query slower than that.
+
+## 21b. Public links and QR contents
+
+- **Setting:** `companies.settings.public_links` = `{enabled, base_url, contact_note}`, edited in Settings › Public links (history section `public_links`, migration `0051`). Default: on, address `WEB_ORIGIN` (`http://localhost:5173`).
+- **What a QR holds:**
+  - Public links **on**: a web link, `<address>/q/<company code>/LOC/<location code>` for locations and `<address>/q/<company code>/AST/<asset code>` for assets.
+  - Public links **off**: the stored plain value (`LOC:<code>` for locations, the asset's `qr_value`).
+  - The stored values in `locations.location_tag_qr` and `assets.qr_value` do not change; the QR content is worked out when a label, preview or ZPL file is made (`lib/public-links.ts`). Labels already printed keep what they were printed with.
+- **Handheld app (not built yet):** must accept both forms. For a link, read the last two path parts (`LOC` or `AST`, then the code, URL-decoded) and look the item up by code. Plain `LOC:<code>` stays valid.
+- **Public page:** `GET /api/public/:company/:kind/:code` (no sign-in; `app.public_find_company` finds the company by code). It shows only name, code, category, make and model, status, condition, place, last audit date, warranty end and tag fitted yes/no for assets; name, type, branch, place and asset count for locations. Never cost, serial number, custodian, vendor or notes. An unknown company, an unknown code and the setting being off all return the same 404. 60 requests a minute per address. The page is `/q/:company/:kind/:code` in the web app.
+- **Asset label:** `GET /api/assets/:id/label?tagTypeId=` returns the label in the format of a tag type (size, template, ZPL); `POST /api/assets/:id/label/printed` records a print or ZPL download in the activity log. The RFID Tag tab on an asset uses them to view, print from the browser (true size in mm) or save the ZPL. Photos are not shown on public pages yet.
+- **Limit:** a link makes a denser QR than the old short value. On a 15 mm label it is still readable by phone cameras if printed at 300 dpi or better; prefer a short public address.
+
+## 21c. Global search
+
+Built to [plans/search_implementation_plan.md](plans/search_implementation_plan.md). Migrations 0052–0055.
+
+**Table.** `app.search_recent` holds each person's own recent searches (`kind = 'search'`) and recently opened items (`kind = 'item'`): query or entity type/id/label/url, `uses`, `used_at`. Row security: same company **and** `user_id` equal to the signed-in user, so nobody, including an administrator, reads another person's history. The API keeps the newest 8 of each kind and purges rows older than 90 days.
+
+**Why functions.** The `LIKE`/`ILIKE` operators are not "leakproof", so under row security Postgres will not use a trigram index for them and reads the whole table. Two `SECURITY DEFINER` functions, `app.search_assets_ids(...)` and `app.search_assets_count(...)`, run as their owner and apply the assets policy **by hand** (same company, branch scope through the asset's place, optional branch), reading the same session values (`app.company_id`, `app.scope_all`, `app.scope_paths`). They return only ids; the API then reads the rows again under row security, so a row the person may not see drops out a second time. Subqueries inside them are uncorrelated (`= ANY (ARRAY(SELECT ... LIMIT n))`) and `plan_cache_mode = force_custom_plan` is set; both were needed to keep multi-word searches fast. EXECUTE is granted to `app_api` only. If the assets policy ever changes, change these two functions with it.
+
+**Indexes (trigram unless noted).** `assets.barcode_value`, `assets.current_epc` (partial), `users` name and email, `employees.full_name`, `devices` name and serial, `locations.code`, and `idx_assets_code_prefix` (b-tree for code prefix).
+
+**Measured** on the dev database (106,807 assets): assets search 25–75 ms, two-word "bed dubai" about 265 ms, exact code or scan 3–4 ms, locations and devices 1–14 ms. Before the functions the same assets searches took 450–1,000 ms. A 1,000,000-asset run has **not** been done (see the plan's section 10, step 5).
+
+**API.** `GET /api/search` (grouped, 5 per group, exact match first), `GET /api/search/page` (25 per page, 200 cap), `GET/POST/DELETE /api/search/recent`. 20 requests per second per person. Groups are shown only when the person holds the matching read permission. Money fields are never searched or returned.
+
+## 21d. Two-step sign-in
+
+Built to [plans/two_factor_implementation_plan.md](plans/two_factor_implementation_plan.md). Migrations 0056 and 0057.
+
+**Columns.** `users.mfa_enabled`, `mfa_secret_enc` (AES-256-GCM) and `mfa_enrolled_at` already existed. New: `mfa_last_step` (the 30-second step of the last accepted code, so a code is good once), `mfa_failed_attempts`, `mfa_locked_until`, `mfa_last_used_at`, `mfa_key_id` (for key rotation later). `sessions.mfa_fresh_until` marks "a code was typed in the last 5 minutes", which risky actions require. `mfa_recovery_codes` is unchanged: 10 SHA-256 hashes per person, each used once. No new table, so row security is unchanged (`check:rls` passes).
+
+**Rules in code** (`apps/api/src/lib/two-factor.ts`): wrong codes are counted and lock two-step sign-in after the company's limit; an accepted step cannot be reused; every refusal, lock, recovery use and change is written to the activity log (never the code or the secret) and the people concerned are notified (events `mfa_changed`, `mfa_recovery_used`, `mfa_recovery_low`, `mfa_locked`, `mfa_admin_change`, all required, added by 0057).
+
+**Settings** (`companies.settings.security.web`, with history): `mfa` (`required_all`, `required_admins`, `optional`), `mfa_grace_days`, `mfa_window_steps`, `mfa_lockout_attempts`, `mfa_lockout_minutes`, `mfa_recovery_enabled`, `mfa_issuer` (the name shown in the phone app; empty means the company name). Defaults are in `lib/settings.ts`.
+
+**Wrong codes on signed-in routes answer 422**, never 401: the browser client treats any 401 as an expired session.
+
+**Local development only:** `MFA_REPEAT_OK_DOMAINS` (in `apps/api/.env`, default `company.example`) lets the seeded demo people reuse a code so automated tests can sign in many times a minute. It is ignored when `NODE_ENV=production`, and real people are never exempt. In production the API also refuses to start with the development secret keys.
+
 ## 22. Seed data
 
 Loaded by migration for every new company:

@@ -1,3 +1,5 @@
+import { loadPublicLinks, qrPayload } from '../lib/public-links.js';
+import { memoQuery } from '../lib/memo.js';
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { PoolClient } from 'pg';
@@ -527,7 +529,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
           );
 
           // 3. Direct active asset count per location_id (single fast pass)
-          const assetCountsRes = await client.query<{ location_id: string; cnt: number }>(
+          const assetCountsRes = await memoQuery<{ location_id: string; cnt: number }>(client, 
             `SELECT location_id, count(*)::int AS cnt
                FROM app.assets
               WHERE is_active = true AND status <> 'disposed'
@@ -1734,6 +1736,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             locationTag: {
               epc: loc.location_tag_epc,
               qr: loc.location_tag_qr,
+              qrPayload: loc.location_tag_qr ? qrPayload(await loadPublicLinks(client), 'LOC', loc.code, loc.location_tag_qr) : null,
               summary: tagSummaryLabel(loc.location_tag_epc, loc.location_tag_qr),
               isActive: Boolean(loc.location_tag_epc || loc.location_tag_qr),
             },
@@ -2392,7 +2395,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             [loc.path],
           );
           const breadcrumb = ancestorsRes.rows.map((a) => a.name).join(' > ');
-          const qr = loc.location_tag_qr ?? defaultLocationQr(loc.code);
+          const qr = qrPayload(await loadPublicLinks(client), 'LOC', loc.code, loc.location_tag_qr ?? defaultLocationQr(loc.code));
           const zpl = buildLocationZpl({
             name: loc.name,
             code: loc.code,

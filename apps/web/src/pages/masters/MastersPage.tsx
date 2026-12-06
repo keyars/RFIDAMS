@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
@@ -124,8 +124,13 @@ export function MastersPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
 
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
+  // A search from the top bar arrives as ?q=
+  const routeLocation = useLocation();
+  const urlQ = new URLSearchParams(routeLocation.search).get('q') ?? '';
+  const [searchInput, setSearchInput] = useState(urlQ);
+  const [debouncedQ, setDebouncedQ] = useState(urlQ.trim());
+  // A new search from the top bar while this page is open
+  useEffect(() => { if (urlQ) setSearchInput(urlQ); }, [urlQ]);
   const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
 
   const [loading, setLoading] = useState(true);
@@ -464,6 +469,51 @@ export function MastersPage() {
     () => (isCreating ? null : items.find((i) => i.id === selectedId) ?? null),
     [items, selectedId, isCreating],
   );
+
+  // Keep the side panel level with the row that was clicked
+  const [panelOffsetY, setPanelOffsetY] = useState(0);
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const tableCardRef = useRef<HTMLElement | null>(null);
+  const alignPanel = useCallback(() => {
+    const rail = railRef.current;
+    const panel = panelRef.current;
+    const card = tableCardRef.current;
+    if (!rail || !panel || !card || isCreating || !selectedId) return setPanelOffsetY(0);
+    const index = items.findIndex((i) => i.id === selectedId);
+    const row = card.querySelectorAll('tbody tr')[index] as HTMLElement | undefined;
+    if (index < 0 || !row) return setPanelOffsetY(0);
+    const railRect = rail.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    // Wrapped below the table on a narrow screen: nothing to line up with
+    if (railRect.left <= cardRect.left + 100) return setPanelOffsetY(0);
+    // Counted from the first row, so the table's own header and search bar do not leave a gap above the panel:
+    // the first row's panel starts at the top, later rows step down by their distance from the first row.
+    const firstRow = card.querySelector('tbody tr') as HTMLElement | null;
+    const lead = firstRow ? firstRow.getBoundingClientRect().top - railRect.top : 0;
+    const raw = row.getBoundingClientRect().top - railRect.top - lead;
+    // Level with the row, but never hanging below the table (no empty gap above it, no running off the page)
+    const max = Math.max(0, card.offsetHeight - panel.offsetHeight);
+    setPanelOffsetY(Math.max(0, Math.min(Math.round(raw), max)));
+  }, [items, selectedId, isCreating]);
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(alignPanel);
+    window.addEventListener('resize', alignPanel);
+    const panel = panelRef.current;
+    const watch = panel && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(alignPanel) : null;
+    if (panel && watch) watch.observe(panel);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', alignPanel);
+      watch?.disconnect();
+    };
+  }, [alignPanel, editPanelOpen, activeSlug, loading]);
+  // After choosing a row, make sure the whole panel can be seen
+  useEffect(() => {
+    if (!selectedId || isCreating || !editPanelOpen) return;
+    const t = window.setTimeout(() => panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 220);
+    return () => window.clearTimeout(t);
+  }, [selectedId, isCreating, editPanelOpen]);
 
   function handleSelectRow(item: AnyMasterItem) {
     setIsCreating(false);
@@ -1443,7 +1493,20 @@ export function MastersPage() {
     );
   }
 
+  /** The panel sits beside the selected row (like the Assets preview), not always at the top. */
   function renderRightPanel() {
+    const inner = renderRightPanelContent();
+    if (!inner) return null;
+    return (
+      <div ref={railRef} style={{ flex: '1 1 350px', minWidth: 0, position: 'relative', paddingTop: panelOffsetY }}>
+        <div ref={panelRef} data-testid="master-adjacent-panel" style={{ display: 'flex', flexDirection: 'column' }}>
+          {inner}
+        </div>
+      </div>
+    );
+  }
+
+  function renderRightPanelContent() {
     if (!editPanelOpen) return null;
     if (!isCreating && !selectedItem) return null;
 
@@ -2234,6 +2297,7 @@ export function MastersPage() {
 
         {/* Middle Live Table Card */}
         <section
+          ref={tableCardRef}
           aria-label={activeMeta.name}
           style={{
             flex: '999 1 510px',

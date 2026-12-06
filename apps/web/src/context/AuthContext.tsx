@@ -30,6 +30,7 @@ export interface LoginPasswordResult {
   next?: 'mfa_verify' | 'mfa_setup' | 'signed_in';
   email?: string;
   fullName?: string;
+  recoveryEnabled?: boolean;
   error?: string;
   locked?: boolean;
   attemptsLeft?: number;
@@ -38,6 +39,11 @@ export interface LoginPasswordResult {
 export interface MfaVerifyResult {
   ok: boolean;
   error?: string;
+  /** MFA_INVALID, MFA_USED or MFA_LOCKED */
+  code?: string;
+  /** Two wrong codes in a row: the phone's clock may be off */
+  clockHint?: boolean;
+  attemptsLeft?: number;
 }
 
 export interface MfaSetupStartResult {
@@ -45,6 +51,7 @@ export interface MfaSetupStartResult {
   email?: string;
   otpauthUrl?: string;
   manualKey?: string;
+  issuer?: string;
   error?: string;
 }
 
@@ -52,6 +59,7 @@ export interface MfaSetupConfirmResult {
   ok: boolean;
   recoveryCodes?: string[];
   error?: string;
+  clockHint?: boolean;
 }
 
 interface ApiUserPayload {
@@ -279,6 +287,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           user?: ApiUserPayload;
           email?: string;
           fullName?: string;
+          recoveryEnabled?: boolean;
           error?: string;
           locked?: boolean;
           attemptsLeft?: number;
@@ -302,6 +311,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           next: data.next,
           email: data.email,
           fullName: data.fullName,
+          recoveryEnabled: data.recoveryEnabled,
         };
       } catch {
         return {
@@ -325,11 +335,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const data = (await res.json().catch(() => ({}))) as {
           user?: ApiUserPayload;
           error?: string;
+          code?: string;
+          clockHint?: boolean;
+          attemptsLeft?: number;
         };
         if (!res.ok || !data.user) {
           return {
             ok: false,
             error: data.error || 'Verification code is incorrect.',
+            code: data.code,
+            clockHint: data.clockHint,
+            attemptsLeft: data.attemptsLeft,
           };
         }
         setUser(mapApiUser(data.user));
@@ -357,6 +373,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email?: string;
         otpauthUrl?: string;
         manualKey?: string;
+        issuer?: string;
         error?: string;
       };
       if (!res.ok) {
@@ -367,6 +384,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: data.email,
         otpauthUrl: data.otpauthUrl,
         manualKey: data.manualKey,
+        issuer: data.issuer,
       };
     } catch {
       return { ok: false, error: 'Could not reach authentication server.' };
@@ -385,9 +403,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         recoveryCodes?: string[];
         user?: ApiUserPayload;
         error?: string;
+        clockHint?: boolean;
       };
       if (!res.ok || !data.user) {
-        return { ok: false, error: data.error || 'That 6-digit code did not match.' };
+        return { ok: false, error: data.error || 'That 6-digit code did not match.', clockHint: data.clockHint };
       }
       setUser(mapApiUser(data.user));
       setExplicitlySignedOut(false);
@@ -448,7 +467,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (mapped && mapped.some((k) => dbPerms.has(k))) return true;
         return false;
       },
-      // Dev-only preview role switch in /dev/components when already authenticated
+      // Preview role switch
       setRole: (roleId: RoleId) => {
         setUser((prev) => {
           if (!prev) return prev;

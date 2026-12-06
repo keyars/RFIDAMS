@@ -44,7 +44,7 @@ test.describe('09 · Live PostgreSQL Masters (All 11 Lists), Custom Fields, Look
     await cfDialog.getByLabel('Label shown to users').fill(cfLabel);
     await cfDialog.getByRole('button', { name: 'Add field' }).click();
     await expect(cfDialog).toBeHidden({ timeout: 10_000 });
-    await expect(page.getByText(cfLabel)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(cfLabel, { exact: true })).toBeVisible({ timeout: 10_000 });
 
     // Edit & deactivate the newly added custom field so seeded baseline stays clean
     await page.getByRole('button', { name: `Edit ${cfLabel}` }).click();
@@ -112,5 +112,38 @@ test.describe('09 · Live PostgreSQL Masters (All 11 Lists), Custom Fields, Look
     await impDialog.getByRole('button', { name: 'Revert import' }).click();
     await expect(impDialog).toContainText('Reverted 1 record(s)', { timeout: 10_000 });
     await impDialog.getByText('Close', { exact: true }).click();
+  });
+
+  test('the detail panel opens beside the clicked row, with no gap above it and never below the table', async ({ page }) => {
+    for (const list of ['categories', 'employees']) {
+      await page.goto(`/masters/${list}`);
+      await waitForFonts(page);
+      const card = page.getByRole('region').filter({ has: page.locator('tbody tr') }).first();
+      const rows = card.locator('tbody tr');
+      await expect(rows.first()).toBeVisible();
+      const n = await rows.count();
+      expect(n).toBeGreaterThan(3);
+      const panel = page.getByTestId('master-adjacent-panel');
+      const box = async (loc: typeof panel) => loc.evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+      let previousTop = -1;
+      for (const i of [0, 2, 4]) {
+        await rows.nth(i).click();
+        await expect(panel).toBeVisible();
+        await page.waitForTimeout(400);
+        const c = await box(card);
+        const p = await box(panel);
+        const r = await box(rows.nth(i));
+        const tall = p.bottom - p.top > c.bottom - c.top;
+        expect(p.top, `${list} row ${i}: not above the table`).toBeGreaterThanOrEqual(c.top - 2);
+        if (!tall) expect(p.bottom, `${list} row ${i}: not below the table`).toBeLessThanOrEqual(c.bottom + 2);
+        // the clicked row is within the height of the panel, so they sit side by side
+        expect(r.top, `${list} row ${i}: row beside panel`).toBeGreaterThanOrEqual(p.top - 2);
+        expect(r.top, `${list} row ${i}: row beside panel`).toBeLessThanOrEqual(p.bottom);
+        if (i === 0) expect(Math.abs(p.top - c.top), `${list}: first row starts at the top of the card`).toBeLessThanOrEqual(2);
+        expect(p.top).toBeGreaterThanOrEqual(previousTop - 2);
+        previousTop = p.top;
+      }
+      await assertNoSeriousA11yViolations(page);
+    }
   });
 });

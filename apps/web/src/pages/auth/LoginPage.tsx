@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AuthSplitLayout } from './AuthSplitLayout';
-import { DevDemoUsersBar } from './DevDemoUsersBar';
+// The demo helper holds fixed sign-in secrets, so it is loaded only in development: a production build leaves it out
+const DevDemoUsersBar = import.meta.env.DEV ? lazy(() => import('./DevDemoUsersBar').then((m) => ({ default: m.DevDemoUsersBar }))) : null;
+import { CodeInput } from '../../components/auth/TwoFactorParts';
 
 type LoginStep = 'login' | '2fa' | 'forgot';
 
@@ -37,6 +39,9 @@ export function LoginPage() {
   const [mfaCode, setMfaCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
   const [mfaError, setMfaError] = useState<string | null>(null);
+  const [clockHint, setClockHint] = useState(false);
+  // The company may switch recovery codes off; the sign-in answer says so
+  const [recoveryEnabled, setRecoveryEnabled] = useState(true);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
   const [forgotError, setForgotError] = useState<string | null>(null);
@@ -98,15 +103,17 @@ export function LoginPage() {
         );
         return;
       }
+      setRecoveryEnabled(res.recoveryEnabled !== false);
+      setUseRecovery(false);
       goToStep('2fa');
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleVerify() {
+  async function handleVerify(typed?: string) {
     if (submitting) return;
-    const code = useRecovery ? recoveryCode.trim() : mfaCode.trim();
+    const code = typed ?? (useRecovery ? recoveryCode.trim() : mfaCode.trim());
     if (!code) {
       setMfaError(
         useRecovery
@@ -118,10 +125,14 @@ export function LoginPage() {
 
     setSubmitting(true);
     setMfaError(null);
+    setClockHint(false);
     try {
       const res = await verifyMfa(code, useRecovery);
       if (!res.ok) {
         setMfaError(res.error || 'Verification code is incorrect.');
+        setClockHint(Boolean(res.clockHint));
+        // A wrong or used code is cleared so the next one is typed fresh
+        if (!useRecovery) setMfaCode('');
         return;
       }
       navigate(nextPath, { replace: true });
@@ -157,6 +168,8 @@ export function LoginPage() {
       cardPadding={36}
       cardGap={22}
       belowCard={
+        DevDemoUsersBar && (
+          <Suspense fallback={null}>
         <DevDemoUsersBar
           step={step}
           activeEmail={email}
@@ -178,6 +191,8 @@ export function LoginPage() {
             setMfaError(null);
           }}
         />
+          </Suspense>
+        )
       }
     >
       {step === 'login' && (
@@ -509,25 +524,7 @@ export function LoginPage() {
               }}
             >
               Verification code
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={mfaCode}
-                onChange={(e) => setMfaCode(e.target.value)}
-                placeholder="000000"
-                style={{
-                  height: 56,
-                  padding: '0 14px',
-                  border: '1px solid var(--c-border-input)',
-                  borderRadius: 'var(--r-md)',
-                  font: '700 26px var(--font-heading)',
-                  letterSpacing: '0.5em',
-                  textAlign: 'center',
-                  color: 'var(--c-text)',
-                }}
-              />
+              <CodeInput value={mfaCode} onChange={setMfaCode} onComplete={(v) => void handleVerify(v)} disabled={submitting} autoFocus label="Verification code" />
             </label>
           )}
 
@@ -544,6 +541,7 @@ export function LoginPage() {
               }}
             >
               {mfaError}
+              {clockHint && <div style={{ fontWeight: 400, marginTop: 4 }}>Check that your phone&apos;s date and time are set automatically.</div>}
             </div>
           )}
 
@@ -566,6 +564,7 @@ export function LoginPage() {
             Verify and sign in
           </button>
 
+          {recoveryEnabled && (
           <button
             type="button"
             onClick={() => setUseRecovery((v) => !v)}
@@ -580,6 +579,7 @@ export function LoginPage() {
           >
             {useRecovery ? 'Use authenticator code instead' : 'Use a recovery code'}
           </button>
+          )}
 
           <p
             style={{
@@ -591,8 +591,7 @@ export function LoginPage() {
               color: 'var(--c-text-muted)',
             }}
           >
-            Lost your phone? Ask your Company Admin to reset two-step
-            verification. Resets are approved and logged.
+            {recoveryEnabled ? 'Lost your phone? Use one of your recovery codes, or ask your Company Admin to reset two-step verification.' : 'Lost your phone? Ask your Company Admin to reset two-step verification.'} Resets are logged.
           </p>
         </div>
       )}

@@ -11,6 +11,9 @@ import {
 } from '../lib/users.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 import { hashPassword } from '../security/crypto.js';
+import { holdersOf } from '../lib/event-notices.js';
+import { notify } from '../lib/notify.js';
+import { isFresh } from '../lib/two-factor.js';
 
 /**
  * Web side of Users. Users, roles and sessions are filtered by company only in the database,
@@ -25,6 +28,7 @@ const listSchema = z.object({
   roleId: uuid.optional(),
   state: z.enum(STATES).optional(),
   signsIn: z.enum(SIGNS_IN).optional(),
+  twoStep: z.enum(['on', 'off']).optional(),
   q: z.string().trim().max(60).optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
 });
@@ -90,6 +94,7 @@ function where(branches: string[] | null, f: Partial<z.infer<typeof listSchema>>
   if (branches) clauses.push(`(r.data_scope = 'all_branches' OR EXISTS (SELECT 1 FROM app.user_scopes s WHERE s.user_id = u.id AND (s.scope_all OR s.branch_id = ANY(${p(branches)}::uuid[]))))`);
   if (f.roleId) clauses.push(`u.role_id = ${p(f.roleId)}`);
   if (f.state) clauses.push(`${USER_STATE_SQL('u')} = ${p(f.state)}`);
+  if (f.twoStep) clauses.push(`u.mfa_enabled = ${f.twoStep === 'on'}`);
   if (f.signsIn) clauses.push(`u.signs_in_on = ${p(f.signsIn)}::app.sign_in_client`);
   if (f.q) {
     const t = p(likeTerm(f.q));
@@ -224,8 +229,8 @@ export async function registerUserRoutes(app: FastifyInstance) {
     return run(request, async (client, auth) => {
       const r = await loadUser(client, auth, id);
       const d = (
-        await client.query<{ pin_set_at: Date | null; pin_must_change: boolean; mfa_enrolled_at: Date | null; password_changed_at: Date | null; created_at: Date; created_by_name: string | null; failed_attempts: number; locked_until: Date | null; deactivated_reason: string | null; emp_code: string | null; emp_name: string | null; handheld_fails: number }>(
-          `SELECT u.pin_set_at, u.pin_must_change, u.mfa_enrolled_at, u.password_changed_at, u.created_at, c.full_name AS created_by_name, u.failed_attempts, u.locked_until, u.deactivated_reason,
+        await client.query<{ pin_set_at: Date | null; pin_must_change: boolean; mfa_enrolled_at: Date | null; mfa_last_used_at: Date | null; mfa_locked_until: Date | null; mfa_recovery_left: number; password_changed_at: Date | null; created_at: Date; created_by_name: string | null; failed_attempts: number; locked_until: Date | null; deactivated_reason: string | null; emp_code: string | null; emp_name: string | null; handheld_fails: number }>(
+          `SELECT u.pin_set_at, u.pin_must_change, u.mfa_enrolled_at, u.mfa_last_used_at, u.mfa_locked_until, (SELECT count(*)::int FROM app.mfa_recovery_codes rc WHERE rc.user_id = u.id AND rc.used_at IS NULL) AS mfa_recovery_left, u.password_changed_at, u.created_at, c.full_name AS created_by_name, u.failed_attempts, u.locked_until, u.deactivated_reason,
                   e.employee_code AS emp_code, e.full_name AS emp_name,
                   (SELECT count(*)::int FROM app.login_attempts a WHERE a.client = 'handheld' AND NOT a.success AND a.identifier_hash = encode(sha256(upper(u.login_id)::bytea), 'hex') AND a.attempted_at > GREATEST(now() - interval '24 hours', COALESCE(u.attempts_cleared_at, '-infinity'))) AS handheld_fails
              FROM app.users u LEFT JOIN app.users c ON c.id = u.created_by LEFT JOIN app.employees e ON e.id = u.employee_id WHERE u.id = $1`,
@@ -239,6 +244,9 @@ export async function registerUserRoutes(app: FastifyInstance) {
         hasPassword: r.has_password,
         passwordChangedAt: d.password_changed_at,
         twoStepEnrolledAt: d.mfa_enrolled_at,
+        twoStepLastUsedAt: d.mfa_last_used_at,
+        twoStepLockedUntil: d.mfa_locked_until && new Date(d.mfa_locked_until).getTime() > Date.now() ? d.mfa_locked_until : null,
+        recoveryCodesLeft: d.mfa_recovery_left,
         pinSetAt: d.pin_set_at,
         pinMustChange: d.pin_must_change,
         lastSignInAt: r.last_login_at,
@@ -442,13 +450,27 @@ export async function registerUserRoutes(app: FastifyInstance) {
   app.post('/api/users/:id/reset-mfa', manage, async (request) =>
     run(request, async (client, auth) => {
       const id = idParam(request.params);
-      notSelf(auth, id, 'You cannot reset your own two-step.');
+      notSelf(auth, id, 'You cannot reset your own two-step. Use My security.');
+      // A reset removes someone's second lock, so the administrator proves their own phone first
+      if (!(await isFresh(client, auth.sessionId))) throw new AuditHttpError(403, 'Type a fresh code from your authenticator app to continue.', { code: 'MFA_FRESH_REQUIRED' });
       const u = await loadUser(client, auth, id, true);
       if (!signsOnWeb(u.signs_in_on)) throw new AuditHttpError(409, 'This user does not sign in on the web.');
-      await client.query(`UPDATE app.users SET mfa_enabled = false, mfa_secret_enc = NULL, mfa_enrolled_at = NULL, updated_by = $2 WHERE id = $1`, [id, auth.userId]);
+      await client.query(`UPDATE app.users SET mfa_enabled = false, mfa_secret_enc = NULL, mfa_enrolled_at = NULL, mfa_last_step = NULL, mfa_failed_attempts = 0, mfa_locked_until = NULL, updated_by = $2 WHERE id = $1`, [id, auth.userId]);
+      await notify(client, auth.companyId, 'mfa_changed', [id], 'Your two-step sign-in was reset', `${auth.fullName} reset it. You set it up again at your next sign-in.`, {}, {});
+      await notify(client, auth.companyId, 'mfa_admin_change', await holdersOf(client, 'user.manage', null), `${u.full_name}'s two-step was reset`, `${auth.fullName} reset it.`, { link: `/users/${id}` }, { exceptUserId: auth.userId });
       await client.query(`DELETE FROM app.mfa_recovery_codes WHERE user_id = $1`, [id]);
       await endAllSessions(client, id, 'Two-step reset', 'web');
       await logUser(client, who(auth, request), 'user.mfa_reset', `Two-step reset for ${u.full_name}. They set it up again at their next sign-in`, { id });
+      return { ok: true };
+    }),
+  );
+
+  app.post('/api/users/:id/unlock-mfa', manage, async (request) =>
+    run(request, async (client, auth) => {
+      const id = idParam(request.params);
+      const u = await loadUser(client, auth, id, true);
+      await client.query(`UPDATE app.users SET mfa_failed_attempts = 0, mfa_locked_until = NULL, updated_by = $2 WHERE id = $1`, [id, auth.userId]);
+      await logUser(client, who(auth, request), 'user.mfa_unlocked', `Unlocked two-step sign-in for ${u.full_name}`, { id });
       return { ok: true };
     }),
   );

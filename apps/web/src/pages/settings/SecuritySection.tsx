@@ -15,7 +15,7 @@ export function SecuritySection({ all, tick, onSaved, onDirty }: { all: Settings
   const ips = draft.network.allowedIps;
   const text = ips.join('\n');
   const yours = ips.length > 0 && !ips.some((e) => e === all.yourIp);
-  const valid = w.sessionIdleMinutes >= 5 && w.passwordMinLength >= 8 && w.lockoutAttempts >= 3 && w.lockoutMinutes >= 1 && h.pinLength >= 4 && h.offlineLimitHours >= 1;
+  const valid = w.sessionIdleMinutes >= 5 && w.passwordMinLength >= 8 && w.lockoutAttempts >= 3 && w.lockoutMinutes >= 1 && w.mfaLockoutAttempts >= 3 && w.mfaLockoutMinutes >= 1 && h.pinLength >= 4 && h.offlineLimitHours >= 1;
   return (
     <>
       <Card title="Web sign-in" help="Applies to everyone who signs in on the web.">
@@ -23,16 +23,28 @@ export function SecuritySection({ all, tick, onSaved, onDirty }: { all: Settings
           <Field label="Password length (at least)" hint="Applies to new and changed passwords. Existing passwords keep working.">
             <NumberInput label="Minimum password length" value={w.passwordMinLength} min={8} max={64} disabled={!can} onChange={(n) => setWeb({ passwordMinLength: n })} />
           </Field>
-          <Field label="Two-step verification" hint="“Admins only” lets other people sign in with a password alone.">
-            <select style={inputStyle} value={w.mfa} disabled={!can} onChange={(e) => setWeb({ mfa: e.target.value as SecuritySettings['web']['mfa'] })}>
-              <option value="required_all">Required for everyone</option>
-              <option value="required_admins">Required for administrators only</option>
-            </select>
-          </Field>
           <Field label="Lock after wrong passwords"><NumberInput label="Lock after wrong passwords" value={w.lockoutAttempts} min={3} max={10} disabled={!can} onChange={(n) => setWeb({ lockoutAttempts: n })} /></Field>
           <Field label="Locked for (minutes)" hint="An administrator can unlock sooner."><NumberInput label="Locked for minutes" value={w.lockoutMinutes} min={1} max={1440} disabled={!can} onChange={(n) => setWeb({ lockoutMinutes: n })} /></Field>
           <Field label="Sign out when idle (minutes)" hint="Applies to the next request of each person."><NumberInput label="Sign out when idle minutes" value={w.sessionIdleMinutes} min={5} max={480} disabled={!can} onChange={(n) => setWeb({ sessionIdleMinutes: n })} /></Field>
         </div>
+      </Card>
+      <Card title="Two-step verification" help="A 6-digit code from an authenticator app on the person's phone, asked for after the password.">
+        <div style={grid}>
+          <Field label="Who must use it" hint="“Administrators only” means roles that can manage users, roles or settings. “Nobody” lets people turn it on themselves.">
+            <select style={inputStyle} value={w.mfa} disabled={!can} onChange={(e) => setWeb({ mfa: e.target.value as SecuritySettings['web']['mfa'] })}>
+              <option value="required_all">Required for everyone</option>
+              <option value="required_admins">Required for administrators only</option>
+              <option value="optional">Not required: people may turn it on</option>
+            </select>
+          </Field>
+          <Field label="Grace days for new people" hint="0 asks at their first sign-in. Counted from the day they were added."><NumberInput label="Grace days" value={w.mfaGraceDays} min={0} max={14} disabled={!can} onChange={(n) => setWeb({ mfaGraceDays: n })} /></Field>
+          <Field label="Lock after wrong codes" hint="Default 5."><NumberInput label="Lock after wrong codes" value={w.mfaLockoutAttempts} min={3} max={10} disabled={!can} onChange={(n) => setWeb({ mfaLockoutAttempts: n })} /></Field>
+          <Field label="Code lock (minutes)" hint="Default 15. An administrator can unlock sooner."><NumberInput label="Code lock minutes" value={w.mfaLockoutMinutes} min={1} max={1440} disabled={!can} onChange={(n) => setWeb({ mfaLockoutMinutes: n })} /></Field>
+          <Field label="Clock allowance (30-second steps)" hint="How far a phone's clock may differ, each way. Default 1."><NumberInput label="Clock allowance" value={w.mfaWindowSteps} min={0} max={2} disabled={!can} onChange={(n) => setWeb({ mfaWindowSteps: n })} /></Field>
+          <Field label="Name shown in the phone app" hint="Leave empty to use the company name."><input aria-label="Name shown in the phone app" style={inputStyle} value={w.mfaIssuer} maxLength={60} disabled={!can} onChange={(e) => setWeb({ mfaIssuer: e.target.value })} /></Field>
+        </div>
+        <Check checked={w.mfaRecoveryEnabled} disabled={!can} onChange={(v) => setWeb({ mfaRecoveryEnabled: v })} label="Allow recovery codes (single-use codes for a lost phone)" />
+        <p style={noteStyle}>Each code works once. Changing the name only affects phones set up from now on.</p>
       </Card>
       <Card title="Handheld sign-in" help="Applies to the handheld app.">
         <div style={grid}>

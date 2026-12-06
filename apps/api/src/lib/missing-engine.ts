@@ -16,9 +16,9 @@ export const ACTIVE_WATCHLIST = (w: string) => `${w}.is_active AND (${w}.stop_af
  * open case for a filter list) so the row function never runs over the whole register.
  */
 export const WATCHLIST_ASSETS = (w: string, a: string) =>
-  `JOIN app.assets ${a} ON ${a}.id = ANY (CASE WHEN ${w}.mode = 'assets' THEN ${w}.asset_ids
-     ELSE ARRAY(SELECT m.asset_id FROM app.missing_cases m WHERE m.status IN ('missing', 'watching', 'write_off_requested')) END)
-   AND ${a}.is_active = true AND app.watchlist_has_asset(${w}, ${a})`;
+  `CROSS JOIN LATERAL unnest(CASE WHEN ${w}.mode = 'assets' THEN ${w}.asset_ids
+     ELSE ARRAY(SELECT m.asset_id FROM app.missing_cases m WHERE m.status IN ('missing', 'watching', 'write_off_requested')) END) AS ${a}_ids(asset_id)
+   JOIN app.assets ${a} ON ${a}.id = ${a}_ids.asset_id AND ${a}.is_active = true AND app.watchlist_has_asset(${w}, ${a})`;
 
 // ---------------------------------------------------------------------------
 // Settings and age buckets (companies.settings.missing)

@@ -8,14 +8,16 @@ export interface CompanySettings {
   timeZone: string; dateFormat: string; language: string; hasLogo: boolean; primaryColour: string; version: number;
 }
 export interface SecuritySettings {
-  web: { mfa: 'required_all' | 'required_admins'; sessionIdleMinutes: number; passwordMinLength: number; lockoutAttempts: number; lockoutMinutes: number };
+  web: { mfa: 'required_all' | 'required_admins' | 'optional'; sessionIdleMinutes: number; passwordMinLength: number; lockoutAttempts: number; lockoutMinutes: number; mfaGraceDays: number; mfaWindowSteps: number; mfaLockoutAttempts: number; mfaLockoutMinutes: number; mfaRecoveryEnabled: boolean; mfaIssuer: string };
   handheld: { pinLength: number; badgeSignIn: boolean; offlineLimitHours: number };
   network: { allowedIps: string[] };
   version: number;
 }
 export interface AuditSettings { defaultFrequencyDays: number; autoCompleteIdleSeconds: number; reviewerNoteOverPct: number; misplacedAction: 'flag_to_move' | 'move_automatically' | 'ignore'; foundFromLostAutoRecover: boolean; version: number }
 export interface RetentionSettings { activityLogMonths: number; scanReadsMonths: number; exportsDays: number; version: number }
+export interface PublicLinksSettings { enabled: boolean; baseUrl: string; contactNote: string; version: number }
 export interface SettingsAll {
+  publicLinks: PublicLinksSettings; publicAddressDefault: string;
   company: CompanySettings; security: SecuritySettings; audit: AuditSettings; retention: RetentionSettings;
   currencyLocked: boolean; dateFormats: string[]; yourIp: string; can: { manage: boolean; integrations: boolean; restore: boolean };
 }

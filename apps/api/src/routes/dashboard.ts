@@ -1,3 +1,4 @@
+import { memoQuery } from '../lib/memo.js';
 import { deviceFleetSql, deviceOnlineSql } from '../lib/devices.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -196,7 +197,7 @@ async function loadDashboardSnapshot(
 
   // 2. Core asset KPIs & tagging breakdown (single pass over app.assets with RLS active!)
   const assetAgg = (
-    await client.query<{
+    await memoQuery<{
       total: string;
       added_7d: string;
       verified: string;
@@ -206,7 +207,7 @@ async function loadDashboardSnapshot(
       missing: string;
       missing_value: string;
       warranties_30d: string;
-    }>(
+    }>(client, 
       `SELECT
          count(*)::text AS total,
          count(*) FILTER (WHERE created_at >= now() - interval '7 days')::text AS added_7d,
@@ -339,7 +340,7 @@ async function loadDashboardSnapshot(
 
   // 7. Assets by category (top 5 + Other, with real category IDs and clickable drill-downs)
   const catRows = (
-    await client.query<{ id: string; name: string; colour: string | null; cnt: string }>(
+    await memoQuery<{ id: string; name: string; colour: string | null; cnt: string }>(client, 
       `SELECT c.id, c.name, c.colour, count(a.id)::text AS cnt
          FROM app.assets a
          JOIN app.categories c ON c.id = a.category_id
@@ -475,13 +476,13 @@ async function loadDashboardSnapshot(
   // 10. Due soon counters (all live DB counts!)
   const maintenanceDays = (await getOperationsSettings(client)).maintenanceDueSoonDays;
   const dueAgg = (
-    await client.query<{
+    await memoQuery<{
       audits_due: string;
       audits_review: string;
       audits_on_hold: string;
       maint_week: string;
       overdue_checkouts: string;
-    }>(
+    }>(client, 
       `SELECT
          (SELECT count(*) FROM app.audit_tasks t
             JOIN app.locations l ON l.id = t.location_id
@@ -571,7 +572,7 @@ async function loadDashboardSnapshot(
   let glValues: DashboardPdfPayload['glValues'] = null;
   if (canViewFinancial) {
     const glRows = (
-      await client.query<{ id: string; code: string; name: string; total_val: string }>(
+      await memoQuery<{ id: string; code: string; name: string; total_val: string }>(client, 
         `SELECT g.id, g.code, g.name, COALESCE(sum(a.book_value), 0)::text AS total_val
            FROM app.assets a
            JOIN app.gl_accounts g ON g.id = a.gl_account_id

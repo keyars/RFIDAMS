@@ -52,7 +52,6 @@ const PROTECTED_ROUTES = [
   '/roles',
   '/settings/company',
   '/activity',
-  '/dev/components',
 ];
 
 test.describe('21 · Authentication & Route Protection Security', () => {
@@ -89,14 +88,13 @@ test.describe('21 · Authentication & Route Protection Security', () => {
     await expect(page).toHaveURL(/\/login\?step=2fa/);
 
     // 5. Wrong 2FA code rejected
+    // (the sixth digit sends the code by itself)
     await page.getByLabel('Verification code').fill('000000');
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await expect(page.getByRole('alert')).toContainText('incorrect or expired');
 
     // 6. Valid RFC 6238 TOTP code signs in and returns to originally requested /assets
     const totp = generateTotp('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');
     await page.getByLabel('Verification code').fill(totp);
-    await page.getByRole('button', { name: 'Verify and sign in' }).click();
     await expect(page).toHaveURL(/\/assets$/);
     await expect(page.getByRole('button', { name: /Sara Thomas/ })).toBeVisible();
 

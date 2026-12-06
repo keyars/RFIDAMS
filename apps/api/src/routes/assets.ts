@@ -1,3 +1,4 @@
+import { memo } from '../lib/memo.js';
 import { emitEvent } from '../lib/webhooks.js';
 import { takeNumber } from '../lib/numbering.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -514,10 +515,11 @@ export function buildAssetFilters(
     clauses.push(`a.id = ANY(${push(query.ids)}::uuid[])`);
   }
   if (query.q && query.q.trim() !== '') {
-    const pattern = `%${query.q.trim()}%`;
+    // Typed % and _ are searched for as themselves; the printed barcode is searched too, as the top bar does
+    const pattern = `%${query.q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const p = push(pattern);
     clauses.push(
-      `(a.asset_code ILIKE ${p} OR a.name ILIKE ${p} OR COALESCE(a.serial_number, '') ILIKE ${p} OR COALESCE(a.current_epc, '') ILIKE ${p})`,
+      `(a.asset_code ILIKE ${p} OR a.name ILIKE ${p} OR COALESCE(a.serial_number, '') ILIKE ${p} OR COALESCE(a.current_epc, '') ILIKE ${p} OR COALESCE(a.barcode_value, '') ILIKE ${p})`,
     );
   }
 
@@ -682,6 +684,9 @@ function operationEvent(type: string, p: Record<string, unknown>): { category: A
   if (type === 'moved' && p.to) return { category: 'transfer', badge: 'Moved', summary: `Moved to ${text(p.to)}` };
   return null;
 }
+
+/** Sort columns that can be empty. The others are never empty, so no NULLS clause is written and the table's own indexes can serve the order. */
+const NULLABLE_SORT = new Set(['a.cost']);
 
 export async function registerAssetRoutes(app: FastifyInstance) {
   // ---- GET /api/assets/lookups (dynamic dropdown lists from PostgreSQL) ----
@@ -895,7 +900,9 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           // 1. Live view badge counts (scoped by branch)
           const countClause = filterBranch ? `AND branch_id = $1::uuid` : '';
           const countParams = filterBranch ? [filterBranch] : [];
-          const countsRes = (
+          const scopeKey = `${auth.userId}|${auth.scopeAll}|${(auth.scopePaths ?? []).join(',')}`;
+          const cnt = auth.scopeAll ? 'n' : '1';
+          const countsRes = await memo(auth.companyId, `counts|${scopeKey}|${filterBranch ?? ''}`, 30_000, async () => (
             await client.query<{
               all_active: string;
               untagged: string;
@@ -905,17 +912,17 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               disposed: string;
             }>(
               `SELECT
-                 count(*) FILTER (WHERE is_active = true AND status <> 'disposed')::text AS all_active,
-                 count(*) FILTER (WHERE is_active = true AND status <> 'disposed' AND tag_state NOT IN ('tagged', 'verified'))::text AS untagged,
-                 count(*) FILTER (WHERE is_active = true AND status = 'disposed')::text AS disposed,
-                 count(*) FILTER (WHERE is_active = true AND status = 'missing')::text AS missing,
-                 count(*) FILTER (WHERE is_active = true AND status = 'checked_out')::text AS checked_out,
-                 count(*) FILTER (WHERE is_active = false AND status <> 'reverted')::text AS deleted
-               FROM app.assets
+                 coalesce(sum(${cnt}) FILTER (WHERE is_active = true AND status <> 'disposed'),0)::text AS all_active,
+                 coalesce(sum(${cnt}) FILTER (WHERE is_active = true AND status <> 'disposed' AND tag_state NOT IN ('tagged', 'verified')),0)::text AS untagged,
+                 coalesce(sum(${cnt}) FILTER (WHERE is_active = true AND status = 'disposed'),0)::text AS disposed,
+                 coalesce(sum(${cnt}) FILTER (WHERE is_active = true AND status = 'missing'),0)::text AS missing,
+                 coalesce(sum(${cnt}) FILTER (WHERE is_active = true AND status = 'checked_out'),0)::text AS checked_out,
+                 coalesce(sum(${cnt}) FILTER (WHERE is_active = false AND status <> 'reverted'),0)::text AS deleted
+               FROM ${auth.scopeAll ? 'app.asset_stats' : 'app.assets'}
                WHERE true ${countClause}`,
               countParams,
             )
-          ).rows[0];
+          ).rows[0]);
 
           // 2. Filtered total + paginated rows
           const { whereSql, params } = buildAssetFilters(
@@ -940,6 +947,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           );
 
           // 2b. Live facet counts in ONE single pass over app.assets via GROUPING SETS (~100ms for 105K rows!)
+          const facets = await memo(auth.companyId, `facets|${scopeKey}|${qs.view ?? 'all'}|${filterBranch ?? ''}`, 30_000, async () => {
           const facetScope = buildAssetFilters(
             { view: qs.view ?? 'all', branch: qs.branch },
             allowedBranches,
@@ -1078,12 +1086,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               count: v === 'disposed' && (qs.view ?? 'all') === 'all' ? disposedCount : (statusMap.get(v) ?? 0),
             })),
           };
+          return facets;
+          });
 
-          const totalRes = await client.query<{ cnt: string }>(
-            `SELECT count(*)::text AS cnt FROM app.assets a WHERE ${whereSql}`,
-            params,
+          const total = await memo(auth.companyId, `total|${scopeKey}|${whereSql}|${JSON.stringify(params)}`, 30_000, async () =>
+            Number((await client.query<{ cnt: string }>(`SELECT count(*)::text AS cnt FROM app.assets a WHERE ${whereSql}`, params)).rows[0].cnt),
           );
-          const total = Number(totalRes.rows[0].cnt);
 
           const dataParams = [...params, pageSize, offset];
           const rowsRes = await client.query<{
@@ -1143,7 +1151,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                v.name AS vendor_name,
                e.full_name AS custodian_name, e.employee_code AS custodian_code,
                gl.code AS gl_code, gl.name AS gl_name
-             FROM app.assets a
+             FROM (
+               SELECT a.* FROM app.assets a
+                WHERE ${whereSql}
+                ORDER BY ${orderCol} ${orderDir}${NULLABLE_SORT.has(orderCol) ? ' NULLS LAST' : ''}, a.id DESC
+                LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+             ) a
              JOIN app.branches b ON b.id = a.branch_id
              JOIN app.locations l ON l.id = a.location_id
              JOIN app.categories c ON c.id = a.category_id
@@ -1153,9 +1166,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
              LEFT JOIN app.vendors v ON v.id = a.vendor_id
              LEFT JOIN app.employees e ON e.id = a.custodian_employee_id
              LEFT JOIN app.gl_accounts gl ON gl.id = a.gl_account_id
-             WHERE ${whereSql}
-             ORDER BY ${orderCol} ${orderDir} NULLS LAST, a.id DESC
-             LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+             ORDER BY ${orderCol} ${orderDir}${NULLABLE_SORT.has(orderCol) ? ' NULLS LAST' : ''}, a.id DESC`,
             dataParams,
           );
 

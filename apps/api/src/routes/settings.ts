@@ -15,6 +15,7 @@ import { idParam, parse, tenant } from '../lib/operations-http.js';
 import {
   auditSchema, cidrProblem, companySchema, DATE_FORMAT_LIST, describeChange, ipAllowed, loadCompany, recordChange, retentionSchema, saveSettingsSection, securitySchema, view, clearPolicyCache,
 } from '../lib/settings.js';
+import { defaultBaseUrl, publicLinksSchema } from '../lib/public-links.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 
 const KINDS: Array<{ kind: IdKind; label: string; help: string }> = [
@@ -75,11 +76,11 @@ export async function registerSettingsRoutes(app: FastifyInstance) {
       const c = await loadCompany(client);
       const assets = (await client.query<{ n: number }>(`SELECT count(*)::int AS n FROM (SELECT 1 FROM app.assets WHERE cost IS NOT NULL LIMIT 1) x`)).rows[0].n;
       const has = (k: string) => auth.permissions.includes(k);
-      return { ...view(c), currencyLocked: assets > 0, dateFormats: DATE_FORMAT_LIST, yourIp: request.ip, can: { manage: has('settings.manage'), integrations: has('integration.manage'), restore: has('backup.restore') } };
+      return { ...view(c), publicAddressDefault: defaultBaseUrl(), currencyLocked: assets > 0, dateFormats: DATE_FORMAT_LIST, yourIp: request.ip, can: { manage: has('settings.manage'), integrations: has('integration.manage'), restore: has('backup.restore') } };
     }),
   );
 
-  const save = (name: 'company' | 'security' | 'audit-rules' | 'retention') =>
+  const save = (name: 'company' | 'security' | 'audit-rules' | 'retention' | 'public-links') =>
     async (request: FastifyRequest) => {
       const auth = request.auth!;
       return run(request, async (client) => {
@@ -110,7 +111,7 @@ export async function registerSettingsRoutes(app: FastifyInstance) {
           if (!ipAllowed(request.ip, b.network.allowedIps)) throw new AuditHttpError(400, `Your own address (${request.ip}) is not in this list, so you would be locked out. Add it first.`);
           const out = await saveSettingsSection(client, w, 'security', b.version, (s) => {
             const sec = (s.security ??= {});
-            sec.web = { ...(sec.web ?? {}), mfa: b.web.mfa, session_idle_minutes: b.web.sessionIdleMinutes, password_min_length: b.web.passwordMinLength, lockout_attempts: b.web.lockoutAttempts, lockout_minutes: b.web.lockoutMinutes };
+            sec.web = { ...(sec.web ?? {}), mfa: b.web.mfa, session_idle_minutes: b.web.sessionIdleMinutes, password_min_length: b.web.passwordMinLength, lockout_attempts: b.web.lockoutAttempts, lockout_minutes: b.web.lockoutMinutes, mfa_grace_days: b.web.mfaGraceDays, mfa_window_steps: b.web.mfaWindowSteps, mfa_lockout_attempts: b.web.mfaLockoutAttempts, mfa_lockout_minutes: b.web.mfaLockoutMinutes, mfa_recovery_enabled: b.web.mfaRecoveryEnabled, mfa_issuer: b.web.mfaIssuer };
             sec.handheld = { ...(sec.handheld ?? {}), pin_length: b.handheld.pinLength, badge_sign_in: b.handheld.badgeSignIn, offline_limit_hours: b.handheld.offlineLimitHours };
             sec.network = { ...(sec.network ?? {}), allowed_ips: b.network.allowedIps };
           }, (row) => ({ ...view(row).security, version: undefined }));
@@ -122,6 +123,13 @@ export async function registerSettingsRoutes(app: FastifyInstance) {
             s.audit = { ...(s.audit ?? {}), default_frequency_days: b.defaultFrequencyDays, auto_complete_idle_seconds: b.autoCompleteIdleSeconds, require_reviewer_note_when_missing_pct_over: b.reviewerNoteOverPct, misplaced_action: b.misplacedAction, found_from_lost_auto_recover: b.foundFromLostAutoRecover };
           }, (row) => ({ ...view(row).audit, version: undefined }));
           return out.audit;
+        }
+        if (name === 'public-links') {
+          const b = parse(publicLinksSchema, request.body);
+          const out = await saveSettingsSection(client, w, 'public-links', b.version, (s) => {
+            s.public_links = { ...(s.public_links ?? {}), enabled: b.enabled, base_url: b.baseUrl.replace(/\/+$/, ''), contact_note: b.contactNote };
+          }, (row) => ({ ...view(row).publicLinks, version: undefined }));
+          return out.publicLinks;
         }
         const b = parse(retentionSchema, request.body);
         const cur = view(await loadCompany(client)).retention;
@@ -137,6 +145,7 @@ export async function registerSettingsRoutes(app: FastifyInstance) {
   app.put('/api/settings/security', manage, save('security'));
   app.put('/api/settings/audit-rules', manage, save('audit-rules'));
   app.put('/api/settings/retention', manage, save('retention'));
+  app.put('/api/settings/public-links', manage, save('public-links'));
 
   app.get('/api/settings/history', read, async (request) =>
     run(request, async (client) => ({

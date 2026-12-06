@@ -5,6 +5,7 @@ import { Tabs } from '../../components/navigation/Tabs';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { useAuth } from '../../context/AuthContext';
+import { useBranchFilter } from '../../context/BranchContext';
 import { Notice, cardStyle, disabledStyle, h2Style, inputStyle, labelStyle, primaryBtn, secondaryBtn, smallBtn, tdStyle, thStyle } from '../audits/auditsUi';
 import { Pill, noteStyle } from '../devices/devicesUi';
 import { ago } from '../devices/devicesApi';
@@ -224,6 +225,9 @@ export function ActivityPage() {
   const tab = (['all', 'sec', 'data'].includes(search.get('tab') ?? '') ? search.get('tab') : 'all') as TabId;
   const f: Record<string, string> = {};
   for (const k of FILTER_KEYS) { const v = search.get(k); if (v) f[k] = v; }
+  // The branch chosen at the top of the screen decides which branch this page shows
+  const { branchId: topBranch, setBranch } = useBranchFilter();
+  if (topBranch) f.branch = topBranch; else delete f.branch;
   const period = f.period ?? DEFAULT_PERIOD;
   const [text, setText] = useState(f.q ?? '');
   const [cursors, setCursors] = useState<string[]>([]);
@@ -259,7 +263,7 @@ export function ActivityPage() {
     p.set('period', period);
     if (cursors.length) p.set('cursor', cursors[cursors.length - 1]);
     return p.toString();
-  }, [tab, period, search, cursors]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tab, period, search, cursors, topBranch]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = params;
   const options = useLoad(() => api<ActivityFilterOptions>('/api/activity/filters'), 'options', 0);
   const list = useLoad(() => api<ActivityList>(`/api/activity?${params}`), key, tick);
@@ -316,7 +320,7 @@ export function ActivityPage() {
           </select>
         </label>
         <label style={labelStyle}>Branch
-          <select value={f.branch ?? ''} onChange={(e) => update({ branch: e.target.value || null })} style={inputStyle}>
+          <select value={f.branch ?? ''} onChange={(e) => { setBranch(e.target.value); setCursors([]); }} style={inputStyle}>
             <option value="">All branches</option>
             {options.data?.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>

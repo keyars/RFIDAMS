@@ -33,7 +33,7 @@ export function UsersPage() {
   const [tick, setTick] = useState(0);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [modal, setModal] = useState<'invite' | 'pin' | null>(null);
-  const [filters, setFilters] = useState<UserFilters>({ state: '', roleId: '', signsIn: '', q: '' });
+  const [filters, setFilters] = useState<UserFilters>({ state: '', roleId: '', signsIn: '', twoStep: '', q: '' });
   const summary = useLoad(() => api<UsersSummary>(`/api/users/summary${branchId ? `?branchId=${branchId}` : ''}`), `summary:${branchId}`, tick);
   const s = summary.data;
   const options = useLoad(() => (s?.can.manage ? api<UserOptions>('/api/users/options') : Promise.resolve(null)), `options:${s?.can.manage}`, tick);

@@ -37,14 +37,13 @@ test.describe.serial('20 · Activity log on live data', () => {
 
     await page.getByLabel('Module').selectOption('settings');
     await expect(page).toHaveURL(/module=settings/);
-    const rows = await table.getByRole('row').count();
-    expect(rows).toBeGreaterThan(1);
+    await expect.poll(async () => table.getByRole('row').count()).toBeGreaterThan(1);
     await assertNoSeriousA11yViolations(page);
   });
 
   test('an entry opens with its details, and its record link works', async ({ page }) => {
     const asset = await (await page.request.get('/api/activity?module=assets&limit=50&period=all')).json();
-    const row = asset.items.find((r: { record: { link: string | null } | null }) => r.record?.link);
+    const row = asset.items.find((r: { record: { link: string | null } | null }) => r.record?.link?.startsWith('/assets'));
     test.skip(!row, 'no linked asset entry yet');
     await page.goto('/activity?module=assets&period=all');
     await waitForFonts(page);

@@ -29,7 +29,7 @@ export function MissingPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const { branchId, setBranch: setBranchId } = useBranchFilter();
   const summarySeq = useRef(0);
-  const [filters, setFilters] = useState({ age: '', q: '', sort: 'days_asc' });
+  const [filters, setFilters] = useState({ age: '', q: new URLSearchParams(window.location.search).get('q') ?? '', sort: 'days_asc' });
   const [range, setRange] = useState({ from: '', to: '' });
   const [selected, setSelected] = useState<MissingCase[]>([]);
   const [modal, setModal] = useState<Modal>(null);

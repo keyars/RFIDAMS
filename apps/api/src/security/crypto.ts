@@ -131,8 +131,22 @@ export function verifyTotpCode(secretBase32: string, code: string, windowSteps =
   return false;
 }
 
-export function buildOtpAuthUrl(secretBase32: string, email: string, issuer = 'RFID Asset Management'): string {
-  const label = encodeURIComponent(`${issuer}:${email}`);
+/** The number of the 30-second step a code belongs to, or null when it matches none inside the window. Each step is a code that works once. */
+export function matchTotpStep(secretBase32: string, code: string, windowSteps = 1): number | null {
+  const normalized = code.replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(normalized)) return null;
+  const nowStep = Math.floor(Date.now() / 1000 / 30);
+  let found: number | null = null;
+  // Every step is compared, so the time taken does not tell which one matched
+  for (let delta = -windowSteps; delta <= windowSteps; delta++) {
+    const expected = generateTotpCode(secretBase32, (nowStep + delta) * 30_000);
+    if (crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(normalized, 'utf8'))) found = nowStep + delta;
+  }
+  return found;
+}
+
+export function buildOtpAuthUrl(secretBase32: string, email: string, issuer: string): string {
+  const label = `${encodeURIComponent(issuer)}:${encodeURIComponent(email)}`;
   return `otpauth://totp/${label}?secret=${secretBase32}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }
 
