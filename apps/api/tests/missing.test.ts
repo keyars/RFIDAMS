@@ -6,6 +6,7 @@ import { pool, withTenantContext } from '../src/db.js';
 import { openCases } from '../src/lib/missing-engine.js';
 import { generateTotpCode } from '../src/security/crypto.js';
 import { DEV_ACCOUNTS, DEV_PASSWORD } from '../src/seed-dev-auth.js';
+import { signHandheldCalls } from './handheld-helpers.js';
 
 function cookies(res: { headers: Record<string, unknown> }): string {
   const raw = res.headers['set-cookie'];
@@ -21,6 +22,8 @@ async function login(app: FastifyInstance, index: number) {
   expect(r2.statusCode).toBe(200);
   return cookies(r2);
 }
+
+let restoreHandhelds: () => Promise<void>;
 
 describe('RFIDAMS Missing API (sightings, recovery, watchlists, write-off approvals, rules)', () => {
   let app: FastifyInstance;
@@ -85,6 +88,7 @@ describe('RFIDAMS Missing API (sightings, recovery, watchlists, write-off approv
   beforeAll(async () => {
     app = await buildApp();
     await app.ready();
+    restoreHandhelds = signHandheldCalls(app);
     sara = await login(app, 0);
     omar = await login(app, 1);
     leena = await login(app, 2);
@@ -113,6 +117,7 @@ describe('RFIDAMS Missing API (sightings, recovery, watchlists, write-off approv
     );
     await pool.query(`UPDATE app.audit_tasks SET status = 'cancelled', cancel_reason = 'test cleanup' WHERE location_id = ANY($1::uuid[]) AND status = 'not_started'`, [locationIds]);
     await pool.query(`UPDATE app.locations SET is_active = false WHERE id = ANY($1::uuid[])`, [locationIds]);
+    await restoreHandhelds();
     await app.close();
     await pool.end();
   });

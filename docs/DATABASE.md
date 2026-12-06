@@ -1274,6 +1274,7 @@ The API builds `app.scope_paths` from these rows on each request.
 | allowed_branch_ids | uuid[] | no | `'{}'` | |
 | beep_enabled | boolean | no | `true` | |
 | high_contrast | boolean | no | `false` | |
+| default_scan_mode | text | no | `'rfid'` | `rfid`, `barcode` |
 
 ### 12.2 `devices` (std)
 
@@ -1303,6 +1304,15 @@ The API builds `app.scope_paths` from these rows on each request.
 | disabled_reason | text | yes | — | |
 | wipe_requested_at | timestamptz | yes | — | Needs a second person |
 | wiped_at | timestamptz | yes | — | |
+| wipe_approved_at | timestamptz | yes | — | The handheld is told to wipe from then on |
+| is_pilot | boolean | no | `false` | Gets new app versions first |
+| storage_used_bytes, storage_total_bytes | bigint | yes | — | |
+| settings_version | integer | no | `1` | Raised on each settings change |
+| settings_applied_version | integer | yes | — | Version the handheld says it runs |
+| offline_notified_at | timestamptz | yes | — | "Offline for 24 h" sent once |
+| telemetry_at | timestamptz | yes | — | Telemetry kept at most every 5 minutes |
+
+Status shown on screen is derived: `disabled`, `wiped`, `pending` from `status`; otherwise offline when not seen for 15 minutes, syncing when uploads are pending, else online.
 
 ### 12.3 `device_enrolment_codes` (std)
 
@@ -1344,8 +1354,8 @@ Feeds "Recent activity on this handheld" together with `activity_log`.
 | signing_cert_sha256 | char(64) | no | — | Must equal the company release key |
 | whats_new | text | yes | — | |
 | is_mandatory | boolean | no | `false` | |
-| min_allowed | boolean | no | `false` | When true, older versions are blocked |
-| install_timing | text | no | `'when_idle'` | now, when_idle, next_sign_in |
+| min_allowed | boolean | no | `false` | Not used. The minimum is `companies.settings.devices` |
+| install_timing | text | no | `'when_idle'` | `when_idle`, `next_sign_in` |
 | status | release_status | no | `'draft'` | |
 | released_at | timestamptz | yes | — | |
 
@@ -1360,6 +1370,23 @@ Feeds "Recent activity on this handheld" together with `activity_log`.
 | paused | boolean | no | `false` | |
 | installed_count | integer | no | `0` | |
 | failed_count | integer | no | `0` | |
+
+Install counts on screen are counted from `devices.app_version_code`; the two counters above are not used.
+
+### 12.7 `apk_install_results`
+
+One row per release and handheld: `ok`, `reason`, `reported_at`. Unique (release_id, device_id).
+
+### 12.8 `device_request_nonces`
+
+(`device_id`, `nonce`) of signed handheld requests, so each is accepted once. Rows older than the time window are removed by a job.
+
+### 12.9 Rules and lookups
+
+- `companies.settings.devices`: `min_version_name`, `min_version_code`, `release_cert_sha256`.
+- `app.auth_find_device(uuid)` and `app.auth_find_enrol_code(hash)` are SECURITY DEFINER lookups used before the company is known.
+- `app.maintain_partitions()` creates coming monthly partitions and drops telemetry older than 6 months.
+- Handheld protocol: [HANDHELD-API.md](HANDHELD-API.md).
 
 ---
 

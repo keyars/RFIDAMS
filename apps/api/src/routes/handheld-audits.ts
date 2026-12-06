@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
-import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
+import { requirePermission, type AuthSessionContext } from '../middleware/auth.js';
+import { requireHandheld } from '../middleware/handheld.js';
 import { HttpError, requireDevice } from './handheld-tags.js';
 import {
   AuditHttpError,
@@ -96,7 +97,7 @@ async function loadSession(client: import('pg').PoolClient, id: string, userId: 
 }
 
 export async function registerHandheldAuditRoutes(app: FastifyInstance) {
-  const pre = [requireAuth, requirePermission('audit.execute_handheld')];
+  const pre = [requireHandheld, requirePermission('audit.execute_handheld')];
 
   app.get('/api/handheld/audit-tasks', { preHandler: pre }, async (request, reply) => {
     const auth = request.auth!;

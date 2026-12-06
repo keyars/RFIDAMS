@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { ACTIVE_WATCHLIST, elevated, recordSightings, WATCHLIST_ASSETS } from '../lib/missing-engine.js';
-import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
+import { requirePermission, type AuthSessionContext } from '../middleware/auth.js';
+import { requireHandheld } from '../middleware/handheld.js';
 import { HttpError, requireDevice } from './handheld-tags.js';
 
 /**
@@ -27,7 +28,7 @@ const sightingSchema = z.object({
 const tenant = (auth: AuthSessionContext) => ({ companyId: auth.companyId, userId: auth.userId, scopeAll: auth.scopeAll, scopePaths: auth.scopePaths });
 
 export async function registerHandheldSightingRoutes(app: FastifyInstance) {
-  const pre = [requireAuth, requirePermission('asset.read')];
+  const pre = [requireHandheld, requirePermission('asset.read')];
 
   app.get('/api/handheld/watchlist', { preHandler: pre }, async (request, reply) => {
     const auth = request.auth!;

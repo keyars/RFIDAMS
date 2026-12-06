@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { generateTotpCode } from '../src/security/crypto.js';
 import { DEV_ACCOUNTS, DEV_PASSWORD } from '../src/seed-dev-auth.js';
+import { signHandheldCalls } from './handheld-helpers.js';
 
 /** Shared setup for the Operations test files: sessions, throw-away rooms and tagged assets, cleanup. */
 
@@ -32,6 +33,7 @@ export interface TestSite {
 export async function operationsContext() {
   const app = await buildApp();
   await app.ready();
+  const restoreHandhelds = signHandheldCalls(app);
   const sara = await login(app, 0); // Company Admin
   const omar = await login(app, 1); // Branch Manager, Dubai HQ
   const leena = await login(app, 2); // Finance
@@ -126,6 +128,7 @@ export async function operationsContext() {
     await pool.query(`UPDATE app.locations SET is_active = false WHERE id = ANY($1::uuid[])`, [locationIds]);
     // Signature files stay referenced only by deleted check-outs; employees are kept inactive
     await pool.query(`UPDATE app.employees SET is_active = false, left_on = NULL WHERE id = ANY($1::uuid[])`, [employeeIds]);
+    await restoreHandhelds();
     await app.close();
     await pool.end();
   }

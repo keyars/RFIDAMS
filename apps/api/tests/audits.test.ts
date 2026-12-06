@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { generateTotpCode } from '../src/security/crypto.js';
 import { DEV_ACCOUNTS, DEV_PASSWORD } from '../src/seed-dev-auth.js';
+import { signHandheldCalls } from './handheld-helpers.js';
 
 function parseSetCookies(res: { headers: Record<string, unknown> }): Record<string, string> {
   const raw = res.headers['set-cookie'];
@@ -36,6 +37,8 @@ async function loginAs(app: FastifyInstance, email: string, totpSecret: string) 
   return cookieHeader(parseSetCookies(r2));
 }
 
+let restoreHandhelds: () => Promise<void>;
+
 describe('RFIDAMS Audits API (plans, tasks, handheld counting, On hold gate, review, approve/reject effects)', () => {
   let app: FastifyInstance;
   let sara = ''; // counter (Company Admin)
@@ -54,6 +57,7 @@ describe('RFIDAMS Audits API (plans, tasks, handheld counting, On hold gate, rev
   beforeAll(async () => {
     app = await buildApp();
     await app.ready();
+    restoreHandhelds = signHandheldCalls(app);
     sara = await loginAs(app, DEV_ACCOUNTS[0].email, DEV_ACCOUNTS[0].totpSecret!);
     omar = await loginAs(app, DEV_ACCOUNTS[1].email, DEV_ACCOUNTS[1].totpSecret!);
 
@@ -114,6 +118,7 @@ describe('RFIDAMS Audits API (plans, tasks, handheld counting, On hold gate, rev
     await pool.query(`UPDATE app.locations SET is_active = false WHERE id = $1`, [testLocationId]);
     await pool.query(`UPDATE app.audit_tasks SET status = 'cancelled', cancel_reason = 'test cleanup' WHERE plan_id = ANY($1::uuid[]) AND status = 'not_started'`, [planIds]);
     await pool.query(`UPDATE app.locations SET is_active = false WHERE id = ANY($1::uuid[])`, [extraLocationIds]);
+    await restoreHandhelds();
     await app.close();
     await pool.end();
   });

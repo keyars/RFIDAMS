@@ -27,6 +27,10 @@ import { registerDisposalRoutes } from './routes/disposals.js';
 import { registerOperationsExportRoutes } from './routes/operations-export.js';
 import { registerHandheldOperationRoutes } from './routes/handheld-operations.js';
 import { registerReportRoutes } from './routes/reports.js';
+import { registerDeviceRoutes } from './routes/devices.js';
+import { registerDeviceReleaseRoutes } from './routes/device-releases.js';
+import { registerHandheldDeviceRoutes } from './routes/handheld-device.js';
+import { captureHandheldBodies } from './middleware/handheld.js';
 
 export async function buildApp() {
   const app = Fastify({
@@ -45,6 +49,7 @@ export async function buildApp() {
   });
 
   await app.register(cookie);
+  captureHandheldBodies(app);
 
   // Rule errors thrown from any route keep their message in `error`, which the web app shows
   app.setErrorHandler((err, _request, reply) => {
@@ -82,6 +87,9 @@ export async function buildApp() {
   await registerOperationsExportRoutes(app);
   await registerHandheldOperationRoutes(app);
   await registerReportRoutes(app);
+  await registerDeviceRoutes(app);
+  await registerDeviceReleaseRoutes(app);
+  await registerHandheldDeviceRoutes(app);
 
   return app;
 }

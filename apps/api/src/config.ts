@@ -10,6 +10,8 @@ export const config = {
   host: process.env.HOST || '127.0.0.1',
   databaseUrl: process.env.DATABASE_URL || 'postgres://localhost:5432/rfidams',
   webOrigin: process.env.WEB_ORIGIN || 'http://localhost:5173',
+  /** The address handhelds reach the API on; put in the enrolment QR. */
+  handheldServerUrl: process.env.HANDHELD_SERVER_URL || process.env.WEB_ORIGIN || 'http://localhost:5173',
   jwtSecret:
     process.env.AUTH_JWT_SECRET ||
     'dev-rfidams-jwt-secret-change-in-production-32bytes',

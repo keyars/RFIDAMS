@@ -110,5 +110,6 @@ export function useSubmit() {
       setBusy(false);
     }
   };
-  return { busy, error, run };
+  const reset = useCallback(() => setBusy(false), []);
+  return { busy, error, run, reset };
 }

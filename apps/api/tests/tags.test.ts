@@ -4,6 +4,7 @@ import { buildApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { generateTotpCode } from '../src/security/crypto.js';
 import { DEV_ACCOUNTS, DEV_PASSWORD } from '../src/seed-dev-auth.js';
+import { signHandheldCalls } from './handheld-helpers.js';
 
 function parseSetCookies(res: { headers: Record<string, unknown> }): Record<string, string> {
   const raw = res.headers['set-cookie'];
@@ -35,6 +36,8 @@ async function loginAs(app: FastifyInstance, email: string, totpSecret: string) 
   return cookieHeader(parseSetCookies(r2));
 }
 
+let restoreHandhelds: () => Promise<void>;
+
 describe('RFIDAMS Tags & Printing API (live ZPL, batches, downloads, templates, handheld bind)', () => {
   let app: FastifyInstance;
   let cookie = '';
@@ -47,6 +50,7 @@ describe('RFIDAMS Tags & Printing API (live ZPL, batches, downloads, templates, 
   beforeAll(async () => {
     app = await buildApp();
     await app.ready();
+    restoreHandhelds = signHandheldCalls(app);
     const sara = DEV_ACCOUNTS[0];
     cookie = await loginAs(app, sara.email, sara.totpSecret!);
 
@@ -101,6 +105,7 @@ describe('RFIDAMS Tags & Printing API (live ZPL, batches, downloads, templates, 
         WHERE id = ANY($1::uuid[])`,
       [createdAssetIds],
     );
+    await restoreHandhelds();
     await app.close();
     await pool.end();
   });

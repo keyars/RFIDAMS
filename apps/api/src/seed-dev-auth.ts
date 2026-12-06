@@ -13,6 +13,10 @@ if (process.env.NODE_ENV === 'production') {
 
 export const DEV_PASSWORD = process.env.DEV_SEED_PASSWORD || 'Admin@RFID2026!';
 
+/** Handheld PIN for the development users below (never used outside local development). */
+export const DEV_PIN = '246810';
+export const DEV_HANDHELD_LOGINS = ['sthomas', 'ohaddad', 'rmenon'] as const;
+
 export const DEV_ACCOUNTS = [
   {
     email: 'sara.thomas@company.example',
@@ -91,6 +95,8 @@ async function main() {
         );
       }
     }
+
+    await client.query(`UPDATE app.users SET pin_hash = $2, pin_set_at = now() WHERE company_id = $1 AND login_id = ANY($3::text[])`, [companyId, await hashPassword(DEV_PIN), [...DEV_HANDHELD_LOGINS]]);
 
     await client.query('COMMIT');
     console.log('Dev auth credentials configured (Argon2id + AES-256-GCM TOTP):');

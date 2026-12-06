@@ -3,12 +3,13 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { recordSightings } from '../lib/missing-engine.js';
-import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
+import { requirePermission, type AuthSessionContext } from '../middleware/auth.js';
+import { requireHandheld } from '../middleware/handheld.js';
 
 /**
  * Handheld-only tag binding API (Chainway app). The web admin never calls these.
- * The device is identified by the `x-device-id` header and must be an active device
- * in one of the user's permitted branches.
+ * Requests are signed by the handheld (middleware/handheld.ts); the device must be active
+ * and in one of the signed-in user's permitted branches.
  */
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,8 +37,9 @@ function fail(reply: FastifyReply, err: unknown) {
 }
 
 export async function requireDevice(client: PoolClient, auth: AuthSessionContext, request: FastifyRequest) {
-  const deviceId = String(request.headers['x-device-id'] ?? '');
-  if (!UUID_RE.test(deviceId)) throw new HttpError(400, 'Missing or invalid x-device-id header.');
+  // requireHandheld has verified the signature; this re-reads the device inside the transaction
+  const deviceId = request.handheld?.id;
+  if (!deviceId) throw new HttpError(401, 'Sign in on this handheld.');
   const res = await client.query<{ id: string; name: string; branch_id: string; status: string }>(
     `SELECT id, name, branch_id, status::text FROM app.devices WHERE id = $1`,
     [deviceId],
@@ -218,7 +220,7 @@ async function bindTag(
 }
 
 export async function registerHandheldTagRoutes(app: FastifyInstance) {
-  const pre = [requireAuth, requirePermission('tag.bind_handheld')];
+  const pre = [requireHandheld, requirePermission('tag.bind_handheld')];
 
   app.get('/api/handheld/tagging-jobs', { preHandler: pre }, async (request, reply) => {
     const auth = request.auth!;

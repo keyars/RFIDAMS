@@ -1,3 +1,4 @@
+import { deviceFleetSql, deviceOnlineSql } from '../lib/devices.js';
 import type { FastifyInstance } from 'fastify';
 import { withTenantContext } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -17,8 +18,8 @@ export async function registerShellRoutes(app: FastifyInstance) {
       const d = (
         await client.query<{ total: number; online: number; scanning: number; last_sync: Date | null }>(
           // Same definitions as the dashboard, so the sidebar reads the same on every page
-          `SELECT count(*)::int AS total,
-                  count(*) FILTER (WHERE d.status = 'active' AND d.last_seen_at >= now() - interval '15 minutes')::int AS online,
+          `SELECT count(*) FILTER (WHERE ${deviceFleetSql('d')})::int AS total,
+                  count(*) FILTER (WHERE ${deviceOnlineSql('d')})::int AS online,
                   (SELECT count(*)::int FROM app.live_scan_sessions s JOIN app.locations l ON l.id = s.location_id
                     WHERE $1::uuid[] IS NULL OR l.branch_id = ANY($1)) AS scanning,
                   max(d.last_sync_at) AS last_sync

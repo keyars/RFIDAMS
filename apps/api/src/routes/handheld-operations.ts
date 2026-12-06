@@ -7,11 +7,12 @@ import { assertNoAuditFreeze, assertNotLocked, logOps, moveAsset, requireLookup 
 import { actorOf, idParam, parse, tenant } from '../lib/operations-http.js';
 import { elevated, recordSightings } from '../lib/missing-engine.js';
 import { createTransfer, dispatchTransfer, receiveTransfer, resolveEpcs } from '../lib/transfers.js';
-import { requireAuth, requirePermission } from '../middleware/auth.js';
+import { requirePermission } from '../middleware/auth.js';
+import { requireHandheld } from '../middleware/handheld.js';
 import { requireDevice } from './handheld-tags.js';
 
 /**
- * Handheld API for operations (x-device-id required). Uploads keep their own scan time and are
+ * Handheld API for operations (signed by the handheld). Uploads keep their own scan time and are
  * safe to send again: a repeated upload from the same device returns the current state.
  */
 
@@ -43,8 +44,8 @@ const checkinSchema = z.object({ epcs, damagedEpcs: z.array(epc).max(2000).optio
 const moveSchema = z.object({ epcs, toLocationId: z.string().uuid('Choose the new location.'), reasonCode: z.string().max(60).optional(), scannedAt });
 
 export async function registerHandheldOperationRoutes(app: FastifyInstance) {
-  const scan = [requireAuth, requirePermission('transfer.scan_handheld')];
-  const ask = [requireAuth, requirePermission('transfer.request')];
+  const scan = [requireHandheld, requirePermission('transfer.scan_handheld')];
+  const ask = [requireHandheld, requirePermission('transfer.request')];
 
   app.get('/api/handheld/transfers', { preHandler: scan }, async (request) => {
     const auth = request.auth!;
@@ -127,7 +128,7 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     });
   });
 
-  const custody = [requireAuth, requirePermission('checkout.manage')];
+  const custody = [requireHandheld, requirePermission('checkout.manage')];
 
   app.get('/api/handheld/checkouts', { preHandler: custody }, async (request) => {
     const auth = request.auth!;

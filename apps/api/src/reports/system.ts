@@ -1,3 +1,4 @@
+import { deviceStateSql } from '../lib/devices.js';
 import { sum } from './engine.js';
 import { options, words } from './shared.js';
 import type { ListDef, ReportDef } from './types.js';
@@ -7,7 +8,7 @@ const handheldUsage: ReportDef = {
   period: 'last_quarter_to_date',
   async summary(ctx) {
     const rows = await ctx.query((p) => `
-      SELECT d.id AS device_id, d.name AS device, b.name AS branch, ${words('d.status')} AS status,
+      SELECT d.id AS device_id, d.name AS device, b.name AS branch, CASE ${deviceStateSql('d')} WHEN 'pending' THEN 'Waiting for approval' ELSE initcap(${deviceStateSql('d')}) END AS status,
              COALESCE(s.sessions, 0) AS sessions, COALESCE(s.tags_read, 0) AS tags_read,
              ${ctx.local(p, 'd.last_seen_at', true)} AS last_seen, COALESCE(${ctx.local(p, 'd.last_sync_at', true)}, 'No sync yet') AS last_sync,
              d.pending_upload_count AS pending, d.battery_pct::int AS battery, d.app_version
@@ -17,7 +18,7 @@ const handheldUsage: ReportDef = {
           SELECT device_id, count(*)::int AS sessions, COALESCE(sum(tags_read_count), 0)::int AS tags_read
             FROM app.scan_sessions WHERE ${ctx.during(p, 'started_at')} GROUP BY device_id
         ) s ON s.device_id = d.id
-       WHERE ${ctx.branch(p, 'd.branch_id')}
+       WHERE ${ctx.branch(p, 'd.branch_id')} AND (d.status <> 'wiped' OR s.sessions > 0)
        ORDER BY sessions DESC, d.name`);
     return {
       kpis: [

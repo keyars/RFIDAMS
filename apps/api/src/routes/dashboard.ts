@@ -1,3 +1,4 @@
+import { deviceFleetSql, deviceOnlineSql } from '../lib/devices.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -260,12 +261,12 @@ async function loadDashboardSnapshot(
       last_sync: Date | null;
     }>(
       `SELECT
-         count(*)::text AS total,
-         count(*) FILTER (WHERE status = 'active' AND last_seen_at >= now() - interval '15 minutes')::text AS online,
-         count(*) FILTER (WHERE status <> 'active' OR last_seen_at IS NULL OR last_seen_at < now() - interval '15 minutes')::text AS offline,
+         count(*) FILTER (WHERE ${deviceFleetSql('d')})::text AS total,
+         count(*) FILTER (WHERE ${deviceOnlineSql('d')})::text AS online,
+         count(*) FILTER (WHERE ${deviceFleetSql('d')} AND NOT COALESCE(${deviceOnlineSql('d')}, false))::text AS offline,
          max(last_sync_at) AS last_sync
-       FROM app.devices
-       WHERE branch_id = ANY($1::uuid[])`,
+       FROM app.devices d
+       WHERE d.branch_id = ANY($1::uuid[])`,
       [branchFilterArray],
     )
   ).rows[0];

@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { test, expect, request as playwrightRequest, type APIRequestContext, type Page } from '@playwright/test';
 import { assertNoHorizontalOverflow, assertNoSeriousA11yViolations, waitForFonts } from './helpers/screenshot';
 
@@ -64,6 +66,11 @@ async function throwAwayAsset(page: Page) {
   return { id, code: assetCode, dubai, abuDhabi: branch('AUH') };
 }
 
+/** A call made by a handheld: signed by the development simulator, which talks to the running API. */
+function handheld(deviceId: string, path: string, body: unknown) {
+  execFileSync('npm', ['run', '--silent', 'sim:handheld', '--', 'call', deviceId, path, JSON.stringify(body)], { cwd: fileURLToPath(new URL('../../../api', import.meta.url)), stdio: 'pipe' });
+}
+
 async function removeAsset(page: Page, id: string) {
   await page.request.post(`/api/assets/${id}/soft-delete`, { data: { reason: 'Browser test cleanup' } });
 }
@@ -125,7 +132,7 @@ test('A transfer goes from request to received', async ({ page, baseURL }) => {
   const deviceFor = (branchId: string) => devices.find((d) => d.branchId === branchId)!.id;
   const dubaiDevice = deviceFor(a.dubai.id);
   const abuDhabiDevice = deviceFor(a.abuDhabi.id);
-  await ok(await page.request.post('/api/handheld/tags/bind', { headers: { 'x-device-id': dubaiDevice }, data: { assetId: a.id, epc, method: 'scan_to_bind' } }));
+  handheld(dubaiDevice, '/api/handheld/tags/bind', { assetId: a.id, epc, method: 'scan_to_bind' });
 
   await page.getByRole('button', { name: '+ New transfer' }).click();
   const dialog = page.getByRole('dialog', { name: 'New transfer request' });
@@ -143,13 +150,13 @@ test('A transfer goes from request to received', async ({ page, baseURL }) => {
   await ok(await omar.post(`/api/operations/transfers/${id}/decision`, { data: { decision: 'approved' } }));
   await omar.dispose();
 
-  await ok(await page.request.post(`/api/handheld/transfers/${id}/dispatch`, { headers: { 'x-device-id': dubaiDevice }, data: { epcs: [epc] } }));
+  handheld(dubaiDevice, `/api/handheld/transfers/${id}/dispatch`, { epcs: [epc] });
   await page.reload();
   await expect(page.getByText('In transit').first()).toBeVisible();
 
   const target = await ok<any>(await page.request.get('/api/operations/options'));
   const toLocationId = target.locations.find((l: { branchId: string }) => l.branchId === a.abuDhabi.id).id;
-  await ok(await page.request.post(`/api/handheld/transfers/${id}/receive`, { headers: { 'x-device-id': abuDhabiDevice }, data: { epcs: [epc], toLocationId } }));
+  handheld(abuDhabiDevice, `/api/handheld/transfers/${id}/receive`, { epcs: [epc], toLocationId });
   await page.reload();
   await expect(page.getByText('Received').first()).toBeVisible();
   await check(page);
