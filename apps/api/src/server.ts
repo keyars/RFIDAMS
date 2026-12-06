@@ -1,6 +1,6 @@
 import { buildApp } from './app.js';
 import { config } from './config.js';
-import { startDeviceJobs, startReminderJob, startNotificationJobs, startRetentionJob } from './jobs.js';
+import { startDeviceJobs, startReminderJob, startNotificationJobs, startRetentionJob, startActivityJobs } from './jobs.js';
 import { startWebhookJob } from './lib/webhooks.js';
 import { startExportWorker } from './reports/exports.js';
 import { startScheduler } from './reports/schedules.js';
@@ -14,6 +14,7 @@ async function start() {
   startWebhookJob();
   startRetentionJob();
   startNotificationJobs();
+  startActivityJobs();
   startExportWorker();
   startScheduler();
 }

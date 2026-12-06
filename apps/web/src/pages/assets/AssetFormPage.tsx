@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useActivity } from '../../context/ActivityContext';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -41,8 +40,7 @@ const MANAGED_STATUS: Record<string, [string, string]> = {
 export function AssetFormPage() {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
-  const { user, hasPermission } = useAuth();
-  const { recordActivity } = useActivity();
+  const { hasPermission } = useAuth();
   const isEdit = Boolean(id);
   const canViewFinancial = hasPermission('view_financial');
 
@@ -254,14 +252,6 @@ export function AssetFormPage() {
         count?: number;
       };
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'assets',
-        summary: isEdit
-          ? `Updated asset ${body.asset.assetCode} (${body.asset.name})`
-          : `Created ${body.count ?? 1} asset(s): ${body.asset.assetCode} (${body.asset.name})`,
-        from: '127.0.0.1',
-      });
 
       if (!isEdit && addAnother) {
         setToast(`Saved ${body.asset.assetCode} (${body.asset.name}). Ready for next asset.`);

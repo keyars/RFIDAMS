@@ -36,6 +36,7 @@ import { registerInviteRoutes } from './routes/invites.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
 import { registerNotificationRoutes } from './routes/notifications.js';
+import { registerActivityRoutes } from './routes/activity.js';
 import { registerApiV1Routes } from './routes/apiv1.js';
 import { captureHandheldBodies } from './middleware/handheld.js';
 
@@ -104,6 +105,7 @@ export async function buildApp() {
   await registerIntegrationRoutes(app);
   await registerApiV1Routes(app);
   await registerNotificationRoutes(app);
+  await registerActivityRoutes(app);
 
   return app;
 }

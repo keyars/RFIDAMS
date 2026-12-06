@@ -6,8 +6,6 @@ import { CardSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { SessionExpiredError } from '../../lib/apiClient';
-import { useActivity } from '../../context/ActivityContext';
-import { useAuth } from '../../context/AuthContext';
 import { KNOWN_ZPL_PLACEHOLDERS, validateZplTemplate } from '../../services/security';
 import { downloadFromApi, formatWhen, tagsJson, type TemplateDetail, type TemplateGroup } from './tagsApi';
 import { cardStyle, disabledStyle, h2Style, inputStyle, monoStyle, Notice, primaryBtn, secondaryBtn, smallBtn } from './tagsUi';
@@ -34,8 +32,6 @@ export function TagsTemplatesPage() {
   const { id } = useParams<{ id?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { recordActivity } = useActivity();
-  const { user } = useAuth();
 
   const [groups, setGroups] = useState<TemplateGroup[] | null>(null);
   const [canManage, setCanManage] = useState(false);
@@ -147,14 +143,6 @@ export function TagsTemplatesPage() {
     try {
       const r = await tagsJson<{ id: string; version: number }>(`/api/tags/templates/${detail.id}/versions`, {
         body: { body: source, notes: notes.trim() || undefined },
-      });
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'tags',
-        summary: `Saved ZPL template ${detail.name} as v${r.version}`,
-        from: 'Web admin',
-        relatedPath: `/tags/templates/${r.id}`,
-        relatedLabel: `v${r.version}`,
       });
       setFeedback(`Saved as v${r.version}. It is now current; old print batches keep using their original versions.`);
       setNotes('');

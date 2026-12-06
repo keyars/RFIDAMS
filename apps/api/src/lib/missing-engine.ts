@@ -1,3 +1,4 @@
+import { logActivity, type ActivityEntry } from './activity.js';
 import { emitEvent } from './webhooks.js';
 import type { PoolClient } from 'pg';
 import { chainFor, createApprovals, decideStep, skipPending, usersForRole, type Approver } from './approvals.js';
@@ -116,11 +117,7 @@ export async function logMissing(
   summary: string,
   entity: { type: string; id: string | null; branchId?: string | null; deviceId?: string | null; category?: string },
 ) {
-  await client.query(
-    `INSERT INTO app.activity_log (company_id, actor_user_id, actor_device_id, ip, category, module, action, entity_type, entity_id, branch_id, summary)
-     VALUES ($1, $2, $3, $4::inet, $5, 'missing', $6, $7, $8, $9, $10)`,
-    [actor.companyId, actor.userId || null, entity.deviceId ?? null, actor.ip ?? null, entity.category ?? 'data', action, entity.type, entity.id, entity.branchId ?? null, summary],
-  );
+  await logActivity(client, { companyId: actor.companyId, userId: actor.userId || null, deviceId: entity.deviceId ?? null, ip: actor.ip ?? null }, { category: (entity.category ?? 'data') as ActivityEntry['category'], module: 'missing', action, entityType: entity.type, entityId: entity.id, branchId: entity.branchId ?? null, summary });
 }
 
 // ---------------------------------------------------------------------------

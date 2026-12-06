@@ -1,6 +1,6 @@
 # Activity Log — implementation plan
 
-Status: **plan only, not built**. Sources: [design: Activity log](../design/pages/20-activity-log.md), [DATABASE.md §17](../DATABASE.md), [Settings plan](settings_implementation_plan.md), [Notifications plan](notifications_implementation_plan.md), and the code and dev database as of 2026-12-06.
+Status: **built** (section 12 says what was done differently and what is not covered). Sources: [design: Activity log](../design/pages/20-activity-log.md), [DATABASE.md §17](../DATABASE.md), [Settings plan](settings_implementation_plan.md), [Notifications plan](notifications_implementation_plan.md), and the code and dev database as of 2026-12-06.
 
 ## 1. What the module is for
 
@@ -189,4 +189,35 @@ Existing suites must still pass; no test depends on `ActivityContext`.
 
 ## 12. Build notes
 
-(To be filled in when built.)
+Built on 2026-12-06 with the recommendations in section 11.
+
+**What exists now**
+- Migrations **0044** (redaction and branch triggers, retention-safe checker, indexes, `activity_chain_broken` event) and **0045** (end-of-chain check no longer trips on an entry written while the check runs).
+- API: [lib/activity.ts](../../apps/api/src/lib/activity.ts) (labels for 168 actions, links, redaction, scope, one writer `logActivity`), [lib/activity-integrity.ts](../../apps/api/src/lib/activity-integrity.ts), [lib/activity-export.ts](../../apps/api/src/lib/activity-export.ts), [routes/activity.ts](../../apps/api/src/routes/activity.ts), and `runActivityChainJob` in [jobs.ts](../../apps/api/src/jobs.ts) (5 minutes after start, then daily; full once a week).
+- Web: [ActivityPage.tsx](../../apps/web/src/pages/activity/ActivityPage.tsx) on live data, with filters in the address bar, the integrity window and the export window. The mock `ActivityContext` and every `recordActivity()` call (12 files) are gone.
+- Standalone checker for JSON exports: [scripts/verify-activity-export.mjs](../../apps/api/scripts/verify-activity-export.mjs) (Node only, no help from our system).
+- Tests: `tests/activity.test.ts` (8) and `20-activity.spec.ts` (5).
+
+**Done differently from the plan**
+- **Not all 55 direct inserts were moved to the writer.** The five shared writers (`logMissing`, `logOps`, `logDevice`, `logUser`, `recordChange`) now call `logActivity`. The other direct inserts in assets, auth, tags, imports, locations, masters, reports, the API v1 route and the handheld routes were left as they are. Instead of moving them, hiding of secrets and filling of the branch moved **into the database** (trigger `trg_activity_log_0_prepare`), so every insert is covered, old code and new. The remaining inserts still write their own wording and do not set a request ID.
+- **No "export ready" notification.** The export window shows progress and a download button instead; only failure is shown there (no new event was added for success).
+- **Branch-scoped export proof is built but cannot be reached by the standard roles**, because only Company Admin may export. A custom role with `activity.export` and a branch scope would get a file with the omitted stretches skipped; the checker reports them. This path has no test.
+- **Search** uses `ILIKE` on the summary, action, IP, person and handheld. The trigram index is in place, but the speed at millions of rows was not measured.
+- **Daily head-hash email (question 5)** is not built. The page and the notification cover a broken chain, but there is no copy kept outside the database.
+
+**What the tests prove**
+- Scope (Company Admin and Finance everything; Branch Manager his branches and himself; no permission, no access; another branch cannot be asked for).
+- Filters, tab counts and keyset paging with entries arriving between pages.
+- Before → after, secrets hidden when written, a policy name (minimum password length) not hidden, links only for records that exist.
+- No edit or delete (as the database role the API uses); every action in the table has a plain-words name.
+- Integrity: clean log is green; a changed entry is found with its number, turns the badge red and sends one notification; a removed entry is found as a gap; both are put back and the log is green again; a check from the middle of the chain; the entry before the first live one found in a stand-in archive table.
+- Export: CSV (no IPs when not asked), Excel, JSON; the JSON passes the standalone checker, and the same file with one word changed fails it; requesting and downloading are both logged; nobody else can fetch it; five an hour.
+- Browser: live list with real counts, tabs, search, filters, details and record link, integrity window, export and download, accessibility and no sideways scroll.
+
+**Not covered**
+- Real volumes: the dev log is 14,000 entries of test noise. Counting for the tab numbers is a full count under the filters and will need a cheaper estimate at millions.
+- The over-limit refusal (500,000 entries) is not tested; the limit is in the code.
+- The archived-month case is simulated with a stand-in table, not with a real `apply_retention` run.
+- Entries made before this work keep their old wording, and 571 have no linked record.
+- JSON exports hold the raw before and after text (needed for the hash), so an old entry that was written before hiding existed would show whatever it holds. The scan found none.
+- Times show in the person's browser time zone, not the company's.

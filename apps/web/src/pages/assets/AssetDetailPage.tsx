@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useActivity } from '../../context/ActivityContext';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -218,8 +217,7 @@ type DetailTab = 'overview' | 'financial' | 'tags' | 'timeline' | 'maintenance';
 export function AssetDetailPage() {
   const { id, tab } = useParams<{ id: string; tab?: string }>();
   const navigate = useNavigate();
-  const { user, hasPermission } = useAuth();
-  const { recordActivity } = useActivity();
+  const { hasPermission } = useAuth();
 
   const canUpdate = hasPermission('edit_assets') || hasPermission('asset.update');
   const activeTab: DetailTab =
@@ -284,13 +282,6 @@ export function AssetDetailPage() {
         const b = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(b.error || 'Failed to soft delete asset.');
       }
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'assets',
-        summary: `Soft deleted ${asset.assetCode}`,
-        from: '127.0.0.1',
-        reason: deleteReason.trim(),
-      });
       setDeleteOpen(false);
       setDeleteReason('');
       setToast(`${asset.assetCode} was soft deleted. You can recover it below or from Assets › Deleted.`);
@@ -312,12 +303,6 @@ export function AssetDetailPage() {
         const b = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(b.error || 'Failed to recover asset.');
       }
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'assets',
-        summary: `Recovered ${asset.assetCode}`,
-        from: '127.0.0.1',
-      });
       setToast(`${asset.assetCode} has been recovered to the active register.`);
       await loadAsset();
     } catch (err) {

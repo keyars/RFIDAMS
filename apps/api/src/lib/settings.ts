@@ -1,3 +1,4 @@
+import { logActivity } from './activity.js';
 import { BlockList, isIP } from 'node:net';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
@@ -165,11 +166,7 @@ export async function recordChange(client: PoolClient, who: { companyId: string;
   if (!text) return false;
   const stored = ({ 'company-details': 'company', 'company-logo': 'company', restore: 'data', retention: 'data' } as Record<string, string>)[section] ?? section.replace('-', '_');
   await client.query(`INSERT INTO app.settings_history (company_id, section, before, after, changed_by, version) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6)`, [who.companyId, stored, JSON.stringify(before), JSON.stringify(after), who.userId, version]);
-  await client.query(
-    `INSERT INTO app.activity_log (company_id, actor_user_id, ip, category, module, action, entity_type, summary, before, after)
-     VALUES ($1, $2, $3::inet, 'settings', 'settings', $4, 'settings', $5, $6::jsonb, $7::jsonb)`,
-    [who.companyId, who.userId, who.ip ?? null, `settings.${section.replace('-', '_')}`, `Settings › ${section.replace('-', ' ')}: ${text}`.slice(0, 900), JSON.stringify(before), JSON.stringify(after)],
-  );
+  await logActivity(client, who, { category: 'settings', module: 'settings', action: `settings.${section.replace('-', '_')}`, entityType: 'settings', summary: `Settings › ${section.replace('-', ' ')}: ${text}`, before, after });
   clearPolicyCache();
   return true;
 }

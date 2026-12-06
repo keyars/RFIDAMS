@@ -1798,8 +1798,11 @@ Migration 0040 adds `approved_by`, `approved_at` and `decision_note`, and a chec
 | hash | char(64) | no | — | SHA-256(prev_hash ‖ canonical row) |
 
 - Unique (company_id, seq).
-- No UPDATE/DELETE for any role; a nightly worker re-computes the chain and records the result in `activity_log_checks`, which drives the "Log checked · no gaps or edits" badge.
-- Exporting the log is itself logged.
+- No UPDATE/DELETE for any role; a nightly job (`runActivityChainJob`) re-computes the chain and records the result in `activity_log_checks`, which drives the "Log checked · no gaps or edits" badge. It checks only what is new since the last good check, and everything still held once a week. It also runs five minutes after the server starts.
+- Two row triggers run before each insert, in name order: `trg_activity_log_0_prepare` hides sensitive values in `before` and `after` (exact key names such as `password`, `token`, `totp_secret`, `api_key`, at any depth; replaced by `[hidden]`) and fills a missing `branch_id` from the asset or location the entry is about; then `trg_activity_log_chain_hash` makes `seq`, `prev_hash` and `hash`. Hiding happens before the hash, so the chain stays valid.
+- Reading is limited to people with `activity.read`; a user whose scope is not all branches sees entries of their branches and their own entries only. Export needs `activity.export`.
+- Exporting the log is itself logged (`activity.export_requested`, `activity.export_downloaded`, category `export`). Exports use the `exports` table with kind `activity_log`, at most 500,000 entries, five an hour per person.
+- Old months move to the `archive` schema (`app.apply_retention`). The check does not need them: `app.activity_hash_of(company, seq)` finds the hash of the entry just before the first live one, in `app` or `archive`.
 
 ### 17.2 `activity_log_checks` (append-only)
 
@@ -1811,6 +1814,11 @@ Migration 0040 adds `approved_by`, `approved_at` and `decision_note`, and a chec
 | to_seq | bigint | no | — | |
 | ok | boolean | no | — | |
 | problem | text | yes | — | gap, hash_mismatch |
+| kind | text | no | `manual` | nightly, weekly_full, manual |
+| duration_ms | integer | yes | — | |
+| problem_seq | bigint | yes | — | The entry number where the problem was found |
+
+`app.verify_activity_log_chain(company, from_seq, kind)` runs a check (from the first live entry when `from_seq` is null) and writes one row. A broken chain sends the required notification `activity_chain_broken` to people who hold `activity.export`.
 
 ---
 

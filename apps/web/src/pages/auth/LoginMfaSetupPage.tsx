@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createShortLivedDownload } from '../../services/security';
 import { useAuth } from '../../context/AuthContext';
-import { useActivity } from '../../context/ActivityContext';
 import { AuthSplitLayout } from './AuthSplitLayout';
 
 const DEFAULT_RECOVERY_CODES = [
@@ -21,7 +20,6 @@ const DEFAULT_RECOVERY_CODES = [
 export function LoginMfaSetupPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { startMfaSetup, confirmMfaSetup } = useAuth();
-  const { recordActivity } = useActivity();
 
   const step = searchParams.get('step') === 'recovery' ? 'recovery' : 'qr';
   const [showKey, setShowKey] = useState(false);
@@ -94,13 +92,6 @@ export function LoginMfaSetupPage() {
     a.href = dl.url;
     a.download = dl.filename;
     a.click();
-    recordActivity({
-      who: 'Company Admin',
-      module: 'activity',
-      summary: 'Downloaded two-step recovery codes',
-      from: '127.0.0.1',
-      isSecurity: true,
-    });
   }
 
   async function handleCopy() {

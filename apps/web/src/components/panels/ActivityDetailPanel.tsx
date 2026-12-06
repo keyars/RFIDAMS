@@ -1,9 +1,14 @@
 import { Link } from 'react-router-dom';
 import type { ModuleKey } from '../../config/modules';
-import type { ActivityDiff } from '../../context/ActivityContext';
 import { StatusBadge } from '../primitives/Badge';
 import { DetailGrid, type DetailField } from './DetailGrid';
 import styles from './Panels.module.css';
+
+export interface ActivityDiff {
+  field: string;
+  before: string;
+  after: string;
+}
 
 interface ActivityDetailPanelProps {
   eventId: string;

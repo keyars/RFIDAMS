@@ -4,7 +4,6 @@ import { MODULES, type ModuleKey } from '../../config/modules';
 import { useAuth } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
 import { useJobs } from '../../context/JobsContext';
-import { useActivity } from '../../context/ActivityContext';
 import { AppShell } from '../../components/shell/AppShell';
 import type { LiveShellStats } from '../../components/shell/Sidebar';
 import { DashboardKpiCard } from '../../components/data-display/KpiCard';
@@ -167,10 +166,9 @@ function formatTodayDate(): string {
 
 export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   const { selectedBranch, branches } = useBranch();
   const { enqueueJob } = useJobs();
-  const { recordActivity } = useActivity();
 
   const canViewFinancial = hasPermission('view_financial');
   const drawerOpen = searchParams.get('customize') === '1';
@@ -391,12 +389,6 @@ export function DashboardPage() {
         format: 'PDF',
         downloadUrl: created.downloadUrl,
         fileName: created.fileName,
-      });
-      recordActivity({
-        who: user?.name ?? 'User',
-        module: 'dashboard',
-        summary: `Exported dashboard PDF (${created.scopeLabel})`,
-        from: '127.0.0.1',
       });
       setExportModalOpen(false);
       setToast(`Dashboard PDF downloaded (${created.scopeLabel} · ${kb} KB).`);

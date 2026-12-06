@@ -8,7 +8,6 @@ import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { EmptyState } from '../../components/feedback/EmptyState';
 import { useAuth } from '../../context/AuthContext';
 import { useJobs } from '../../context/JobsContext';
-import { useActivity } from '../../context/ActivityContext';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import {
   formatBookValueCompact,
@@ -111,9 +110,8 @@ type AnyMasterItem = Record<string, unknown> & { id: string; isActive?: boolean;
 export function MastersPage() {
   const { list: routeSlug } = useParams<{ list?: string }>();
   const navigate = useNavigate();
-  const { user, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   const { enqueueJob } = useJobs();
-  const { recordActivity } = useActivity();
 
   const activeSlug: MasterSlug = useMemo(() => {
     const found = DEFAULT_LISTS.find((l) => l.slug === routeSlug);
@@ -627,12 +625,6 @@ export function MastersPage() {
       const body = (await res.json().catch(() => ({}))) as { error?: string; id?: string; summary?: string };
       if (!res.ok) throw new Error(body.error || 'Failed to save record.');
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'masters',
-        summary: body.summary ?? `Saved ${activeMeta.singular}`,
-        from: '127.0.0.1',
-      });
       setIsCreating(false);
       if (body.id) setSelectedId(body.id);
       await loadSummary();
@@ -657,12 +649,6 @@ export function MastersPage() {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(body.error || 'Action failed.');
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'masters',
-        summary: `${activate ? 'Reactivated' : 'Deactivated'} ${slug} record`,
-        from: '127.0.0.1',
-      });
       await loadSummary();
       await loadList();
       showFeedback(

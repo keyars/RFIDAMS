@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
 import { useJobs } from '../../context/JobsContext';
-import { useActivity } from '../../context/ActivityContext';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import { createShortLivedDownload, toSafeCsvRow } from '../../services/security';
 import { AppShell } from '../../components/shell/AppShell';
@@ -44,9 +42,7 @@ function formatCountdown(seconds: number): string {
 }
 
 export function AssetImportPage() {
-  const { user } = useAuth();
   const { enqueueJob } = useJobs();
-  const { recordActivity } = useActivity();
 
   const [step, setStep] = useState<WizardStep>(1);
   const [fileName, setFileName] = useState('');
@@ -200,12 +196,6 @@ export function AssetImportPage() {
         status: 'ready',
         progress: 100,
         detail: `Revert key active until ${formatShortDate(body.revertExpiresAt)}`,
-      });
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'assets',
-        summary: `Committed import of ${body.importedCount} asset(s) from ${body.fileName}`,
-        from: '127.0.0.1',
       });
       await loadBatches();
     } catch (err) {

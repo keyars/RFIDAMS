@@ -6,6 +6,7 @@ import { storedPath } from './lib/files.js';
 import { config } from './config.js';
 import { noticeOverdueAudits } from './lib/event-notices.js';
 import { emailConfigured, sendMail } from './lib/mailer.js';
+import { runChainCheck } from './lib/activity-integrity.js';
 import { notify } from './lib/notify.js';
 import { sendDueReminders } from './lib/maintenance.js';
 import { getOperationsSettings } from './lib/operations-engine.js';
@@ -161,4 +162,28 @@ export function startNotificationJobs(): void {
   setInterval(mail, 60_000).unref();
   setTimeout(daily, 120_000).unref();
   setInterval(daily, 24 * 3_600_000).unref();
+}
+
+/** Checks every company's activity log: new entries each night, everything still held once a week. */
+export async function runActivityChainJob(forceFull = false): Promise<{ checked: number; problems: number }> {
+  const companies = (await pool.query<{ id: string }>(`SELECT id FROM app.companies`)).rows;
+  let checked = 0;
+  let problems = 0;
+  for (const c of companies) {
+    await withTenantContext({ companyId: c.id, scopeAll: true }, async (client) => {
+      if (!(await client.query<{ ok: boolean }>(`SELECT pg_try_advisory_xact_lock(hashtext($1)) AS ok`, [`activity-chain:${c.id}`])).rows[0].ok) return;
+      const lastFull = (await client.query<{ at: Date | null }>(`SELECT max(checked_at) AS at FROM app.activity_log_checks WHERE kind = 'weekly_full'`)).rows[0].at;
+      const full = forceFull || !lastFull || Date.now() - new Date(lastFull).getTime() > 7 * 24 * 3_600_000;
+      const r = await runChainCheck(client, c.id, full ? 'weekly_full' : 'nightly', full);
+      checked++;
+      if (!r.ok) problems++;
+    });
+  }
+  return { checked, problems };
+}
+
+export function startActivityJobs(): void {
+  const run = () => runActivityChainJob().catch((err) => console.error('Activity log check failed:', err.message));
+  setTimeout(run, 5 * 60_000).unref();
+  setInterval(run, 24 * 3_600_000).unref();
 }

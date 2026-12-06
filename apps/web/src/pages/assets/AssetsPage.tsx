@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
 import { useJobs } from '../../context/JobsContext';
-import { useActivity } from '../../context/ActivityContext';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -50,10 +49,9 @@ const CONDITION_OPTIONS = ['New', 'Good', 'Fair', 'Poor', 'Damaged'];
 
 export function AssetsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   const { selectedBranch } = useBranch();
   const { enqueueJob } = useJobs();
-  const { recordActivity } = useActivity();
 
   const canCreate = hasPermission('edit_assets') || hasPermission('asset.create');
   const canUpdate = hasPermission('edit_assets') || hasPermission('asset.update');
@@ -646,13 +644,6 @@ export function AssetsPage() {
           const b = (await res.json().catch(() => ({}))) as { error?: string };
           throw new Error(b.error || 'Failed to soft delete asset.');
         }
-        recordActivity({
-          who: user?.name ?? 'Admin',
-          module: 'assets',
-          summary: `Soft deleted ${deleteTarget.item.assetCode} (${deleteTarget.item.name})`,
-          from: '127.0.0.1',
-          reason,
-        });
         showToast(`Soft deleted ${deleteTarget.item.assetCode}. You can recover it from the Deleted tab.`);
       } else {
         const ids = Array.from(selectedIds);
@@ -703,12 +694,6 @@ export function AssetsPage() {
         throw new Error(b.error || 'Bulk update failed.');
       }
       const body = (await res.json()) as { affected: number };
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'assets',
-        summary: `Bulk updated ${body.affected} asset(s)`,
-        from: '127.0.0.1',
-      });
       setBulkEditOpen(false);
       setBulkStatus('');
       setBulkCondition('');
@@ -746,12 +731,6 @@ export function AssetsPage() {
         bulkCustodianId === '__unassign__'
           ? 'Unassigned'
           : lookups?.employees.find((e) => e.id === bulkCustodianId)?.name ?? 'Custodian';
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'assets',
-        summary: `Assigned custodian (${empName}) to ${body.affected} asset(s)`,
-        from: '127.0.0.1',
-      });
       setBulkCustodianOpen(false);
       setBulkCustodianId('');
       setSelectedIds(new Set());
@@ -779,12 +758,6 @@ export function AssetsPage() {
         const b = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(b.error || 'Failed to recover asset.');
       }
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'assets',
-        summary: `Recovered soft-deleted asset ${item.assetCode} (${item.name})`,
-        from: '127.0.0.1',
-      });
       showToast(`Recovered ${item.assetCode} back to the active Asset Register.`);
       await loadAssets();
     } catch (err) {
@@ -1303,12 +1276,6 @@ export function AssetsPage() {
                 style={bulkActionBtnStyle}
                 onClick={() => {
                   const cnt = allMatchingSelected ? data?.total ?? selectedIds.size : selectedIds.size;
-                  recordActivity({
-                    who: user?.name ?? 'Admin',
-                    module: 'assets',
-                    summary: `Queued ${cnt} asset(s) for handheld RFID tagging`,
-                    from: '127.0.0.1',
-                  });
                   showToast(
                     `Queued ${cnt.toLocaleString('en-US')} asset(s) for Chainway handheld tagging.`,
                   );

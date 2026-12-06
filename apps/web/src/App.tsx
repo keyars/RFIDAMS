@@ -2,7 +2,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { BranchProvider } from './context/BranchContext';
 import { JobsProvider } from './context/JobsContext';
-import { ActivityProvider } from './context/ActivityContext';
 import { RequireAuth } from './components/auth/RequireAuth';
 import { ScrollToTop } from './components/shell/ScrollToTop';
 import { ComponentsShowcasePage } from './pages/dev/ComponentsShowcasePage';
@@ -35,7 +34,6 @@ export function App() {
     <AuthProvider>
       <BranchProvider>
         <JobsProvider>
-          <ActivityProvider>
             <BrowserRouter>
               <ScrollToTop />
               <Routes>
@@ -109,7 +107,6 @@ export function App() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </BrowserRouter>
-          </ActivityProvider>
         </JobsProvider>
       </BranchProvider>
     </AuthProvider>

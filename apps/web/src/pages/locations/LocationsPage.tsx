@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBranch } from '../../context/BranchContext';
 import { useJobs } from '../../context/JobsContext';
-import { useActivity } from '../../context/ActivityContext';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -99,10 +98,9 @@ function collectSubtreeIds(node: LocationTreeItem | null): Set<string> {
 export function LocationsPage() {
   const { locationId: routeParam } = useParams<{ locationId?: string }>();
   const navigate = useNavigate();
-  const { user, hasPermission } = useAuth();
+  const { hasPermission } = useAuth();
   const { selectedBranch, refreshBranches } = useBranch();
   const { enqueueJob } = useJobs();
-  const { recordActivity } = useActivity();
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
@@ -504,12 +502,6 @@ export function LocationsPage() {
         format: 'ZPL',
         fileName,
       });
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'locations',
-        summary: `Downloaded location tag ZPL for ${code}`,
-        from: '127.0.0.1',
-      });
       showToast(`Downloaded ${fileName} (ready for Zebra RFID printer).`);
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
@@ -598,12 +590,6 @@ export function LocationsPage() {
       };
       if (!res.ok) throw new Error(body.error || 'Failed to create branch.');
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'locations',
-        summary: `Created branch ${body.branch?.name} (${body.branch?.code})`,
-        from: '127.0.0.1',
-      });
       setModal(null);
       await refreshBranches();
       await loadTree();
@@ -648,12 +634,6 @@ export function LocationsPage() {
       };
       if (!res.ok) throw new Error(body.error || 'Failed to create location.');
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'locations',
-        summary: `Added ${body.location?.name} (${body.location?.code}) in ${detail.name}`,
-        from: '127.0.0.1',
-      });
       setModal(null);
       await loadTree();
       if (body.location?.code) {
@@ -698,12 +678,6 @@ export function LocationsPage() {
       };
       if (!res.ok) throw new Error(body.error || 'Failed to update location.');
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'locations',
-        summary: `Updated location ${body.location?.name} (${body.location?.code})`,
-        from: '127.0.0.1',
-      });
       setModal(null);
       if (detail.isBranchRoot) await refreshBranches();
       await loadTree();
@@ -732,12 +706,6 @@ export function LocationsPage() {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(body.error || 'Action failed.');
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'locations',
-        summary: `${activate ? 'Reactivated' : 'Deactivated'} location ${detail.name} (${detail.code})`,
-        from: '127.0.0.1',
-      });
       setModal(null);
       if (detail.isBranchRoot) await refreshBranches();
       if (!activate) setIncludeInactive(true);
@@ -784,12 +752,6 @@ export function LocationsPage() {
         progress: 100,
         detail: `${body.movedChildren ?? 0} sub-location(s) & ${(body.movedAssets ?? 0).toLocaleString('en-US')} asset(s) updated in PostgreSQL`,
       });
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'locations',
-        summary: `Moved ${moveSource.name} (${moveSource.code}) into ${body.targetParentName}`,
-        from: '127.0.0.1',
-      });
       setModal(null);
       await loadTree();
       await loadDetail(moveSource.code);
@@ -821,12 +783,6 @@ export function LocationsPage() {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(body.error || 'Failed to save level names.');
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'locations',
-        summary: `Updated location level names (${cleaned.map((l) => l.name).join(' › ')})`,
-        from: '127.0.0.1',
-      });
       setModal(null);
       await loadTree();
       if (detail) await loadDetail(detail.code);
@@ -855,12 +811,6 @@ export function LocationsPage() {
       };
       if (!res.ok) throw new Error(body.error || 'Failed to replace location tag.');
 
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'locations',
-        summary: `Replaced location tag for ${detail.code} (${tagReason})`,
-        from: '127.0.0.1',
-      });
       setModal(null);
       await loadTree();
       await loadDetail(detail.code);

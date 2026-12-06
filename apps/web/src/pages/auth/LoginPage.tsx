@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useActivity } from '../../context/ActivityContext';
 import { AuthSplitLayout } from './AuthSplitLayout';
 import { DevDemoUsersBar } from './DevDemoUsersBar';
 
@@ -18,7 +17,6 @@ export function LoginPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { isAuthenticated, loginWithPassword, verifyMfa, forgotPassword } = useAuth();
-  const { recordActivity } = useActivity();
 
   const stepParam = searchParams.get('step');
   const step: LoginStep =
@@ -126,13 +124,6 @@ export function LoginPage() {
         setMfaError(res.error || 'Verification code is incorrect.');
         return;
       }
-      recordActivity({
-        who: email || 'Company Admin',
-        module: 'activity',
-        summary: 'Signed in to web admin with two-step verification',
-        from: '127.0.0.1',
-        isSecurity: true,
-      });
       navigate(nextPath, { replace: true });
     } finally {
       setSubmitting(false);

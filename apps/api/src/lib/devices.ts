@@ -1,3 +1,4 @@
+import { logActivity } from './activity.js';
 import type { PoolClient } from 'pg';
 
 /**
@@ -165,9 +166,5 @@ export async function logDevice(
   summary: string,
   device: { id: string | null; branchId?: string | null; type?: string },
 ) {
-  await client.query(
-    `INSERT INTO app.activity_log (company_id, actor_user_id, actor_device_id, ip, category, module, action, entity_type, entity_id, branch_id, summary)
-     VALUES ($1, $2, $3, $4::inet, 'device', 'devices', $5, $6, $7, $8, $9)`,
-    [who.companyId, who.userId, who.deviceActor ? device.id : null, who.ip ?? null, action, device.type ?? 'device', device.id, device.branchId ?? null, summary],
-  );
+  await logActivity(client, { companyId: who.companyId, userId: who.userId, deviceId: who.deviceActor ? device.id : null, ip: who.ip ?? null }, { category: 'device', module: 'devices', action, entityType: device.type ?? 'device', entityId: device.id, branchId: device.branchId ?? null, summary });
 }

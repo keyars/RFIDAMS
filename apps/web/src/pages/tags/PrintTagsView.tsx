@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useBranch } from '../../context/BranchContext';
-import { useActivity } from '../../context/ActivityContext';
 import { useJobs } from '../../context/JobsContext';
-import { useAuth } from '../../context/AuthContext';
 import { SessionExpiredError } from '../../lib/apiClient';
 import { CardSkeleton } from '../../components/feedback/Skeleton';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
@@ -61,9 +59,7 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { selectedBranch } = useBranch();
-  const { recordActivity } = useActivity();
   const { enqueueJob, updateJob } = useJobs();
-  const { user } = useAuth();
 
   const initialIds = splitParam(searchParams.get('ids'));
   const initialCodes = splitParam(searchParams.get('asset'));
@@ -217,14 +213,6 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
         onDownload: () => downloadBatchFile(res.code, 1),
         linkTo: `/tags/batches/${res.code}`,
         linkLabel: `Open ${res.code}`,
-      });
-      recordActivity({
-        who: user?.name ?? 'Admin',
-        module: 'tags',
-        summary: `Generated ZPL print batch ${res.code} (${res.assetCount} labels)`,
-        from: 'Web admin',
-        relatedPath: `/tags/batches/${res.code}`,
-        relatedLabel: res.code,
       });
       loadRecent();
       onChanged();

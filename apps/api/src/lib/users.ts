@@ -1,3 +1,4 @@
+import { logActivity } from './activity.js';
 import { randomInt } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { config } from '../config.js';
@@ -123,11 +124,7 @@ export async function logUser(
   summary: string,
   entity: { type?: 'user' | 'role' | 'invite'; id: string | null; branchId?: string | null },
 ) {
-  await client.query(
-    `INSERT INTO app.activity_log (company_id, actor_user_id, ip, category, module, action, entity_type, entity_id, branch_id, summary)
-     VALUES ($1, $2, $3::inet, 'security', 'users', $4, $5, $6, $7, $8)`,
-    [who.companyId, who.userId, who.ip ?? null, action, entity.type ?? 'user', entity.id, entity.branchId ?? null, summary],
-  );
+  await logActivity(client, who, { category: 'security', module: 'users', action, entityType: entity.type ?? 'user', entityId: entity.id, branchId: entity.branchId ?? null, summary });
 }
 
 /** Branch ids given to a user. Replaces what is there. */
