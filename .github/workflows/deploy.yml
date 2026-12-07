@@ -74,6 +74,8 @@ jobs:
           cat >> ~/.ssh/config <<CFG
           Host target
             HostName ${{ secrets.DEPLOY_HOST }}
+            Port 2321
+            HostKeyAlias ${{ secrets.DEPLOY_HOST }}
             User ${{ secrets.DEPLOY_USER }}
             IdentityFile ~/.ssh/deploy_key
             IdentitiesOnly yes
