@@ -297,13 +297,21 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
       return await withCtx(request, async ({ client, auth, device, branchId }) => {
         const days = 30;
         const audit = await client.query(
-          `SELECT t.id, t.location_id, l.name AS location_name, l.path::text AS location_path, t.due_date::text AS due_date, t.status::text AS status, t.expected_count, t.progress_pct,
-                  t.started_at, t.submitted_at, t.approved_at, t.latest_session_id, p.name AS plan_name, t.re_audit_of_task_id,
-                  s.found_count, s.missing_count, s.unknown_count, s.misplaced_count, s.found_pct, s.review_comment, s.status::text AS session_status
+          `SELECT t.id, t.task_code, t.location_id, l.name AS location_name, l.path::text AS location_path, t.due_date::text AS due_date, t.status::text AS status, t.expected_count, t.progress_pct,
+                  t.started_at, t.submitted_at, t.approved_at, t.latest_session_id, p.name AS plan_name, t.re_audit_of_task_id, t.assigner_note, t.created_at,
+                  s.found_count, s.missing_count, s.unknown_count, s.misplaced_count, s.found_pct, s.review_comment, s.status::text AS session_status,
+                  s.started_by AS session_started_by, s.device_id AS session_device_id, s.updated_at AS session_updated_at, rv.full_name AS reviewer_name,
+                  cb.full_name AS assigned_by_name, cbr.name AS assigned_by_role, au.full_name AS assigned_user_name, t.assigned_team,
+                  (t.assigned_device_id = $3) AS assigned_to_this_device, (t.assigned_user_id = $2) AS assigned_to_me,
+                  COALESCE((SELECT array_agg(c.name ORDER BY c.name) FROM app.categories c WHERE c.id = ANY(p.category_scope)), '{}') AS category_names
              FROM app.audit_tasks t
              JOIN app.locations l ON l.id = t.location_id
              LEFT JOIN app.audit_plans p ON p.id = t.plan_id
              LEFT JOIN app.scan_sessions s ON s.id = t.latest_session_id
+             LEFT JOIN app.users rv ON rv.id = s.reviewed_by
+             LEFT JOIN app.users cb ON cb.id = t.created_by
+             LEFT JOIN app.roles cbr ON cbr.id = cb.role_id
+             LEFT JOIN app.users au ON au.id = t.assigned_user_id
             WHERE l.branch_id = $1
               AND (t.assigned_user_id IS NULL OR t.assigned_user_id = $2) AND (t.assigned_device_id IS NULL OR t.assigned_device_id = $3)
               AND (t.status IN ('not_started', 'in_progress', 'on_hold', 'to_review', 're_audit') OR t.updated_at > now() - make_interval(days => $4))
@@ -330,13 +338,46 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
           [branchId, days],
         );
         const checkouts = await client.query(
-          `SELECT c.id, c.checkout_code, c.asset_id, a.asset_code, a.name AS asset_name, c.employee_id, c.checked_out_at, c.due_at, c.status::text AS status
-             FROM app.checkouts c JOIN app.assets a ON a.id = c.asset_id
+          `SELECT c.id, c.checkout_code, c.asset_id, a.asset_code, a.name AS asset_name, c.employee_id, e.full_name AS employee_name, e.employee_code, a.location_id, c.checked_out_at, c.due_at, c.status::text AS status
+             FROM app.checkouts c JOIN app.assets a ON a.id = c.asset_id JOIN app.employees e ON e.id = c.employee_id
             WHERE a.branch_id = $1 AND c.status IN ('checked_out', 'overdue') AND c.checked_out_by = $2
             ORDER BY c.due_at NULLS LAST LIMIT 200`,
           [branchId, auth.userId],
         );
-        return { replace: true, serverTime: new Date().toISOString(), auditTasks: audit.rows, taggingJobs: tagging.rows, transfers: transfers.rows, checkouts: checkouts.rows };
+        // Attachments and a short activity list for each audit task (newest first, at most 10)
+        const ids = audit.rows.map((r) => r.id);
+        const files = ids.length ? (await client.query<{ task_id: string; id: string; file_id: string; name: string | null; mime_type: string; size_bytes: string; caption: string | null }>(
+          `SELECT f.task_id, f.id, f.file_id, x.original_name AS name, x.mime_type, x.size_bytes::text, f.caption FROM app.audit_task_files f JOIN app.files x ON x.id = f.file_id
+            WHERE f.task_id = ANY($1::uuid[]) ORDER BY f.created_at`, [ids])).rows : [];
+        const sessions = ids.length ? (await client.query<{ task_id: string; session_code: string; status: string; started_at: string; finished_at: string | null; submitted_at: string | null; reviewed_at: string | null; review_comment: string | null; who: string | null; reviewer: string | null }>(
+          `SELECT s.audit_task_id AS task_id, s.session_code, s.status::text AS status, s.started_at, s.finished_at, s.submitted_at, s.reviewed_at, s.review_comment, u.full_name AS who, r.full_name AS reviewer
+             FROM app.scan_sessions s LEFT JOIN app.users u ON u.id = s.started_by LEFT JOIN app.users r ON r.id = s.reviewed_by
+            WHERE s.audit_task_id = ANY($1::uuid[]) AND s.status <> 'abandoned' ORDER BY s.started_at`, [ids])).rows : [];
+        const auditTasks = audit.rows.map((r) => {
+          const ev: Array<{ at: string; what: string; who: string | null; note?: string | null }> = [{ at: new Date(r.created_at).toISOString(), what: 'assigned', who: r.assigned_by_name ?? null }];
+          for (const x of sessions.filter((y) => y.task_id === r.id)) {
+            ev.push({ at: new Date(x.started_at).toISOString(), what: 'started', who: x.who });
+            if (x.submitted_at) ev.push({ at: new Date(x.submitted_at).toISOString(), what: 'submitted', who: x.who });
+            if (x.reviewed_at && (x.status === 'approved' || x.status === 'rejected')) ev.push({ at: new Date(x.reviewed_at).toISOString(), what: x.status, who: x.reviewer, note: x.review_comment });
+          }
+          ev.sort((a, b) => (a.at < b.at ? 1 : -1));
+          const mine = r.session_started_by ? r.session_started_by === auth.userId : null;
+          return {
+            ...r, created_at: undefined, session_started_by: undefined, session_device_id: undefined,
+            session_is_mine: mine, session_on_other_device: r.session_device_id ? r.session_device_id !== device.id : false,
+            files: files.filter((f) => f.task_id === r.id).map((f) => ({ id: f.id, fileId: f.file_id, name: f.name, mime: f.mime_type, size: Number(f.size_bytes), caption: f.caption })),
+            activity: ev.slice(0, 10),
+          };
+        });
+        // Missing assets of the branch, per place, for the "Find missing" task
+        const missing = (await client.query<{ location_id: string; location_name: string; location_path: string; n: string; oldest: string; from_watchlist: boolean }>(
+          `SELECT a.location_id, l.name AS location_name, l.path::text AS location_path, count(*)::text AS n, min(m.missing_since)::text AS oldest,
+                  bool_or(EXISTS (SELECT 1 FROM app.watchlist_hits h WHERE h.asset_id = a.id)) AS from_watchlist
+             FROM app.missing_cases m JOIN app.assets a ON a.id = m.asset_id JOIN app.locations l ON l.id = a.location_id
+            WHERE a.branch_id = $1 AND m.status IN ('missing', 'watching')
+            GROUP BY a.location_id, l.name, l.path ORDER BY count(*) DESC LIMIT 100`, [branchId])).rows;
+        const missingSummary = { total: missing.reduce((n, m) => n + Number(m.n), 0), places: missing.map((m) => ({ locationId: m.location_id, name: m.location_name, path: m.location_path, count: Number(m.n), oldest: m.oldest, fromWatchlist: m.from_watchlist })) };
+        return { replace: true, serverTime: new Date().toISOString(), auditTasks, taggingJobs: tagging.rows, transfers: transfers.rows, checkouts: checkouts.rows, missingSummary };
       });
     } catch (err) {
       return fail(reply, err);

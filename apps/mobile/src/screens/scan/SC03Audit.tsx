@@ -12,6 +12,7 @@ import { reader, requireScanner } from '../../reader';
 import { sqlLookup } from '../../scan/lookup';
 import { ScanController } from '../../scan/controller';
 import { beginAudit } from '../../scan/begin';
+import { takeAuditChanged } from '../../scan/codes';
 import { useAudit } from '../../scan/useAudit';
 import { describeItems, type ItemView } from '../../scan/items';
 import { clockText } from '../../scan/report';
@@ -34,7 +35,9 @@ export function SC03Audit() {
   const settings = useSync((s) => s.settings);
   const [sid, setSid] = useState<string | null>(params.sessionId ?? null);
   const [startError, setStartError] = useState<string | null>(null);
-  const { session, version, bump, error, loading } = useAudit(sid);
+  const { session, version, bump, reload, error, loading } = useAudit(sid);
+  // Back from A-03 (an item marked found or noted there): read the saved audit again
+  useFocusEffect(useCallback(() => { if (sid && takeAuditChanged(sid)) void reload(); }, [sid, reload]));
   const [tab, setTab] = useState<ResultKind>(params.tab && TABS.includes(params.tab) ? params.tab : 'found');
   const [rows, setRows] = useState<ItemView[]>([]);
   const [shown, setShown] = useState(PAGE);
@@ -142,7 +145,7 @@ export function SC03Audit() {
 
   const confirmAll = (n: number) => Alert.alert(`Confirm all ${int(n)} as missing?`, `${int(n)} ${n === 1 ? 'asset' : 'assets'} not found in ${place} will be marked missing for the reviewer.`, [{ text: 'Cancel', style: 'cancel' }, { text: `Confirm all ${int(n)}`, style: 'destructive', onPress: () => void (async () => { await session?.decideAll('missing', 'confirmed_missing'); bump(); })() }]);
 
-  const open = (it: ItemView) => { if (it.kind === 'unknown' || it.kind === 'misplaced' || it.kind === 'found_from_lost') setSheet(it); };
+  const open = (it: ItemView) => { if (it.kind === 'unknown' || it.kind === 'misplaced' || it.kind === 'found_from_lost') setSheet(it); else if (it.assetId && session) nav.navigate('A-03', { sessionId: session.id, key: it.key }); };
   const find = (it: ItemView) => { if (!requireScanner()) return; nav.navigate('SC-08', { assetId: it.assetId, sessionId: session?.id }); };
 
   if (startError || error) return <ScreenFrame routeId="SC-03" frame="inner" title="Audit"><View style={{ padding: 16, gap: 12 }}><PreviewRibbon /><AppText weight={800} size={18}>Could not open this audit</AppText><AppText color={c.muted}>{startError ?? error}</AppText><Button label="Go back" kind="secondary" onPress={() => nav.goBack()} /></View></ScreenFrame>;
@@ -235,7 +238,7 @@ function Row({ item, fresh, tz, fmt, onOpen, onFind, onConfirm, onUndo }: { item
     : item.kind === 'misplaced' ? [item.code, item.homeName ? `home ${item.homeName}` : null].filter(Boolean).join(' · ')
     : [item.code, item.lostSince ? `lost since ${when(item.lostSince)}` : null].filter(Boolean).join(' · ');
   const done = item.decided ? DONE[item.decided] : null;
-  const tappable = item.kind === 'unknown' || item.kind === 'misplaced' || item.kind === 'found_from_lost';
+  const tappable = item.kind === 'unknown' || item.kind === 'misplaced' || item.kind === 'found_from_lost' || ((item.kind === 'missing' || item.kind === 'found') && !!item.assetId && !item.gone);
   return (
     <Pressable accessibilityRole={tappable ? 'button' : undefined} accessibilityLabel={`${title}. ${second}${done ? `. ${done}` : ''}`} disabled={!tappable} onPress={onOpen}
       style={{ height: ROW_H - 8, paddingHorizontal: 14, borderRadius: 14, backgroundColor: fresh ? KIND_COLOR.found.tint : c.card, borderWidth: 1, borderColor: item.decided ? col.fg : c.cardBorder, flexDirection: 'row', alignItems: 'center', gap: 8 }}>

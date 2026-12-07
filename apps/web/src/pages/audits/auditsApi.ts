@@ -68,6 +68,9 @@ export interface TasksResponse {
 
 export interface TaskDetail {
   id: string;
+  taskCode: string;
+  note: string | null;
+  files: Array<{ fileId: string; name: string; mime: string; size: number; caption: string | null }>;
   locationId: string;
   locationLabel: string;
   branchName: string;

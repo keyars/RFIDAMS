@@ -22,6 +22,7 @@ import {
 } from '../lib/audit-engine.js';
 import { noticeAuditRejected } from '../lib/event-notices.js';
 import { buildAuditResultPdf } from '../lib/audit-pdf.js';
+import { readStoredFile } from '../lib/files.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID_RE.test(v);
@@ -489,11 +490,13 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           approved_at: Date | null;
           cancel_reason: string | null;
           re_audit_of_task_id: string | null;
+          task_code: string;
+          assigner_note: string | null;
         }>(
           `SELECT t.id, t.location_id, ${LOCATION_LABEL_SQL('l')} AS location_label, b.name AS branch_name, p.id AS plan_id, p.name AS plan_name,
                   t.due_date::text, t.status::text, t.expected_count, t.progress_pct::text, t.assigned_user_id, u.full_name AS assignee,
                   t.assigned_team, t.assigned_device_id, d.name AS device_name, t.created_at, t.started_at, t.submitted_at, t.approved_at,
-                  t.cancel_reason, t.re_audit_of_task_id
+                  t.cancel_reason, t.re_audit_of_task_id, t.task_code, t.assigner_note
              FROM app.audit_tasks t
              JOIN app.locations l ON l.id = t.location_id
              JOIN app.branches b ON b.id = l.branch_id
@@ -513,8 +516,17 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           [id],
         )
       ).rows;
+      const files = (
+        await client.query<{ file_id: string; name: string | null; mime_type: string; size_bytes: string; caption: string | null }>(
+          `SELECT f.file_id, x.original_name AS name, x.mime_type, x.size_bytes::text, f.caption FROM app.audit_task_files f JOIN app.files x ON x.id = f.file_id WHERE f.task_id = $1 ORDER BY f.created_at`,
+          [id],
+        )
+      ).rows;
       return {
         id: t.id,
+        taskCode: t.task_code,
+        note: t.assigner_note,
+        files: files.map((f) => ({ fileId: f.file_id, name: f.name ?? 'File', mime: f.mime_type, size: Number(f.size_bytes), caption: f.caption })),
         locationId: t.location_id,
         locationLabel: t.location_label,
         branchName: t.branch_name,
@@ -594,9 +606,11 @@ export async function registerAuditRoutes(app: FastifyInstance) {
   app.patch('/api/audits/tasks/:id', { preHandler: plan }, async (request, reply) => {
     const auth = request.auth!;
     const { id } = request.params as { id: string };
-    const body = (request.body ?? {}) as { dueDate?: string; assignedUserId?: string | null; assignedTeam?: string | null; assignedDeviceId?: string | null };
+    const body = (request.body ?? {}) as { dueDate?: string; assignedUserId?: string | null; assignedTeam?: string | null; assignedDeviceId?: string | null; note?: string | null };
     if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid task.' });
     if (body.dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(body.dueDate)) return reply.status(400).send({ error: 'Invalid date.' });
+    if (body.note !== undefined && body.note !== null && (typeof body.note !== 'string' || body.note.length > 1000)) return reply.status(400).send({ error: 'The note can be at most 1,000 characters.' });
+    const note = body.note === undefined ? undefined : body.note === null ? null : body.note.trim() || null;
     try {
       return await withTenantContext(tenant(auth), async (client) => {
         const res = await client.query(
@@ -605,6 +619,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
                   assigned_user_id = CASE WHEN $3 THEN $4::uuid ELSE assigned_user_id END,
                   assigned_team = CASE WHEN $3 THEN $5 ELSE assigned_team END,
                   assigned_device_id = CASE WHEN $6 THEN $7::uuid ELSE assigned_device_id END,
+                  assigner_note = CASE WHEN $9 THEN $10 ELSE assigner_note END,
                   updated_by = $8
             WHERE id = $1 AND status NOT IN ('approved', 'cancelled')`,
           [
@@ -616,12 +631,71 @@ export async function registerAuditRoutes(app: FastifyInstance) {
             'assignedDeviceId' in body,
             body.assignedDeviceId ?? null,
             auth.userId,
+            note !== undefined,
+            note ?? null,
           ],
         );
         if (!res.rowCount) throw new AuditHttpError(409, 'Approved or cancelled tasks cannot be changed.');
-        await logActivity(client, auth, request.ip || null, 'audit_task.updated', 'audit_task', id, `Updated audit task${body.dueDate ? ` due date to ${body.dueDate}` : ''}`);
+        await logActivity(client, auth, request.ip || null, 'audit_task.updated', 'audit_task', id, `Updated audit task${body.dueDate ? ` due date to ${body.dueDate}` : ''}${note !== undefined ? ' note' : ''}`);
         return { ok: true };
       });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  // Attachments people on the floor need (a floor plan, a photo of the cabinet). The file is uploaded first with POST /api/files.
+  app.post('/api/audits/tasks/:id/files', { preHandler: plan }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id } = request.params as { id: string };
+    const body = z.object({ fileId: z.string().uuid(), caption: z.string().trim().max(200).optional() }).safeParse(request.body ?? {});
+    if (!isUuid(id) || !body.success) return reply.status(400).send({ error: 'Choose a file to attach.' });
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const t = (await client.query<{ status: string; task_code: string }>(`SELECT status::text, task_code FROM app.audit_tasks WHERE id = $1`, [id])).rows[0];
+        if (!t) throw new AuditHttpError(404, 'Task not found.');
+        if (['approved', 'cancelled'].includes(t.status)) throw new AuditHttpError(409, 'Approved or cancelled tasks cannot be changed.');
+        const n = (await client.query<{ n: string }>(`SELECT count(*)::text AS n FROM app.audit_task_files WHERE task_id = $1`, [id])).rows[0]!.n;
+        if (Number(n) >= 10) throw new AuditHttpError(409, 'A task can have at most 10 attachments.');
+        await client.query(
+          `INSERT INTO app.audit_task_files (company_id, task_id, file_id, caption, created_by) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (task_id, file_id) DO NOTHING`,
+          [auth.companyId, id, body.data.fileId, body.data.caption ?? null, auth.userId],
+        );
+        await logActivity(client, auth, request.ip || null, 'audit_task.updated', 'audit_task', id, `Attached a file to ${t.task_code}`);
+        return reply.status(201).send({ ok: true });
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  app.delete('/api/audits/tasks/:id/files/:fileId', { preHandler: plan }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id, fileId } = request.params as { id: string; fileId: string };
+    if (!isUuid(id) || !isUuid(fileId)) return reply.status(400).send({ error: 'Invalid file.' });
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const r = await client.query(`DELETE FROM app.audit_task_files WHERE task_id = $1 AND file_id = $2`, [id, fileId]);
+        if (!r.rowCount) throw new AuditHttpError(404, 'That file is not attached.');
+        await logActivity(client, auth, request.ip || null, 'audit_task.updated', 'audit_task', id, 'Removed an attachment');
+        return { ok: true };
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  app.get('/api/audits/tasks/:id/files/:fileId', { preHandler: read }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id, fileId } = request.params as { id: string; fileId: string };
+    if (!isUuid(id) || !isUuid(fileId)) return reply.status(400).send({ error: 'Invalid file.' });
+    try {
+      const file = await withTenantContext(tenant(auth), async (client) => {
+        const ok = (await client.query(`SELECT 1 FROM app.audit_task_files f JOIN app.audit_tasks t ON t.id = f.task_id WHERE f.task_id = $1 AND f.file_id = $2`, [id, fileId])).rowCount;
+        if (!ok) throw new AuditHttpError(404, 'File not found.');
+        return readStoredFile(client, fileId);
+      });
+      return reply.header('content-type', file.mime).header('content-disposition', `attachment; filename="${file.name.replace(/"/g, '')}"`).send(file.data);
     } catch (err) {
       return fail(reply, err);
     }

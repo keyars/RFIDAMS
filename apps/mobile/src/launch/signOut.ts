@@ -7,5 +7,7 @@ export async function performSignOut(): Promise<void> {
   const d = useDevice.getState();
   if (d.server && d.deviceId && d.token) await callSignOut({ server: d.server, deviceId: d.deviceId }, d.token).catch(() => {});
   await useDevice.getState().signedOut();
+  // My audits belongs to the person, not the handheld: the next person must not see it before their own sync
+  await import('../data/db/open').then(async ({ openDb }) => (await openDb()).run('DELETE FROM my_audits')).catch(() => {});
   useShell.getState().patch({ branchName: null, userInitials: null, unreadCount: 0, newTaskCount: 0 });
 }

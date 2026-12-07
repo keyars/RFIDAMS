@@ -13,6 +13,8 @@ export type NativeReader = {
   getBatteryPercentage(): Promise<{ percentage?: number; level?: number; charging?: boolean } | number>;
   claimWorkflow(owner: string): Promise<unknown>;
   revokeWorkflow(owner: string): Promise<unknown>;
+  /** Present when the module was built with the imager (barcode / QR). */
+  scanBarcode?(timeoutMs: number): Promise<string | null>;
 };
 export type EventSource = { addListener(event: string, fn: (payload: any) => void): { remove(): void } };
 
@@ -115,6 +117,12 @@ export class ChainwayReader implements ReaderDriver {
     if (this.reading) return;
     this.reading = true;
     try { await this.native.startInventory(); } catch (e) { this.reading = false; throw e; }
+  }
+
+  async scanBarcode(timeoutMs: number): Promise<string | null> {
+    if (!this.owner) throw new Error('The scanner is not claimed by a screen.');
+    if (!this.native.scanBarcode) return null;
+    try { const v = await this.native.scanBarcode(timeoutMs); return typeof v === 'string' && v.trim() ? v.trim() : null; } catch { return null; }
   }
 
   async stopInventory() {

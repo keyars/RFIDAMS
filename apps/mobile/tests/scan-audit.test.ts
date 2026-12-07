@@ -147,6 +147,23 @@ describe('audit engine: time, pause and finish', () => {
     expect(s.status).toBe('on_hold');
   });
 
+  it('marks an expected asset found by its barcode, even on the report, keeps the code, and sends it with the reads', async () => {
+    const db = await seed0();
+    const s = await start(db);
+    await s.finish(T0 + 5);
+    const lk = await sqlLookup(db);
+    expect(await s.markFoundByCode('A3', ' QR-3 ', lk, T0 + 10)).toBe('ok');
+    expect(s.counts().found).toBe(1);
+    expect(s.reads().find((r) => r.epc === epc(3))?.barcode).toBe('QR-3');
+    expect(await s.markFoundByCode('A3', 'QR-3', lk, T0 + 11)).toBe('already');
+    expect(await s.markFoundByCode('A14', 'QR-14', lk, T0 + 12)).toBe('no-tag');
+    expect(await s.markFoundByCode('A11', 'QR-11', lk, T0 + 13)).toBe('not-expected');
+    // saved: a session rebuilt from the rows has the same found item and code
+    const again = await AuditSession.resume(db, 'S1');
+    expect(again?.reads().find((r) => r.epc === epc(3))?.barcode).toBe('QR-3');
+    expect(again?.counts().found).toBe(1);
+  });
+
   it('says "complete" only after a tag has been read and the idle time has passed', async () => {
     const db = await seed0();
     const s = await start(db);

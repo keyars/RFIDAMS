@@ -25,6 +25,8 @@ export interface ReaderDriver {
   /** Gives the reader back and stops any reading. Always safe to call. */
   release(owner: string): Promise<void>;
   startInventory(): Promise<void>;
+  /** One barcode or QR read with the scanner's imager (A-03), or null if nothing was read in time or there is no imager. */
+  scanBarcode?(timeoutMs: number): Promise<string | null>;
   stopInventory(): Promise<void>;
   setPower(dbm: number): Promise<void>;
   /** Tags arrive here in batches of at most one per 100 ms. */

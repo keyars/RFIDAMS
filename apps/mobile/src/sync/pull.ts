@@ -56,7 +56,16 @@ export async function pullReplaceStream(db: Db, fetch: Fetcher, path: string, br
   await db.transaction(async (tx) => {
     for (const k of keys) {
       const spec = REPLACE_TABLES[k];
-      await tx.run(`DELETE FROM ${spec.table}`);
+      // Check-outs made on this handheld and not yet sent stay until the server has its own row for that asset
+      if (spec.table === 'checkouts') {
+        await tx.run("DELETE FROM checkouts WHERE id NOT LIKE 'local-%'");
+        const assets = ((body[k] ?? []) as Array<Record<string, unknown>>).map((r) => String(r.asset_id ?? ''));
+        for (const a of assets) await tx.run("DELETE FROM checkouts WHERE id LIKE 'local-%' AND json_extract(data, '$.asset_id') = ?", [a]);
+        const pending = new Set((await tx.all<{ payload: string }>("SELECT payload FROM outbox WHERE kind = 'checkout' AND status IN ('waiting', 'sending')")).flatMap((o) => { try { return (JSON.parse(o.payload).body.assetIds as string[]) ?? []; } catch { return []; } }));
+        for (const r of await tx.all<{ id: string; a: string }>("SELECT id, json_extract(data, '$.asset_id') AS a FROM checkouts WHERE id LIKE 'local-%'")) if (!pending.has(r.a)) await tx.run('DELETE FROM checkouts WHERE id = ?', [r.id]);
+      } else {
+        await tx.run(`DELETE FROM ${spec.table}`);
+      }
       for (const row of (body[k] ?? []) as Array<Record<string, unknown>>) await putRow(tx, spec.table, spec.columns, row);
     }
     await tx.run('INSERT OR REPLACE INTO sync_cursors (stream, branch_id, cursor, last_pulled_at) VALUES (?, ?, NULL, ?)', [path, branchId, Date.now()]);

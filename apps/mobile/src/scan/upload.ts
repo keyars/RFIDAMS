@@ -37,7 +37,7 @@ export async function uploadAudit(call: Call, s: AuditSession, progress: Progres
   if (!p.finished) {
     const reads = s.reads();
     for (let i = p.reads ?? 0; i < reads.length; i += CHUNK) {
-      const part = reads.slice(i, i + CHUNK).map((r) => ({ epc: r.epc, rssi: clampRssi(r.rssi), readCount: Math.max(1, Math.min(100000, r.count)), seenAt: iso(r.at) }));
+      const part = reads.slice(i, i + CHUNK).map((r) => ({ epc: r.epc, rssi: clampRssi(r.rssi), readCount: Math.max(1, Math.min(100000, r.count)), seenAt: iso(r.at), ...(r.barcode ? { barcode: r.barcode } : {}) }));
       await call('POST', `audit-sessions/${sid}/reads`, { reads: part });
       await step({ reads: Math.min(reads.length, i + CHUNK) });
     }

@@ -367,8 +367,8 @@ export async function registerMaintenanceRoutes(app: FastifyInstance) {
 
   app.post('/api/files', { preHandler: requireAuth }, async (request, reply) => {
     const auth = request.auth!;
-    // Uploads attach to a service record or a disposal request
-    if (!['maintenance.manage', 'disposal.request'].some((p) => auth.permissions.includes(p))) {
+    // Uploads attach to a service record, a disposal request or an audit task
+    if (!['maintenance.manage', 'disposal.request', 'audit.plan'].some((p) => auth.permissions.includes(p))) {
       return reply.status(403).send({ error: 'Missing permission: maintenance.manage' });
     }
     const part = request.isMultipart() ? await request.file() : undefined;

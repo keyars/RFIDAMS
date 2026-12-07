@@ -182,3 +182,17 @@ All need the `asset.read` permission, a signed request and the handheld token. `
 `POST /api/handheld/moves`, `POST /api/handheld/checkouts` and `POST /api/handheld/checkins` accept `assetIds` (uuid array) as well as `epcs`, so an asset with only a barcode can be moved, checked out or checked in. At least one of the two lists must be non-empty. `POST /checkins` also accepts `damagedAssetIds`. Unknown ids are reported like unknown tags (`unknown` on moves, 409 on check-outs).
 
 `GET /api/handheld/sync/settings` now includes `rules.defaultCheckoutDays` (the company's usual check-out length).
+
+## Tasks and audits for the Tasks tab (added with the mobile M6 Tasks and audit)
+
+Migration `0058_task_code_note_files.sql` adds `audit_tasks.task_code` (`AT-0001`…, unique per company, filled for old tasks, set by a trigger for new ones), `audit_tasks.assigner_note` (up to 1,000 characters) and the link table `audit_task_files` (task, file, caption; row security per company).
+
+**`GET sync/tasks`**, per audit task, now also returns: `task_code`, `assigner_note`, `assigned_by_name`, `assigned_by_role`, `assigned_user_name`, `assigned_team`, `assigned_to_this_device`, `assigned_to_me`, `category_names` (empty = all), `reviewer_name`, `session_updated_at`, `session_is_mine`, `session_on_other_device`, `files: [{ id, fileId, name, mime, size, caption }]` and `activity: [{ at, what, who, note? }]` (assigned, started, submitted, approved or rejected with the reviewer's comment; newest first, at most 10). Check-outs also carry `employee_name`, `employee_code` and `location_id`. The reply has a new `missingSummary: { total, places: [{ locationId, name, path, count, oldest, fromWatchlist }] }` (open and watching missing cases of the branch) for the "Find missing" task.
+
+**`GET audit-sessions?mine=1&days=90`**: the audit sessions the signed-in person started on any handheld in the last `days` (1–365, default 90): `{ sessions: [{ id, code, status, taskId, taskCode, taskStatus, locationId, locationName, locationPath, startedAt, finishedAt, submittedAt, reviewedAt, expected, found, missing, foundPct, comment, reviewer, onThisDevice, deviceName, canReAudit }] }`. `found` includes assets found from lost. `canReAudit` is true when the session was rejected and its task waits for a re-audit. Anything other than `mine=1` answers `400`.
+
+**`GET audit-tasks/:id/files/:fileId`**: the file attached to a task the handheld can see (same assignment rule as `sync/tasks`). Files found infected are refused.
+
+**Barcode reads in an audit**: each item of `POST audit-sessions/:id/reads` may carry `barcode` (1–120 characters). It is sent when the asset's tag did not answer and the counter read its barcode or QR label instead (A-03); the read counts as a read of the asset's tag and the code is stored in `scan_reads.barcode_value`.
+
+Web: `GET /api/audits/tasks/:id` returns `taskCode`, `note` and `files`; `PATCH` takes `note` (null clears it); `POST /api/audits/tasks/:id/files { fileId, caption? }` (at most 10, not on approved or cancelled tasks), `DELETE` and `GET /api/audits/tasks/:id/files/:fileId`. Uploading through `/api/files` is also allowed with `audit.plan`.

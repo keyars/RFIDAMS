@@ -68,6 +68,12 @@ export const MIGRATIONS: string[][] = [
   [
     'ALTER TABLE scan_decisions ADD COLUMN note TEXT',
   ],
+  // M6 Tasks: the audits this person ran on any handheld (A-07), as the server last said, kept for offline.
+  [
+    // A-03: an asset marked found by its barcode or QR because its tag did not answer
+    'ALTER TABLE scan_reads ADD COLUMN barcode TEXT',
+    'CREATE TABLE IF NOT EXISTS my_audits (id TEXT PRIMARY KEY NOT NULL, task_id TEXT, status TEXT NOT NULL, started_at TEXT, submitted_at TEXT, data TEXT NOT NULL, fetched_at INTEGER NOT NULL)',
+  ],
 ];
 
 /** Tables whose rows come from a server stream, and the columns copied out of each server row (snake_case, as sent). */

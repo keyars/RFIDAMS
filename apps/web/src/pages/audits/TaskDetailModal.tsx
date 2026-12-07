@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
-import { SessionExpiredError } from '../../lib/apiClient';
+import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
+import { uploadFile } from '../operations/operationsApi';
 import { auditsJson, fmtDay, fmtWhen, STATUS_LABEL, type AuditsLookups, type TaskDetail } from './auditsApi';
 import { disabledStyle, inputStyle, labelStyle, Notice, ProgressBar, secondaryBtn, smallBtn, StatusBadge, primaryBtn } from './auditsUi';
 
@@ -25,6 +26,8 @@ export function TaskDetailModal({
   const [device, setDevice] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [noteEdit, setNoteEdit] = useState(false);
   const canPlan = lookups?.permissions.plan ?? false;
 
   useEffect(() => {
@@ -39,6 +42,8 @@ export function TaskDetailModal({
         setDue(t.dueDate);
         setAssignee(t.assignedUserId ?? '');
         setDevice(t.assignedDeviceId ?? '');
+        setNote(t.note ?? '');
+        setNoteEdit(false);
       })
       .catch((err) => {
         if (!(err instanceof SessionExpiredError)) setError((err as Error).message);
@@ -71,7 +76,7 @@ export function TaskDetailModal({
       module="audits"
       width={640}
       title={task ? task.locationLabel.split(' › ').slice(-1)[0] : 'Audit task'}
-      subtitle={task ? task.locationLabel : undefined}
+      subtitle={task ? `${task.taskCode} · ${task.locationLabel}` : undefined}
       footer={
         <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap', width: '100%' }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -211,6 +216,49 @@ export function TaskDetailModal({
               </button>
             </div>
           )}
+
+          <div>
+            <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>Note for the counter</h3>
+            {noteEdit ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <textarea value={note} maxLength={1000} rows={3} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Cabinet 4 key is with the front desk." style={{ ...inputStyle, resize: 'vertical' }} aria-label="Note for the counter" />
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, color: '#6B7A95', marginRight: 'auto' }}>{note.length} / 1000 · shown on the handheld</span>
+                  <button type="button" style={secondaryBtn} onClick={() => { setNote(task.note ?? ''); setNoteEdit(false); }}>Cancel</button>
+                  <button type="button" style={disabledStyle(primaryBtn, busy)} disabled={busy}
+                    onClick={() => void run(() => auditsJson(`/api/audits/tasks/${task.id}`, { method: 'PATCH', body: { note: note.trim() || null } }), 'Note saved.')}>Save note</button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                <p style={{ margin: 0, fontSize: 13, color: task.note ? '#33415C' : '#6B7A95', whiteSpace: 'pre-wrap', flex: 1 }}>{task.note ?? 'No note.'}</p>
+                {canPlan && !['approved', 'cancelled'].includes(task.status) && <button type="button" style={smallBtn} onClick={() => setNoteEdit(true)}>{task.note ? 'Edit' : 'Add note'}</button>}
+              </div>
+            )}
+          </div>
+          <div>
+            <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>Attachments</h3>
+            {task.files.length === 0 && <p style={{ margin: 0, fontSize: 13, color: '#6B7A95' }}>No attachments.</p>}
+            {task.files.map((f) => (
+              <div key={f.fileId} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, padding: '4px 0' }}>
+                <button type="button" style={{ ...smallBtn, flex: 1, textAlign: 'left' }}
+                  onClick={() => void apiFetch(`/api/audits/tasks/${task.id}/files/${f.fileId}`).then(async (r) => { if (!r.ok) { setError('Could not open the file.'); return; } const url = URL.createObjectURL(await r.blob()); window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60_000); })}>
+                  {f.name} · {f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`}
+                </button>
+                {canPlan && !['approved', 'cancelled'].includes(task.status) && (
+                  <button type="button" style={smallBtn} aria-label={`Remove ${f.name}`} disabled={busy}
+                    onClick={() => void run(() => auditsJson(`/api/audits/tasks/${task.id}/files/${f.fileId}`, { method: 'DELETE' }), 'Attachment removed.')}>Remove</button>
+                )}
+              </div>
+            ))}
+            {canPlan && !['approved', 'cancelled'].includes(task.status) && task.files.length < 10 && (
+              <label style={{ ...smallBtn, display: 'inline-block', marginTop: 6, cursor: busy ? 'default' : 'pointer' }}>
+                Attach a file
+                <input type="file" accept="image/*,application/pdf" style={{ display: 'none' }} disabled={busy}
+                  onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; void run(async () => { const up = await uploadFile(file); await auditsJson(`/api/audits/tasks/${task.id}/files`, { body: { fileId: up.id } }); }, 'File attached.'); }} />
+              </label>
+            )}
+          </div>
 
           <div>
             <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>Timeline</h3>

@@ -15,6 +15,7 @@ import {
   addDays,
 } from '../lib/audit-engine.js';
 import { noticeAuditSubmitted } from '../lib/event-notices.js';
+import { readStoredFile } from '../lib/files.js';
 import { elevated, getMissingSettings, recordSightings } from '../lib/missing-engine.js';
 
 /**
@@ -61,6 +62,8 @@ const readsSchema = z.object({
         readCount: z.number().int().min(1).max(100000).optional().default(1),
         antenna: z.number().int().min(0).max(16).optional(),
         seenAt: z.string().datetime().optional(),
+        /** The asset's barcode or QR, when its tag did not answer and the counter read the label instead (A-03). */
+        barcode: z.string().trim().min(1).max(120).optional(),
       }),
     )
     .min(1)
@@ -173,6 +176,71 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
     }
   });
 
+  // ---- A task's attachment, for T-02 (only for tasks this handheld can see) ----
+  app.get('/api/handheld/audit-tasks/:id/files/:fileId', { preHandler: pre }, async (request, reply) => {
+    const auth = request.auth!;
+    const p = z.object({ id: z.string().uuid(), fileId: z.string().uuid() }).safeParse(request.params);
+    if (!p.success) return reply.status(400).send({ error: 'Invalid file.' });
+    try {
+      const out = await withTenantContext(tenant(auth), async (client) => {
+        const device = await requireDevice(client, auth, request);
+        const ok = (await client.query(
+          `SELECT 1 FROM app.audit_task_files f JOIN app.audit_tasks t ON t.id = f.task_id JOIN app.files x ON x.id = f.file_id
+            WHERE f.task_id = $1 AND f.file_id = $2 AND x.scanned_status <> 'infected'
+              AND (t.assigned_user_id IS NULL OR t.assigned_user_id = $3) AND (t.assigned_device_id IS NULL OR t.assigned_device_id = $4)`,
+          [p.data.id, p.data.fileId, auth.userId, device.id],
+        )).rowCount;
+        if (!ok) throw new HttpError(404, 'That file is not available.');
+        return readStoredFile(client, p.data.fileId);
+      });
+      return reply.header('content-type', out.mime).header('cache-control', 'private, max-age=3600').send(out.data);
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  // ---- My audits: sessions this person started in the last N days, on any handheld (A-07) ----
+  app.get('/api/handheld/audit-sessions', { preHandler: pre }, async (request, reply) => {
+    const auth = request.auth!;
+    const q = z.object({ mine: z.string().optional(), days: z.coerce.number().int().min(1).max(365).default(90) }).safeParse(request.query ?? {});
+    if (!q.success || q.data.mine !== '1') return reply.status(400).send({ error: 'Only your own audits can be listed here (mine=1).' });
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const device = await requireDevice(client, auth, request);
+        const rows = (await client.query<{
+          id: string; session_code: string; status: string; task_id: string | null; task_code: string | null; task_status: string | null; location_id: string; location_name: string; location_path: string;
+          started_at: string; finished_at: string | null; submitted_at: string | null; reviewed_at: string | null; expected_count: number; found_count: number; found_from_lost_count: number | null;
+          missing_count: number; found_pct: string | null; review_comment: string | null; reviewer_name: string | null; device_id: string; device_name: string | null;
+        }>(
+          `SELECT s.id, s.session_code, s.status::text AS status, s.audit_task_id AS task_id, t.task_code, t.status::text AS task_status, s.location_id, l.name AS location_name, l.path::text AS location_path,
+                  s.started_at, s.finished_at, s.submitted_at, s.reviewed_at, s.expected_count, s.found_count, s.found_from_lost_count, s.missing_count, s.found_pct::text AS found_pct,
+                  s.review_comment, r.full_name AS reviewer_name, s.device_id, d.name AS device_name
+             FROM app.scan_sessions s
+             JOIN app.locations l ON l.id = s.location_id
+             LEFT JOIN app.audit_tasks t ON t.id = s.audit_task_id
+             LEFT JOIN app.users r ON r.id = s.reviewed_by
+             LEFT JOIN app.devices d ON d.id = s.device_id
+            WHERE s.purpose = 'audit' AND s.started_by = $1 AND s.status <> 'abandoned' AND s.started_at > now() - make_interval(days => $2)
+            ORDER BY COALESCE(s.submitted_at, s.started_at) DESC LIMIT 300`,
+          [auth.userId, q.data.days],
+        )).rows;
+        return {
+          serverTime: new Date().toISOString(),
+          sessions: rows.map((r) => ({
+            id: r.id, code: r.session_code, status: r.status, taskId: r.task_id, taskCode: r.task_code, taskStatus: r.task_status,
+            locationId: r.location_id, locationName: r.location_name, locationPath: r.location_path,
+            startedAt: r.started_at, finishedAt: r.finished_at, submittedAt: r.submitted_at, reviewedAt: r.reviewed_at,
+            expected: r.expected_count, found: r.found_count + (r.found_from_lost_count ?? 0), missing: r.missing_count, foundPct: r.found_pct === null ? null : Number(r.found_pct),
+            comment: r.review_comment, reviewer: r.reviewer_name, onThisDevice: r.device_id === device.id, deviceName: r.device_name,
+            canReAudit: r.status === 'rejected' && r.task_status === 're_audit',
+          })),
+        };
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
   // ---- Start (idempotent by clientSessionId) ----
   app.post('/api/handheld/audit-sessions', { preHandler: pre }, async (request, reply) => {
     const auth = request.auth!;
@@ -255,14 +323,15 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
         if (!['scanning', 'paused'].includes(s.status)) throw new HttpError(409, `Session is ${s.status}; reads are closed.`);
         if (s.status === 'paused') await client.query(`UPDATE app.scan_sessions SET status = 'scanning' WHERE id = $1`, [id]);
         // Merge duplicates in the batch
-        const merged = new Map<string, { epc: string; tid?: string; rssi?: number; readCount: number; antenna?: number; seenAt: string }>();
+        const merged = new Map<string, { epc: string; tid?: string; rssi?: number; readCount: number; antenna?: number; seenAt: string; barcode?: string }>();
         for (const r of reads) {
           const cur = merged.get(r.epc);
           const seenAt = r.seenAt ?? new Date().toISOString();
           if (cur) {
             cur.readCount += r.readCount;
             if (r.rssi !== undefined && (cur.rssi === undefined || r.rssi > cur.rssi)) cur.rssi = r.rssi;
-          } else merged.set(r.epc, { epc: r.epc, tid: r.tid, rssi: r.rssi, readCount: r.readCount, antenna: r.antenna, seenAt });
+            if (r.barcode && !cur.barcode) cur.barcode = r.barcode;
+          } else merged.set(r.epc, { epc: r.epc, tid: r.tid, rssi: r.rssi, readCount: r.readCount, antenna: r.antenna, seenAt, barcode: r.barcode });
         }
         const list = Array.from(merged.values());
         const epcs = list.map((r) => r.epc);
@@ -294,10 +363,10 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
           else if (asset) cls = asset.lost ? 'found_from_lost' : asset.in_scope ? 'found' : 'misplaced';
           else cls = 'unknown';
           await client.query(
-            `INSERT INTO app.scan_reads (company_id, session_id, epc, tid, asset_id, location_tag_id, classification, rssi_best, read_count, antenna, first_seen_at, last_seen_at, device_id)
-             VALUES ($1, $2, $3, $4, $5, $6, $7::app.read_classification, $8, $9, $10, $11, $11, $12)
+            `INSERT INTO app.scan_reads (company_id, session_id, epc, tid, asset_id, location_tag_id, classification, rssi_best, read_count, antenna, first_seen_at, last_seen_at, device_id, barcode_value)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::app.read_classification, $8, $9, $10, $11, $11, $12, $13)
              ON CONFLICT DO NOTHING`,
-            [auth.companyId, id, r.epc, r.tid ?? null, asset?.asset_id ?? null, locTag ?? null, cls, r.rssi ?? null, r.readCount, r.antenna ?? null, r.seenAt, device.id],
+            [auth.companyId, id, r.epc, r.tid ?? null, asset?.asset_id ?? null, locTag ?? null, cls, r.rssi ?? null, r.readCount, r.antenna ?? null, r.seenAt, device.id, r.barcode ?? null],
           );
           if (cls === 'location_tag') {
             locationTagReads += 1;

@@ -174,7 +174,10 @@ export function D01Dashboard() {
         </View>
         {kept.length ? (
           <View style={{ gap: 8 }}>
-            <H2>My audits</H2>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <H2>My audits</H2>
+              <Pressable accessibilityRole="button" onPress={() => go('A-07')} hitSlop={8}><AppText size={14} weight={700} color={c.primary}>See all</AppText></Pressable>
+            </View>
             {kept.map((k) => (
               <Pressable key={k.id} accessibilityRole="button" accessibilityLabel={`${k.locationName}. ${k.reason}`} onPress={() => nav.navigate(k.status === 'scanning' || k.status === 'paused' ? 'SC-03' : 'SC-10', { sessionId: k.id })} style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: c.card, borderWidth: 1, borderColor: k.status === 'failed' ? c.danger : c.cardBorder }}>
                 <View style={{ flex: 1 }}>

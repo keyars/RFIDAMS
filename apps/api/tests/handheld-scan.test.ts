@@ -87,7 +87,8 @@ describe('Handheld scan (M5): upload steps are safe to send twice', () => {
     epcs.push(stranger);
     const reads = [
       { epc: tagged[0].epc, readCount: 4, rssi: -50 },
-      { epc: tagged[1].epc, readCount: 2, rssi: -60 },
+      // A-03: the tag did not answer, the counter read its label instead; the code is kept as proof
+      { epc: tagged[1].epc, readCount: 2, rssi: -60, barcode: 'LABEL-0001' },
       { epc: stranger, readCount: 3, rssi: -70 },
     ];
     const first = await post(`/api/handheld/audit-sessions/${id}/reads`, { reads });
@@ -96,6 +97,9 @@ describe('Handheld scan (M5): upload steps are safe to send twice', () => {
     expect(second.statusCode).toBe(200);
     const rc = (await pool.query<{ read_count: number }>(`SELECT read_count FROM app.audit_results WHERE session_id = $1 AND epc = $2`, [id, tagged[0].epc])).rows[0].read_count;
     expect(rc).toBe(4);
+    expect((await pool.query<{ barcode_value: string | null }>(`SELECT barcode_value FROM app.scan_reads WHERE session_id = $1 AND epc = $2`, [id, tagged[1].epc])).rows[0]?.barcode_value).toBe('LABEL-0001');
+    expect((await pool.query<{ barcode_value: string | null }>(`SELECT barcode_value FROM app.scan_reads WHERE session_id = $1 AND epc = $2`, [id, tagged[0].epc])).rows[0]?.barcode_value).toBeNull();
+    expect((await post(`/api/handheld/audit-sessions/${id}/reads`, { reads: [{ epc: tagged[2]?.epc ?? tagged[0].epc, readCount: 1, barcode: 'x'.repeat(121) }] })).statusCode).toBe(400);
     const unk = (await pool.query<{ read_count: number }>(`SELECT read_count FROM app.audit_results WHERE session_id = $1 AND epc = $2`, [id, stranger])).rows[0].read_count;
     expect(unk).toBe(3);
     expect((await pool.query(`SELECT 1 FROM app.audit_results WHERE session_id = $1 AND epc = $2`, [id, stranger])).rowCount).toBe(1);

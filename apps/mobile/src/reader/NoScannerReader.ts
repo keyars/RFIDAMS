@@ -12,6 +12,7 @@ export const noScannerReader: ReaderDriver = {
   claim: async () => false,
   release: async () => {},
   startInventory: async () => {},
+  scanBarcode: async () => null,
   stopInventory: async () => {},
   setPower: async () => {},
   onTags: none,

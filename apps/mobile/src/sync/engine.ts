@@ -6,6 +6,17 @@ import { useShell } from '../state/shellStore';
 import { clockOffset, getMeta, pullCursorStream, pullReplaceStream, purgeForBranch, setMeta, type Fetcher } from './pull';
 import { STEPS, type Step } from './steps';
 import { useSync, type SyncSettings } from './syncStore';
+import { pullMyAudits } from '../tasks/myAudits';
+import { readTasks } from '../tasks/load';
+import { tabOf } from '../tasks/model';
+
+/** The Tasks tab badge: tasks due today or late (plan 4.5). Counted from the saved rows, never guessed. */
+export async function refreshTaskBadge(db: Db) {
+  const s = useSync.getState().settings;
+  if (!s) return;
+  const rows = await readTasks(db, { today: s.today, timeZone: s.company.timeZone, branchId: s.branch?.id ?? null });
+  useShell.getState().patch({ newTaskCount: rows.filter((r) => { const t = tabOf(r, s.today); return t === 'today' || t === 'overdue'; }).length });
+}
 
 /**
  * Runs the branch download (M3 plan section 4). One run at a time. Gate steps first; the dashboard may open as soon
@@ -37,8 +48,13 @@ async function runStep(db: Db, fetch: Fetcher, step: Step, branchId: string, onR
     }
     case 'cursor':
       return (await pullCursorStream(db, fetch, step.stream, branchId, { onPage: onRows })).serverTime;
-    case 'replace':
-      return (await pullReplaceStream(db, fetch, step.path, branchId, step.keys)).serverTime;
+    case 'replace': {
+      const out = await pullReplaceStream(db, fetch, step.path, branchId, step.keys);
+      // The tasks reply also says how many assets are missing per place (the "Find missing" task)
+      if (out.extra.missingSummary) await saveSnapshot(db, 'missing-summary', branchId, out.extra.missingSummary);
+      if (step.id === 'tasks') { await pullMyAudits(db, fetch).catch(() => {}); await refreshTaskBadge(db).catch(() => {}); }
+      return out.serverTime;
+    }
     case 'summary': {
       for (const period of SNAPSHOT_PERIODS) await saveSnapshot(db, `summary:${period}`, branchId, await fetch('dashboard/summary', { period }));
       return null;

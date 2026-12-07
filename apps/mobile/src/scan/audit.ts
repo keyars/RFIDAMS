@@ -7,7 +7,7 @@ import { ALLOWED_ACTIONS, type AuditAction, type Counts, type Decision, type Ite
  * Every batch of reads is saved in one transaction before anything else, so a crash, a flat battery or a lock never loses a tag.
  * The lists and numbers are held in memory for speed and can always be rebuilt from the saved rows (`resume`).
  */
-type Rec = { epc: string; cls: ReadClass; assetId: string | null; home: string | null; first: number; last: number; rssi: number | null; reads: number };
+type Rec = { epc: string; cls: ReadClass; assetId: string | null; home: string | null; first: number; last: number; rssi: number | null; reads: number; barcode?: string | null };
 type Expected = { assetId: string; epc: string | null; home: string | null };
 export type StartOptions = { id: string; locationId: string; locationPath: string; locationName: string; taskId?: string | null; power?: number | null; readMode?: string | null; chosenBy?: string; branchId?: string | null; partial?: boolean; now: number };
 export type BatchResult = { fresh: Array<{ epc: string; cls: ReadClass }>; repeats: number; rejected: number; counts: Counts; /** Decisions thrown away because the item turned out to be something else (for example a missing asset that was then read). */ dropped: number };
@@ -57,8 +57,8 @@ export class AuditSession {
     const s = new AuditSession(db, id, h.location_id, h.location_path, h.location_name, h.task_id, !!h.partial, h.started_at);
     s.status = h.status; s.note = h.note ?? ''; s.placeConfirmed = !!h.place_confirmed; s.activeMs = h.active_ms ?? 0; s.resumedAt = h.resumed_at; s.lastNewAt = h.last_new_at; s.finishedAt = h.finished_at;
     for (const e of await db.all<{ asset_id: string; epc: string | null; home_location_id: string | null }>('SELECT asset_id, epc, home_location_id FROM scan_expected WHERE session_id = ?', [id])) s.expected.set(e.asset_id, { assetId: e.asset_id, epc: e.epc, home: e.home_location_id });
-    for (const r of await db.all<{ epc: string; class: ReadClass; asset_id: string | null; home_location_id: string | null; first_seen: number; last_seen: number; rssi: number | null; reads: number }>('SELECT * FROM scan_reads WHERE session_id = ?', [id])) {
-      s.recs.set(r.epc, { epc: r.epc, cls: r.class, assetId: r.asset_id, home: r.home_location_id, first: r.first_seen, last: r.last_seen, rssi: r.rssi, reads: r.reads });
+    for (const r of await db.all<{ epc: string; class: ReadClass; asset_id: string | null; home_location_id: string | null; first_seen: number; last_seen: number; rssi: number | null; reads: number; barcode?: string | null }>('SELECT * FROM scan_reads WHERE session_id = ?', [id])) {
+      s.recs.set(r.epc, { epc: r.epc, cls: r.class, assetId: r.asset_id, home: r.home_location_id, first: r.first_seen, last: r.last_seen, rssi: r.rssi, reads: r.reads, barcode: r.barcode ?? null });
       s.totalReads += r.reads;
       if (r.asset_id) s.seenAssets.add(r.asset_id);
     }
@@ -89,8 +89,8 @@ export class AuditSession {
 
   // ---- Reading -------------------------------------------------------------------------------------------------
   /** Takes one batch from the reader. A tag already seen only adds to its read count; a new one is recognised and saved. */
-  async ingest(batch: RawRead[], lookup: Lookup, now: number): Promise<BatchResult> {
-    if (this.status !== 'scanning') return { fresh: [], repeats: 0, rejected: 0, counts: this.counts(), dropped: 0 };
+  async ingest(batch: RawRead[], lookup: Lookup, now: number, opts: { force?: boolean; barcode?: string } = {}): Promise<BatchResult> {
+    if (this.status !== 'scanning' && !opts.force) return { fresh: [], repeats: 0, rejected: 0, counts: this.counts(), dropped: 0 };
     let rejected = 0;
     const merged = new Map<string, { rssi: number | null; n: number; at: number }>();
     for (const r of batch) {
@@ -114,7 +114,7 @@ export class AuditSession {
         touched.push(old); repeats++; this.totalReads += m.n;
         continue;
       }
-      const rec: Rec = { epc, cls: 'unknown', assetId: null, home: null, first: m.at, last: m.at, rssi: m.rssi, reads: m.n };
+      const rec: Rec = { epc, cls: 'unknown', assetId: null, home: null, first: m.at, last: m.at, rssi: m.rssi, reads: m.n, barcode: opts.barcode ?? null };
       const loc = lookup.locationTag(epc);
       const t = info.get(epc);
       if (loc) { rec.cls = 'location_tag'; rec.home = loc; if (loc === this.locationId) placeConfirmed = true; }
@@ -127,7 +127,7 @@ export class AuditSession {
     if (placeConfirmed) this.placeConfirmed = true;
     await this.db.transaction(async (tx) => {
       for (const r of touched) {
-        await tx.run('INSERT OR REPLACE INTO scan_reads (session_id, epc, class, asset_id, home_location_id, first_seen, last_seen, rssi, reads) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [this.id, r.epc, r.cls, r.assetId, r.home, r.first, r.last, r.rssi, r.reads]);
+        await tx.run('INSERT OR REPLACE INTO scan_reads (session_id, epc, class, asset_id, home_location_id, first_seen, last_seen, rssi, reads, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [this.id, r.epc, r.cls, r.assetId, r.home, r.first, r.last, r.rssi, r.reads, r.barcode ?? null]);
       }
       await tx.run('UPDATE scan_sessions SET last_new_at = ?, place_confirmed = ? WHERE id = ?', [this.lastNewAt, this.placeConfirmed ? 1 : 0, this.id]);
     });
@@ -272,8 +272,25 @@ export class AuditSession {
   report() {
     return { id: this.id, locationId: this.locationId, taskId: this.taskId, startedAt: this.startedAt, finishedAt: this.finishedAt, durationMs: this.activeMs, note: this.note, counts: this.counts(), placeConfirmed: this.placeConfirmed };
   }
-  reads(): Array<{ epc: string; rssi: number | null; count: number; at: number }> {
-    return [...this.recs.values()].map((r) => ({ epc: r.epc, rssi: r.rssi, count: r.reads, at: r.first }));
+  /** The decision on one item, if any (A-03 shows and edits its note). */
+  decisionOf(key: string): Decision | null { return this.decisions.get(key) ?? null; }
+
+  reads(): Array<{ epc: string; rssi: number | null; count: number; at: number; barcode?: string | null }> {
+    return [...this.recs.values()].map((r) => ({ epc: r.epc, rssi: r.rssi, count: r.reads, at: r.first, barcode: r.barcode ?? null }));
+  }
+
+  /**
+   * A-03: the asset is here but its tag did not answer, so the person read its barcode or QR. Counted as a read of the asset's
+   * own tag (that is what the server classifies), with the code kept as proof. Works while scanning, paused or on hold.
+   */
+  async markFoundByCode(assetId: string, code: string, lookup: Lookup, now = Date.now()): Promise<'ok' | 'no-tag' | 'not-expected' | 'already' | 'closed'> {
+    if (!['scanning', 'paused', 'on_hold'].includes(this.status)) return 'closed';
+    const e = this.expected.get(assetId);
+    if (!e) return 'not-expected';
+    if (!e.epc) return 'no-tag';
+    if (this.seenAssets.has(assetId)) return 'already';
+    await this.ingest([{ epc: e.epc, rssi: null, count: 1, at: now }], lookup, now, { force: true, barcode: code.trim().slice(0, 120) });
+    return 'ok';
   }
   /** True when submitting is allowed: finished, nothing pending. */
   canSubmit(confirmed: boolean): boolean { return this.status === 'on_hold' && confirmed && this.counts().pending === 0; }
