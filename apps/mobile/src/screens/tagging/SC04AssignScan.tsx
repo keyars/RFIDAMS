@@ -44,6 +44,7 @@ export function SC04AssignScan() {
     skipAsset,
     undoAsset,
     selectCurrent,
+    selectByBarcode,
     listByState,
   } = useTagRun(params.runId ?? null);
 
@@ -135,10 +136,14 @@ export function SC04AssignScan() {
     nav.replace('TA-05', { runId: run.id });
   };
 
-  // Simulator-only preview reads so the whole loop (good, weak, 2 tags, already used, wrong label) can be walked without a scanner
-  const sendPreview = (kind: 'good' | 'weak' | 'multi' | 'used' | 'other') => {
+  // Simulator-only preview reads so the whole loop (qr, good, weak, 2 tags, already used, wrong label) can be walked without a scanner
+  const sendPreview = (kind: 'qr' | 'good' | 'weak' | 'multi' | 'used' | 'other') => {
     const target = current ?? listByState('pending')[0];
     if (!target) return;
+    if (kind === 'qr') {
+      selectByBarcode(target.barcode ?? target.code);
+      return;
+    }
     const goodEpc = target.plannedEpc ?? `E280DEV${String(target.sequence).padStart(17, '0').slice(-17)}`;
     if (kind === 'good') void processReads([{ epc: goodEpc, rssi: -52 }], { fromPreview: true });
     if (kind === 'weak') void processReads([{ epc: goodEpc, rssi: -78 }], { fromPreview: true });
@@ -247,7 +252,7 @@ export function SC04AssignScan() {
         {__DEV__ ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
             <AppText size={11} weight={700} color={c.muted}>PREVIEW:</AppText>
-            {(['good', 'weak', 'multi', 'used', 'other'] as const).map((k) => (
+            {(['qr', 'good', 'weak', 'multi', 'used', 'other'] as const).map((k) => (
               <Pressable
                 key={k}
                 onPress={() => sendPreview(k)}

@@ -142,8 +142,13 @@ export function T02Task() {
         ['Offline', offline],
       ];
       case 'tagging': return [
-        ['Job', raw.job_code ?? '—'], ['Method', raw.method ? String(raw.method).replace(/_/g, ' ') : '—'], ['Place', extra.data?.scope || raw.location_name || 'Any place'],
-        ['To tag', `${int(Number(raw.target_count ?? 0))} assets`], ['Offline', t.locationId ? offline : '—'],
+        ['Job', raw.job_code ?? '—'],
+        ['Method', raw.method ? String(raw.method).replace(/_/g, ' ') : '—'],
+        ...(raw.batch_code ? [['Batch', String(raw.batch_code)] as [string, string]] : []),
+        ['Scope', raw.scope_label || extra.data?.scope || raw.location_name || 'Any place'],
+        ['To tag', `${int(Number(raw.target_count ?? 0))} assets`],
+        ['Skipped / Problems', `${int(Number(raw.skipped_count ?? 0))} skipped · ${int(Number(raw.problem_count ?? 0))} problem`],
+        ['Offline', t.locationId ? offline : '—'],
       ];
       case 'transfer': return [
         ['Transfer', raw.transfer_code ?? '—'], ['From', raw.from_branch_name ?? '—'], ['To', raw.to_branch_name ?? '—'], ['Assets', int(Number(raw.item_count ?? 0))],

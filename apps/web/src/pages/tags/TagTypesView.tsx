@@ -18,6 +18,7 @@ interface FormState {
   heightMm: string;
   chip: string;
   epcBits: string;
+  epcPrefixes: string;
   supportsLock: boolean;
   notes: string;
 }
@@ -31,6 +32,7 @@ const EMPTY: FormState = {
   heightMm: '20',
   chip: '',
   epcBits: '96',
+  epcPrefixes: '',
   supportsLock: true,
   notes: '',
 };
@@ -54,6 +56,7 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
       heightMm: String(t.heightMm),
       chip: t.chip ?? '',
       epcBits: String(t.epcBits),
+      epcPrefixes: (t.epcPrefixes ?? []).join(', '),
       supportsLock: t.supportsLock,
       notes: t.notes ?? '',
     });
@@ -74,11 +77,20 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
       supportsLock: form.supportsLock,
       notes: form.notes.trim() || null,
     };
+    const prefixes = form.epcPrefixes
+      .split(/[\s,]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
     try {
+      let targetId = form.id;
       if (form.id) {
         await tagsJson(`/api/masters/tag-types/${form.id}`, { method: 'PUT', body: payload });
       } else {
-        await tagsJson('/api/masters/tag-types', { body: payload });
+        const created = await tagsJson<{ id?: string; item?: { id?: string } }>('/api/masters/tag-types', { body: payload });
+        targetId = created.id ?? created.item?.id ?? null;
+      }
+      if (targetId && (lookups?.canManageTemplates || prefixes.length > 0)) {
+        await tagsJson(`/api/tags/tag-types/${targetId}/prefixes`, { method: 'PATCH', body: { epcPrefixes: prefixes } }).catch(() => {});
       }
       setNotice(`${form.id ? 'Updated' : 'Added'} tag type ${payload.name}.${form.id ? '' : ' Create a ZPL template for it before printing.'}`);
       setForm(null);
@@ -255,6 +267,15 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
               <input type="checkbox" checked={form.supportsLock} onChange={(e) => setForm({ ...form, supportsLock: e.target.checked })} />
               Supports EPC lock
+            </label>
+            <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
+              EPC prefixes (optional, hex, comma-separated — leave empty to skip automatic tag-type checks on handhelds)
+              <input
+                value={form.epcPrefixes}
+                placeholder="e.g. E280AA, E280AB"
+                onChange={(e) => setForm({ ...form, epcPrefixes: e.target.value })}
+                style={{ ...inputStyle, fontFamily: 'ui-monospace, Menlo, monospace' }}
+              />
             </label>
             <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
               Notes
