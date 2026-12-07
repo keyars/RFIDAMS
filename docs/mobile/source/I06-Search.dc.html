@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>I-06 Search</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="I01-Inventory.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Search assets</h1><span style="font-size: 13px; color: #4A5A78">ID, name, serial, custodian or tag</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+<div style="display: flex; gap: 8px">
+<div role="searchbox" aria-label="Search" style="flex: 1; height: 52px; border-radius: 14px; background: #FFFFFF; border: 2px solid #0284C7; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<span style="flex: 1; font-size: 16px; font-weight: 600; color: {{qfg}}">{{qText}}</span>
+<sc-if value="{{hasQ}}" hint-placeholder-val="{{true}}"><button type="button" aria-label="Clear" onClick="{{clear}}" style="width: 36px; height: 36px; border: 0; border-radius: 999px; background: #EEF1F6; color: #33415C; font-size: 16px">✕</button></sc-if>
+</div>
+<button type="button" onClick="{{scan}}" aria-label="Scan a tag to search" style="width: 64px; height: 52px; border: 0; border-radius: 14px; background: #FACC15; color: #0B1B3F; font: 800 13px Inter, sans-serif">Scan</button>
+</div>
+<sc-if value="{{scanning}}" hint-placeholder-val="{{false}}"><div style="padding: 10px 12px; border-radius: 12px; background: #0B1B3F; color: #FFFFFF; font-size: 13px; display: flex; justify-content: space-between; align-items: center"><span>Pull the trigger near the tag…</span><button type="button" onClick="{{gotTag}}" style="height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: #FACC15; color: #0B1B3F; font: 800 12px Inter, sans-serif">Tag read</button></div></sc-if>
+<sc-if value="{{hasQ}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #4A5A78"><span>{{resultNote}}</span><span>Offline data</span></div>
+<div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{results}}" as="r" hint-placeholder-count="4"><a href="I08-Asset.dc.html" style="display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; color: #0B1B3F"><span style="display: flex; justify-content: space-between"><span style="font-size: 12px; font-weight: 700; color: #1F5EFF">{{r.id}}</span><span style="font-size: 12px; font-weight: 700; color: {{r.sc}}">{{r.st}}</span></span><span style="font-size: 15px; font-weight: 700">{{r.t}}</span><span style="font-size: 12px; color: #4A5A78">{{r.where}} · matched {{r.m}}</span></a></sc-for>
+<div style="padding: 10px 12px; border-radius: 12px; background: #EEEDFB; color: #3730A3; font-size: 12px; line-height: 1.4">Only assets on this handheld are searched while offline. Online, results also come from other locations.</div>
+</div>
+</sc-if>
+<sc-if value="{{noQ}}" hint-placeholder-val="{{false}}">
+<div style="font-size: 13px; font-weight: 800; color: #4A5A78">RECENT SEARCHES</div>
+<sc-for list="{{recent}}" as="r" hint-placeholder-count="4"><button type="button" onClick="{{r.use}}" style="height: 48px; border: 0; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E8F0; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font: 600 15px Inter, sans-serif; color: #0B1B3F"><span>{{r.q}}</span><span style="color: #8E9BB8">↖</span></button></sc-for>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { q: 'dell 74', scanning: false }; }
+  renderVals() {
+    var self = this, st = this.state, q = st.q;
+    var R = {
+      'dell 74': [['AST-000412', 'Dell Latitude 7450', 'Floor 3 · IT Store', 'Found today', '#126B34', 'name'], ['AST-000413', 'Dell Latitude 7450', 'Floor 3 · IT Store', 'Found today', '#126B34', 'name'], ['AST-000439', 'Dell Latitude 7450', 'Floor 3 · IT Store', 'Misplaced', '#8A4B00', 'name'], ['AST-001174', 'Dell P2423 monitor', 'Floor 2 · Room 204', 'Seen 2 days ago', '#4A5A78', 'serial 74…']],
+      'EPC E280…0412': [['AST-000412', 'Dell Latitude 7450', 'Floor 3 · IT Store', 'Found today', '#126B34', 'RFID tag']],
+      'Ravi Menon': [['AST-000412', 'Dell Latitude 7450', 'Floor 3 · IT Store', 'Found today', '#126B34', 'custodian'], ['AST-002210', 'iPhone 15', 'With Ravi Menon', 'Checked out', '#A16207', 'custodian']],
+      'AST-0004': [['AST-000412', 'Dell Latitude 7450', 'Floor 3 · IT Store', 'Found today', '#126B34', 'asset ID'], ['AST-000427', 'Dell Latitude 5440', 'Floor 3 · IT Store', 'Not yet today', '#8A4B00', 'asset ID'], ['AST-000441', 'HP EliteBook 840', 'Floor 3 · IT Store', 'Missing', '#A61B1B', 'asset ID']],
+      'printer': [['AST-003302', 'HP LaserJet M404', 'Floor 1 · Reception', 'Seen 1 Dec', '#4A5A78', 'category']]
+    };
+    var res = (R[q] || []).map(function (r) { return { id: r[0], t: r[1], where: r[2], st: r[3], sc: r[4], m: r[5] }; });
+    var recent = ['Ravi Menon', 'AST-0004', 'printer', 'dell 74'].map(function (x) { return { q: x, use: function () { self.setState({ q: x }); } }; });
+    return { qText: q || 'Type or scan…', qfg: q ? '#0B1B3F' : '#8E9BB8', hasQ: !!q, noQ: !q, scanning: st.scanning,
+      clear: function () { self.setState({ q: '' }); }, scan: function () { self.setState({ scanning: true }); },
+      gotTag: function () { self.setState({ scanning: false, q: 'EPC E280…0412' }); },
+      resultNote: res.length + (res.length === 1 ? ' result' : ' results'), results: res, recent: recent };
+  }
+}
+</script>
+</body>
+</html>

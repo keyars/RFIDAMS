@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MO-02 Profile and branch</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="MO01-More.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Profile and branch</h1><span style="font-size: 13px; color: #4A5A78">Ravi Menon</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px"><span style="width: 56px; height: 56px; border-radius: 999px; background: #0284C7; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800">RM</span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 17px; font-weight: 800">Ravi Menon</span><span style="font-size: 12px; color: #4A5A78">EMP-1044 · Facilities</span><span style="align-self: flex-start; margin-top: 2px; padding: 2px 8px; border-radius: 999px; background: #EEF3FF; color: #1F4FD6; font-size: 11px; font-weight: 800">Auditor</span></span></div>
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">MY DETAILS</span>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden"><sc-for list="{{details}}" as="d" hint-placeholder-count="4"><div style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #EEF1F6; font-size: 13px"><span style="color: #4A5A78">{{d.k}}</span><span style="font-weight: 700; text-align: right">{{d.v}}</span></div></sc-for></div>
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHAT I CAN DO</span>
+<div style="flex: none; display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{rights}}" as="p" hint-placeholder-count="5"><span style="padding: 4px 10px; border-radius: 999px; background: {{p.bg}}; color: {{p.fg}}; font-size: 12px; font-weight: 700">{{p.t}}</span></sc-for></div>
+<span style="flex: none; font-size: 11px; color: #8E9BB8">Your admin changes your role and rights in the web admin.</span>
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">MY BRANCHES</span>
+<div style="flex: none; display: flex; flex-direction: column; gap: 6px" role="radiogroup" aria-label="Branch"><sc-for list="{{branches}}" as="o" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{o.on}}" onClick="{{o.pick}}" style="min-height: 48px; padding: 6px 10px; border-radius: 12px; border: 2px solid {{o.bd}}; background: {{o.bg}}; display: flex; align-items: center; gap: 10px; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F"><span style="width: 16px; height: 16px; border-radius: 999px; border: 2px solid {{o.rb}}; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{o.dot}}"></span></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">{{o.t}}</span><span style="font-size: 11px; color: #4A5A78">{{o.s}}</span></span></button></sc-for></div>
+<sc-if value="{{sheet}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11,27,63,0.45); display: flex; align-items: flex-end; z-index: 5"><div role="dialog" aria-label="{{sheetTitle}}" style="width: 100%; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 10px"><span style="font-size: 17px; font-weight: 800">{{sheetTitle}}</span><span style="font-size: 13px; color: #33415C; line-height: 1.45">{{sheetBody}}</span>
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 12px; background: #F5F7FB; font-size: 12px; color: #33415C"><span>• Scans waiting to upload: <b>{{waitingText}}</b></span><span>• Assets to download for {{toName}}: <b>{{toAssets}}</b></span><span>• Open tasks at {{fromName}} stay with you</span></div>
+<sc-if value="{{working}}" hint-placeholder-val="{{false}}"><div role="progressbar" aria-valuenow="{{pct}}" aria-valuemin="0" aria-valuemax="100" style="height: 8px; border-radius: 999px; background: #EEF1F6; overflow: hidden"><div style="height: 100%; width: {{pct}}%; background: #0284C7"></div></div><span style="font-size: 12px; font-weight: 700; color: #0369A1">{{stepText}}</span></sc-if>
+<div style="display: flex; gap: 8px"><button type="button" onClick="{{cancel}}" style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; font: 800 14px Inter, sans-serif; color: #0B1B3F">Cancel</button><button type="button" onClick="{{go}}" style="flex: 2; height: 48px; border-radius: 12px; border: 0; background: #0284C7; color: #FFFFFF; font: 800 14px Inter, sans-serif">{{goText}}</button></div>
+</div></div></sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); var self = this; this.state = { cur: 0, pick: 0, sheet: false, working: false, pct: 0 };
+    window.setInterval(function () { var s = self.state; if (!s.working) return; var p = Math.min(100, s.pct + 7); if (p >= 100) self.setState({ working: false, pct: 0, sheet: false, cur: s.pick }); else self.setState({ pct: p }); }, 300); }
+  renderVals() {
+    var self = this, st = this.state;
+    var B = [['Dubai HQ', 'Al Quoz · 11,042 assets · 4 floors', 11042], ['Sharjah DC', 'Industrial Area 6 · 3,418 assets · warehouse', 3418], ['Abu Dhabi Office', 'Al Reem Island · 1,906 assets · 2 floors', 1906]];
+    var branches = B.map(function (b, k) { var on = st.cur === k; return { t: b[0] + (on ? ' · current' : ''), s: b[1], on: on ? 'true' : 'false', bd: on ? '#0284C7' : '#E3E8F0', bg: on ? '#F0F8FD' : '#FFFFFF', rb: on ? '#0284C7' : '#A9B6CC', dot: on ? '#0284C7' : 'transparent', pick: function () { if (k !== st.cur) self.setState({ pick: k, sheet: true }); } }; });
+    var waiting = st.cur === 0 ? 1133 : 0, pct = st.pct;
+    return { branches: branches,
+      details: [{ k: 'Email', v: 'ravi.menon@gulfstarholding.ae' }, { k: 'Phone', v: '+971 50 418 2290' }, { k: 'Department', v: 'Facilities' }, { k: 'Signed in since', v: 'Today 07:52' }],
+      rights: [['Audit', 1], ['Tag assets', 1], ['Find', 1], ['Transfer', 1], ['Check out / in', 1], ['Move', 1], ['Maintenance', 0], ['Approve audits', 0]].map(function (r) { return { t: (r[1] ? '✓ ' : '✕ ') + r[0], bg: r[1] ? '#E7F6EC' : '#EEF1F6', fg: r[1] ? '#126B34' : '#8E9BB8' }; }),
+      sheet: st.sheet, sheetTitle: 'Switch to ' + B[st.pick][0] + '?', fromName: B[st.cur][0], toName: B[st.pick][0], toAssets: B[st.pick][2].toLocaleString('en-US'),
+      sheetBody: waiting ? 'Your waiting scans upload first, then the new branch downloads to this handheld. Keep the handheld on Wi-Fi.' : 'The new branch downloads to this handheld. Keep it on Wi-Fi.',
+      waitingText: waiting ? waiting.toLocaleString('en-US') + ' items' : 'none', working: st.working, pct: pct,
+      stepText: waiting && pct < 50 ? 'Uploading waiting scans… ' + Math.round(waiting * pct / 50).toLocaleString('en-US') + ' of ' + waiting.toLocaleString('en-US') : 'Downloading ' + B[st.pick][0] + '… ' + pct + '%',
+      goText: st.working ? 'Switching…' : (waiting ? 'Sync and switch' : 'Switch branch'),
+      cancel: function () { self.setState({ sheet: false, working: false, pct: 0 }); }, go: function () { if (!st.working) self.setState({ working: true, pct: 0 }); } };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>G-04 Trigger, sounds and vibration</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1000px; min-height: 780px; box-sizing: border-box; padding: 32px; background: #FFFFFF; font-family: Inter, system-ui, sans-serif; color: #0B1B3F; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 26px; font-weight: 800">G-04 · Trigger, sounds and vibration</h1>
+<p style="margin: 0; font-size: 15px; color: #4A5A78">One rule everywhere: the yellow trigger does the main scan action of the screen you are on. Each result has its own sound and buzz, so auditors can work without looking.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start">
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 800">What the trigger does</h2>
+<div style="border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<sc-for list="{{trig}}" as="t" hint-placeholder-count="7">
+<div style="display: flex; gap: 12px; padding: 11px 14px; border-top: 1px solid {{t.line}}; font-size: 14px"><span style="width: 150px; flex: none; font-weight: 700">{{t.where}}</span><span style="color: #33415C">{{t.what}}</span></div>
+</sc-for>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 800">Sound and vibration by result</h2>
+<div style="border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<sc-for list="{{fx}}" as="f" hint-placeholder-count="7">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid {{f.line}}">
+<span style="width: 10px; height: 34px; border-radius: 999px; background: {{f.hex}}; flex: none"></span>
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">{{f.name}}</span><span style="font-size: 12px; color: #4A5A78">{{f.sound}} · {{f.buzz}}</span></span>
+<span aria-hidden="true" style="width: 110px; height: 26px; display: flex; align-items: center; gap: 3px">
+<sc-for list="{{f.pulses}}" as="p" hint-placeholder-count="3"><span style="width: {{p.w}}; height: {{p.h}}; border-radius: 3px; background: {{f.hex}}"></span></sc-for>
+</span>
+</div>
+</sc-for>
+</div>
+</section>
+</div>
+
+<div style="display: flex; gap: 14px; padding: 14px 16px; border-radius: 14px; background: #F5F7FB; font-size: 14px; color: #33415C; line-height: 1.5">
+<span style="font-weight: 800; color: #0B1B3F; flex: none">Rules</span>
+<span>Each user can change volume and turn vibration off in Scanner settings; sounds can't be fully muted while an audit is running. The same tag never beeps twice in one session. Patterns stay the same across all screens.</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":780}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var t = [['Dashboard, Inventory, Tasks', 'Opens the Scan hub and starts reading'], ['Scan hub', 'Reads in the chosen mode (single or continuous)'], ['Live audit', 'Reads into the audit; counts update live'], ['Tag assign', 'Reads or writes the next tag in the list'], ['Signal finder', 'Tracks the one asset you are looking for'], ['Transfers, check-out, move', 'Adds scanned assets to the list'], ['Sign-in, lock, blocked screens', 'Off (a badge scan works on Sign in only)']];
+    var trig = t.map(function (x, i) { return { where: x[0], what: x[1], line: i ? '#EEF1F6' : 'transparent' }; });
+    function pulses(arr) { return arr.map(function (p) { return { w: p[0] + 'px', h: p[1] + 'px' }; }); }
+    var f = [
+      ['Found (expected asset)', 'Short high beep', '1 short buzz', '#16A34A', pulses([[10, 20]])],
+      ['Misplaced (belongs elsewhere)', 'High–low double beep', '2 short buzzes', '#CA8A04', pulses([[10, 22], [10, 14]])],
+      ['Unknown tag', 'Two low beeps', '1 long buzz', '#7C3AED', pulses([[10, 12], [10, 12], [34, 8]])],
+      ['Tag written / bound', 'Rising two tones', '1 short buzz', '#1F5EFF', pulses([[10, 12], [10, 22]])],
+      ['Error (write failed, wrong tag)', 'Long low tone', '3 short buzzes', '#DC2626', pulses([[40, 10], [8, 18], [8, 18], [8, 18]])],
+      ['Task finished', 'Three rising tones', '1 long buzz', '#0D9488', pulses([[10, 10], [10, 16], [10, 24], [30, 8]])],
+      ['Signal finder', 'Beeps faster as you get closer', 'Buzz at strongest point', '#DB2777', pulses([[4, 10], [4, 10], [4, 14], [4, 18], [4, 22], [4, 26]])]
+    ];
+    var fx = f.map(function (x, i) { return { name: x[0], sound: x[1], buzz: x[2], hex: x[3], pulses: x[4], line: i ? '#EEF1F6' : 'transparent' }; });
+    return { trig: trig, fx: fx };
+  }
+}
+</script>
+</body>
+</html>

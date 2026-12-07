@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SY-02 Upload queue</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SY01-SyncCenter.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Upload queue</h1><span style="font-size: 13px; color: #4A5A78">Everything waiting to reach the server</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{tabs}}" as="c" hint-placeholder-count="4"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="7"><div style="flex: none; padding: 8px 10px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column; gap: 5px; border-left: 4px solid {{r.bc}}">
+<div style="display: flex; align-items: center; gap: 8px"><span style="width: 30px; height: 30px; border-radius: 8px; background: {{r.tint}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="{{r.c}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}</span><span style="font-size: 11px; color: #4A5A78">{{r.s}}</span></span>
+<sc-if value="{{r.canRetry}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{r.retry}}" style="height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: #DC2626; color: #FFFFFF; font: 800 12px Inter, sans-serif">Retry</button></sc-if>
+<sc-if value="{{r.noRetry}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 800; color: {{r.sc}}; white-space: nowrap">{{r.st}}</span></sc-if>
+</div>
+<sc-if value="{{r.sending}}" hint-placeholder-val="{{false}}"><span style="height: 5px; border-radius: 999px; background: #E3E8F0"><span style="display: block; width: {{r.p}}; height: 5px; border-radius: 999px; background: #4338CA"></span></span></sc-if>
+<sc-if value="{{r.hasErr}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; color: #A61B1B">{{r.err}}</span></sc-if>
+</div></sc-for>
+
+</main>
+<footer style="flex: none; padding: 10px 16px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0"><button type="button" onClick="{{retryAll}}" style="width: 100%; height: 50px; border-radius: 14px; border: 0; background: #4338CA; color: #FFFFFF; font: 800 15px Inter, sans-serif">{{retryAllText}}</button></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 0, fixed: {} }; }
+  renderVals() {
+    var self = this, st = this.state;
+    function radio(list, sel, key, colour) { return list.map(function (o, k) { var on = sel === k; return { t: o[0], s: o[1] || '', on: on ? 'true' : 'false', bd: on ? colour : '#E3E8F0', bg: on ? '#FAFBFF' : '#FFFFFF', rb: on ? colour : '#A9B6CC', dot: on ? colour : 'transparent', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+    function chips(list, sel, key, colour, tint) { return list.map(function (c, k) { var on = sel === k; return { n: c, bg: on ? tint : '#FFFFFF', bd: on ? colour : '#D5DCE8', fg: on ? colour : '#33415C', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+
+    var IC = { audit: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9', scan: 'M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10', tag: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z', move: 'M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20', checkout: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6', camera: 'M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', issue: 'M12 8v5M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z' };
+    var CO = { audit: ['#16A34A', '#E7F6EC'], scan: ['#1F5EFF', '#EEF3FF'], tag: ['#7C3AED', '#F3EEFE'], move: ['#0D9488', '#E8F6F4'], checkout: ['#CA8A04', '#FCF6E6'], camera: ['#475569', '#EFF2F6'], issue: ['#DC2626', '#FDEEEE'] };
+    // [id, type, title, sub, state, progress, error]
+    var Q = [['q1', 'audit', 'Audit report · IT Store', '950 of 980 found · 1.2 MB · 18:56', 'sending', 64, ''], ['q2', 'scan', 'Tag reads · IT Store audit', '1,003 tags · 0.4 MB · 18:51', 'waiting', 0, ''], ['q3', 'camera', 'Photo · AST-000441', 'Audit item photo · 2.4 MB · 18:49', 'failed', 0, 'Upload stopped: Wi-Fi only is on and Wi-Fi dropped'], ['q4', 'tag', 'Tag bindings · PB-2041', '117 tags · 0.1 MB · 18:40', 'waiting', 0, ''], ['q5', 'move', 'Move · 5 assets to Room 304', '15:41', 'waiting', 0, ''], ['q6', 'issue', 'Issue report · AST-000412', 'Damaged · 1 photo · 2.1 MB · 12:10', 'failed', 0, 'Server said the photo was too large — it will be resized and sent again'], ['q7', 'checkout', 'Return · iPhone 15 from Omar Faris', 'Condition Good · 10:12', 'sent', 0, ''], ['q8', 'scan', 'Tag reads · Room 304 audit', '471 tags · 09:58', 'sent', 0, '']];
+    var keys = [null, 'waiting', 'failed', 'sent'];
+    var rows = Q.map(function (q) { var s = st.fixed[q[0]] ? 'waiting' : q[4]; return { q: q, s: s }; }).filter(function (x) { var k = keys[st.tab]; return !k || x.s === k || (k === 'waiting' && x.s === 'sending'); }).map(function (x) { var q = x.q, s = x.s, c = CO[q[1]];
+      var L = { sending: ['Sending ' + q[5] + '%', '#3730A3', '#4338CA'], waiting: [st.fixed[q[0]] ? 'Queued again' : 'Waiting', '#4A5A78', '#A9B6CC'], failed: ['Failed', '#A61B1B', '#DC2626'], sent: ['Sent ✓', '#126B34', '#16A34A'] }[s];
+      return { t: q[2], s: q[3], d: IC[q[1]], c: c[0], tint: c[1], st: L[0], sc: L[1], bc: L[2], sending: s === 'sending', p: q[5] + '%', hasErr: s === 'failed', err: q[6], canRetry: s === 'failed', noRetry: s !== 'failed',
+        retry: function () { var m = Object.assign({}, st.fixed); m[q[0]] = true; self.setState({ fixed: m }); } }; });
+    var failedLeft = Q.filter(function (q) { return q[4] === 'failed' && !st.fixed[q[0]]; }).length;
+    return { tabs: chips(['All 8', 'Waiting 4', 'Failed ' + failedLeft, 'Sent today 2'], st.tab, 'tab', '#3730A3', '#EEEDFB'), rows: rows,
+      retryAllText: failedLeft ? 'Retry ' + failedLeft + ' failed' : 'Nothing failed ✓', retryAll: function () { self.setState({ fixed: { q3: true, q6: true } }); } };
+  }
+}
+</script>
+</body>
+</html>

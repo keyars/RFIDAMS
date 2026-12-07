@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CO-01 Check out</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="T01-Tasks.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Check out</h1><span style="font-size: 13px; color: #4A5A78">Hand assets to a person</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<sc-if value="{{working}}" hint-placeholder-val="{{true}}">
+<div style="flex: none; display: flex; align-items: center; gap: 8px; margin-top: 2px"><span style="width: 22px; height: 22px; border-radius: 999px; background: {{s1bg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">{{s1mark}}</span><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHO IS TAKING IT</span></div>
+<sc-if value="{{noEmp}}" hint-placeholder-val="{{true}}"><div style="flex: none; display: flex; gap: 8px"><button type="button" onClick="{{scanBadge}}" style="flex: 1; height: 48px; border-radius: 12px; border: 0; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; justify-content: center; gap: 8px; font: 800 14px Inter, sans-serif"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan badge</button><button type="button" onClick="{{scanBadge}}" style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #0B1B3F; font: 800 14px Inter, sans-serif">Pick a person</button></div></sc-if>
+<sc-if value="{{hasEmp}}" hint-placeholder-val="{{false}}"><div style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px"><span style="width: 38px; height: 38px; border-radius: 999px; background: #CA8A04; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">OF</span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 800">Omar Faris · EMP-2208</span><span style="font-size: 12px; color: #4A5A78">IT Operations · badge read · 1 item already out</span></span></div></sc-if>
+<div style="flex: none; display: flex; align-items: center; gap: 8px; margin-top: 2px"><span style="width: 22px; height: 22px; border-radius: 999px; background: {{s2bg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">{{s2mark}}</span><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHAT IS GOING OUT</span></div>
+<sc-for list="{{items}}" as="a" hint-placeholder-count="2"><div style="flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">{{a.n}}</span><span style="font-size: 11px; color: #4A5A78">{{a.s}}</span></span><button type="button" aria-label="Remove" onClick="{{a.remove}}" style="width: 32px; height: 32px; border: 0; border-radius: 8px; background: #EEF1F6; color: #33415C; font-size: 14px">✕</button></div></sc-for>
+<button type="button" onClick="{{scanAsset}}" style="flex: none; height: 48px; border-radius: 12px; border: 0; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; justify-content: center; gap: 8px; font: 800 14px Inter, sans-serif"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>{{scanAssetText}}</button>
+<div style="flex: none; display: flex; align-items: center; gap: 8px; margin-top: 2px"><span style="width: 22px; height: 22px; border-radius: 999px; background: {{s3bg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">{{s3mark}}</span><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">DUE BACK</span></div>
+<div style="flex: none; display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{dues}}" as="c" hint-placeholder-count="5"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div>
+<div style="flex: none; display: flex; align-items: center; gap: 8px; margin-top: 2px"><span style="width: 22px; height: 22px; border-radius: 999px; background: {{s4bg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">{{s4mark}}</span><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">SIGNATURE</span></div>
+<button type="button" onClick="{{sign}}" aria-label="Signature pad" style="flex: none; height: 96px; border-radius: 12px; border: 2px dashed {{sigBd}}; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font: 600 13px Inter, sans-serif; color: #8E9BB8">
+<sc-if value="{{signed}}" hint-placeholder-val="{{false}}"><svg width="200" height="60" viewBox="0 0 200 60" aria-label="Signed"><path d="M10 40 C 30 10, 40 55, 60 30 S 90 15, 100 38 S 130 50, 140 22 S 170 30, 190 26" fill="none" stroke="#0B1B3F" stroke-width="2.5" stroke-linecap="round"></path></svg></sc-if>
+<sc-if value="{{unsigned}}" hint-placeholder-val="{{true}}"><span>Omar signs here</span></sc-if>
+</button>
+</sc-if>
+<sc-if value="{{finished}}" hint-placeholder-val="{{false}}"><div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 0 8px"><div style="width: 68px; height: 68px; border-radius: 999px; background: #E7F6EC; display: flex; align-items: center; justify-content: center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></div><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Checked out</span><span style="font-size: 14px; color: #4A5A78; line-height: 1.5">{{doneText}}</span></div></sc-if>
+</main>
+<footer style="flex: none; padding: 10px 16px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0">
+<sc-if value="{{working}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{submit}}" aria-disabled="{{disabled}}" style="width: 100%; height: 52px; border-radius: 14px; border: 0; background: {{subBg}}; color: #FFFFFF; font: 800 15px Inter, sans-serif">{{subText}}</button></sc-if>
+<sc-if value="{{finished}}" hint-placeholder-val="{{false}}"><a href="T01-Tasks.dc.html" style="height: 52px; border-radius: 14px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">Back to Tasks</a></sc-if>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { emp: false, n: 0, due: 2, signed: false, done: false }; }
+  renderVals() {
+    var self = this, st = this.state;
+    function radio(list, sel, key, colour) { return list.map(function (o, k) { var on = sel === k; return { t: o[0], s: o[1] || '', on: on ? 'true' : 'false', bd: on ? colour : '#E3E8F0', bg: on ? '#FAFBFF' : '#FFFFFF', rb: on ? colour : '#A9B6CC', dot: on ? colour : 'transparent', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+    function chips(list, sel, key, colour, tint) { return list.map(function (c, k) { var on = sel === k; return { n: c, bg: on ? tint : '#FFFFFF', bd: on ? colour : '#D5DCE8', fg: on ? colour : '#33415C', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+
+    function mark(n, ok, colour) { var o = {}; o['s' + n + 'bg'] = ok ? '#16A34A' : colour; o['s' + n + 'mark'] = ok ? '✓' : String(n); return o; }
+
+    var A = [['iPhone 15 · AST-002210', 'Floor 3 · IT Store · Good'], ['Dell Latitude 7450 · AST-000455', 'Floor 3 · IT Store · Good'], ['Logitech MX Keys · AST-001344', 'Floor 3 · IT Store · Good']];
+    var items = A.slice(0, st.n).map(function (a, i) { return { n: a[0], s: a[1], remove: function () { self.setState({ n: Math.max(0, st.n - 1) }); } }; });
+    var D = ['Today', '3 days', '1 week', '1 month', 'No date'];
+    var ready = st.emp && st.n > 0 && st.signed;
+    return Object.assign({ working: !st.done, finished: st.done, noEmp: !st.emp, hasEmp: st.emp, scanBadge: function () { self.setState({ emp: true }); },
+      items: items, scanAsset: function () { self.setState({ n: Math.min(3, st.n + 1) }); }, scanAssetText: st.n ? 'Scan another asset' : 'Scan assets',
+      dues: chips(D, st.due, 'due', '#8A6303', '#FCF6E6'), signed: st.signed, unsigned: !st.signed, sigBd: st.signed ? '#16A34A' : '#A9B6CC', sign: function () { self.setState({ signed: !st.signed }); },
+      disabled: ready ? 'false' : 'true', subBg: ready ? '#CA8A04' : '#E3CF8F', subText: 'Check out ' + st.n + (st.n === 1 ? ' asset' : ' assets'),
+      submit: function () { if (ready) self.setState({ done: true }); },
+      doneText: st.n + ' assets checked out to Omar Faris, due back ' + (D[st.due] === 'No date' ? 'with no date set' : 'in ' + D[st.due].toLowerCase()).replace('in today', 'today') + '. Saved here; syncs at the next upload.' },
+      mark(1, st.emp, '#CA8A04'), mark(2, st.n > 0, '#CA8A04'), mark(3, true, '#CA8A04'), mark(4, st.signed, '#CA8A04'));
+  }
+}
+</script>
+</body>
+</html>

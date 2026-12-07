@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>N-01 Notifications</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="D01-Dashboard.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Notifications</h1><span style="font-size: 13px; color: #4A5A78">Tap one to open it</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; display: flex; align-items: center; gap: 6px"><sc-for list="{{tabs}}" as="c" hint-placeholder-count="2"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for><span style="flex: 1"></span><button type="button" onClick="{{readAll}}" style="border: 0; background: transparent; font: 800 12px Inter, sans-serif; color: #1F5EFF">{{readAllText}}</button></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8"><sc-if value="{{r.head}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78; padding-top: 4px">{{r.t}}</span></sc-if><sc-if value="{{r.item}}" hint-placeholder-val="{{true}}"><a href="{{r.href}}" onClick="{{r.read}}" style="flex: none; display: flex; gap: 10px; padding: 10px; border-radius: 14px; background: {{r.bg}}; border: 1px solid {{r.bd}}; color: #0B1B3F">
+<span style="width: 36px; height: 36px; border-radius: 10px; background: {{r.tint}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{r.c}}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="display: flex; justify-content: space-between; gap: 6px"><span style="font-size: 14px; font-weight: 800">{{r.t}}</span><span style="font-size: 11px; color: #4A5A78; white-space: nowrap">{{r.time}}</span></span><span style="font-size: 12px; color: #33415C; line-height: 1.35">{{r.b}}</span><span style="font-size: 12px; font-weight: 800; color: {{r.c}}">{{r.cta}} ›</span></span>
+<sc-if value="{{r.unread}}" hint-placeholder-val="{{true}}"><span aria-label="Unread" style="width: 9px; height: 9px; border-radius: 999px; background: #1F5EFF; flex: none; margin-top: 4px"></span></sc-if>
+</a></sc-if></sc-for>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 0, read: {} }; }
+  renderVals() {
+    var self = this, st = this.state;
+    function radio(list, sel, key, colour) { return list.map(function (o, k) { var on = sel === k; return { t: o[0], s: o[1] || '', on: on ? 'true' : 'false', bd: on ? colour : '#E3E8F0', bg: on ? '#FAFBFF' : '#FFFFFF', rb: on ? colour : '#A9B6CC', dot: on ? colour : 'transparent', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+    function chips(list, sel, key, colour, tint) { return list.map(function (c, k) { var on = sel === k; return { n: c, bg: on ? tint : '#FFFFFF', bd: on ? colour : '#D5DCE8', fg: on ? colour : '#33415C', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+
+    var IC = {"task": "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01", "audit": "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9", "find": "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z", "transfer": "M7 7h13l-3-3M17 17H4l3 3", "update": "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3", "sync": "M23 4v6h-6M1 20v-6h6M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15", "checkout": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6"};
+    // [id, group, kind, colour, tint, title, body, time, cta, href, unread]
+    var N = [['n1', 'today', 'find', '#DC2626', '#FDEEEE', 'Watchlist hit · Epson projector', 'AST-000207 was read by CW-C72-022 in Floor 3 · Room 304 at 11:05. Missing for 52 days.', '11:06', 'Find it', 'SC08-Finder.dc.html', true],
+      ['n2', 'today', 'audit', '#DC2626', '#FDEEEE', 'Audit sent back · Room 309', 'Aisha Khan: Cabinet 4 was locked during the count. Please audit again.', '10:40', 'See comment and re-audit', 'A07-AuditStatus.dc.html', true],
+      ['n3', 'today', 'task', '#1F5EFF', '#EEF3FF', 'New task · Audit Room 304', 'Assigned to you by Aisha Khan · due today 17:00 · 486 assets.', '09:02', 'Open task', 'T02-TaskDetail.dc.html', true],
+      ['n4', 'today', 'sync', '#4338CA', '#EEEDFB', '2 sync conflicts', 'AST-000439 and AST-002210 were changed on the server while you were offline.', '08:47', 'Resolve', 'SY03-Conflicts.dc.html', false],
+      ['n5', 'earlier', 'transfer', '#EA580C', '#FEF1E9', 'Transfer arriving · TR-118', '12 assets from Sharjah DC are due at Floor 1 · Reception on Sun 6 Dec.', 'Yesterday', 'Prepare scan in', 'TR03-ScanIn.dc.html', false],
+      ['n6', 'earlier', 'update', '#475569', '#EFF2F6', 'App update ready · 1.5.0', 'Faster continuous reading and the new audit report. Installs when the handheld is idle.', 'Yesterday', 'See what is new', 'MO04-About.dc.html', false],
+      ['n7', 'earlier', 'checkout', '#CA8A04', '#FCF6E6', 'Return overdue · Jabra headset', 'AST-000436 with Priya Nair was due back on 1 Dec.', '2 Dec', 'Open check-in', 'CO02-CheckIn.dc.html', false],
+      ['n8', 'earlier', 'audit', '#16A34A', '#E7F6EC', 'Audit approved · Room 301', 'Aisha Khan approved your audit: 1,265 of 1,270 found (99.6%).', '30 Nov', 'View result', 'R03-SessionResult.dc.html', false]];
+    function isUnread(n) { return n[10] && !st.read[n[0]]; }
+    var vis = N.filter(function (n) { return st.tab === 0 || isUnread(n); }), rows = [];
+    ['today', 'earlier'].forEach(function (g) { var g2 = vis.filter(function (n) { return n[1] === g; }); if (!g2.length) return; rows.push({ head: true, item: false, t: g === 'today' ? 'TODAY' : 'EARLIER' });
+      g2.forEach(function (n) { var u = isUnread(n); rows.push({ head: false, item: true, t: n[5], b: n[6], time: n[7], cta: n[8], href: n[9], c: n[3], tint: n[4], d: IC[n[2]], unread: u, bg: u ? '#FFFFFF' : '#F9FAFC', bd: u ? '#C7D5FF' : '#E3E8F0', read: function () { var m = Object.assign({}, st.read); m[n[0]] = true; self.setState({ read: m }); } }); }); });
+    var unread = N.filter(isUnread).length;
+    return { tabs: chips(['All', 'Unread ' + unread], st.tab, 'tab', '#1F4FD6', '#EEF3FF'), rows: rows, readAllText: unread ? 'Mark all read' : 'All read ✓',
+      readAll: function () { var m = {}; N.forEach(function (n) { m[n[0]] = true; }); self.setState({ read: m }); } };
+  }
+}
+</script>
+</body>
+</html>

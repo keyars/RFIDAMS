@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R-07 My productivity</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="R01-Reports.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">My productivity</h1><span style="font-size: 13px; color: #4A5A78">Ravi Menon · weekends shown lighter</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; display: flex; gap: 6px"><span style="padding: 4px 10px; border-radius: 999px; background: #EEF3FF; color: #1F4FD6; font-size: 12px; font-weight: 800">Last 14 days</span><span style="padding: 4px 10px; border-radius: 999px; background: #FFFFFF; border: 1px solid #D5DCE8; color: #33415C; font-size: 12px; font-weight: 700">Dubai HQ</span></div>
+<div role="tablist" aria-label="Metric" style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: #E3E8F0"><sc-for list="{{metrics}}" as="t" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="height: 34px; border: 0; border-radius: 9px; background: {{t.bg}}; color: {{t.fg}}; font: 800 12px Inter, sans-serif">{{t.n}}</button></sc-for></div>
+<div style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px"><sc-for list="{{kpis}}" as="k" hint-placeholder-count="3"><div style="padding: 8px 10px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800; color: {{k.c}}">{{k.v}}</span><span style="font-size: 11px; color: #4A5A78; line-height: 1.25">{{k.k}}</span></div></sc-for></div>
+<div style="flex: none; padding: 10px 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<div style="display: flex; justify-content: space-between; margin-bottom: 4px"><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">{{chartTitle}}</span><span style="display: flex; align-items: center; gap: 4px; font-size: 11px; color: #4A5A78"><span style="width: 14px; border-top: 2px dashed #8E9BB8"></span>team average</span></div>
+<div style="position: relative; height: 160px; display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid #E3E8F0">
+<span style="position: absolute; left: 0; right: 0; bottom: {{avgPos}}; border-top: 2px dashed #8E9BB8"></span>
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="14"><div style="flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px"><span style="font-size: 9px; font-weight: 800; color: {{b.lc}}">{{b.label}}</span><span style="width: 100%; height: {{b.h}}; border-radius: 4px 4px 0 0; background: {{b.c}}"></span></div></sc-for>
+</div>
+<div style="display: flex; gap: 4px; padding-top: 3px"><sc-for list="{{bars}}" as="b" hint-placeholder-count="14"><span style="flex: 1; text-align: center; font-size: 9px; font-weight: 700; color: {{b.dc}}">{{b.d}}</span></sc-for></div>
+</div>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<sc-for list="{{week}}" as="w" hint-placeholder-count="2"><div style="display: flex; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid #EEF1F6; font-size: 13px"><span style="color: #4A5A78">{{w.k}}</span><span style="font-weight: 800">{{w.v}}</span></div></sc-for>
+</div>
+<div style="flex: none; display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8E9BB8; padding: 2px 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8E9BB8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg>View only · exports are on the web admin</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { m: 0 }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var DAYS = ['F', 'S', 'S', 'M', 'T', 'W', 'T', 'F', 'S', 'S', 'M', 'T', 'W', 'T'];
+    var DATES = ['20', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '1', '2', '3'];
+    var M = [
+      { n: 'Tags read', unit: 'k', data: [6.1, 0, 0, 7.8, 9.2, 5.4, 8.8, 7.1, 0, 0, 6.6, 10.4, 4.2, 9.8], avg: 6.0, fmt: function (v) { return v ? v.toFixed(1) + 'k' : ''; }, title: 'UNIQUE TAGS READ PER DAY (THOUSANDS)', total: '75.4k', mean: '7.5k', best: '10.4k · Tue 1 Dec', lastWeek: '38.3k', thisWeek: '31.0k', c: '#1F5EFF' },
+      { n: 'Audits', unit: '', data: [1, 0, 0, 2, 2, 1, 1, 2, 0, 0, 1, 2, 1, 2], avg: 1.1, fmt: function (v) { return v ? String(v) : ''; }, title: 'AUDIT SESSIONS SUBMITTED PER DAY', total: '15', mean: '1.5', best: '2 · five days', lastWeek: '8', thisWeek: '6', c: '#16A34A' },
+      { n: 'Tags bound', unit: '', data: [42, 0, 0, 88, 0, 64, 120, 35, 0, 0, 0, 96, 117, 18], avg: 41, fmt: function (v) { return v ? String(v) : ''; }, title: 'TAGS ASSIGNED TO ASSETS PER DAY', total: '580', mean: '58', best: '120 · Thu 26 Nov', lastWeek: '307', thisWeek: '231', c: '#7C3AED' }
+    ];
+    var m = M[st.m], mx = Math.max.apply(null, m.data);
+    var bars = m.data.map(function (v, i) { var wk = DAYS[i] === 'S' && (i === 1 || i === 2 || i === 8 || i === 9); var today = i === 13; return { h: v ? Math.max(4, Math.round(v / mx * 82)) + '%' : '0%', c: today ? m.c : v >= m.avg ? m.c : '#B9C6E4', label: m.fmt(v), lc: v ? '#33415C' : 'transparent', d: DAYS[i] + DATES[i], dc: today ? m.c : wk ? '#A9B6CC' : '#4A5A78' }; });
+    var metrics = M.map(function (x, k) { var on = st.m === k; return { n: x.n, sel: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? x.c : '#33415C', pick: function () { self.setState({ m: k }); } }; });
+    return { metrics: metrics, bars: bars, chartTitle: m.title, avgPos: (m.avg / mx * 82 * 1.6).toFixed(0) + 'px',
+      kpis: [[m.total, 'in 14 days', '#0B1B3F'], [m.mean, 'per working day', m.c], [m.best.split(' · ')[0], 'best · ' + m.best.split(' · ')[1], '#0B1B3F']].map(function (k) { return { v: k[0], k: k[1], c: k[2] }; }),
+      week: [['This week (Mon–Thu)', m.thisWeek], ['Last week (Mon–Fri)', m.lastWeek]].map(function (w) { return { k: w[0], v: w[1] }; }) };
+  }
+}
+</script>
+</body>
+</html>

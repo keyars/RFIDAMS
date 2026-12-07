@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TR-03 Scan in</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="TR01-Transfers.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Scan in · TR-118</h1><span style="font-size: 13px; color: #4A5A78">From Sharjah DC · 12 assets</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+<div style="flex: none; padding: 8px 12px; border-radius: 12px; background: #FEF1E9; color: #7C2D12; font-size: 12px; line-height: 1.4"><strong>Arriving transfer.</strong> Scan every asset you receive. Anything not scanned in is a discrepancy.</div>
+<sc-if value="{{working}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none">
+<div role="progressbar" aria-label="{{progressLabel}}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{pctNum}}" style="width: 160px; height: 160px; border-radius: 999px; background: conic-gradient({{arc}} 0 {{deg}}, #E3E8F0 {{deg}} 360deg); display: flex; align-items: center; justify-content: center; position: relative">
+<div style="width: 138px; height: 138px; border-radius: 999px; background: #F5F7FB; display: flex; align-items: center; justify-content: center">
+<button type="button" onClick="{{ringTap}}" aria-label="{{ringLabel}}" style="width: 122px; height: 122px; border: 0; padding: 0; border-radius: 999px; background: {{core}}; color: #0B1B3F; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; box-shadow: 0 8px 18px rgba(202, 138, 4, 0.28); font-family: Inter, sans-serif">
+<sc-if value="{{showLabel}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px; font-weight: 800; color: {{labelC}}">{{label}}</span></sc-if>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: {{bigSize}}; font-weight: 800; line-height: 1.05; color: #0B1B3F">{{big}}</span>
+<span style="font-size: 12px; font-weight: 700; color: #33415C">{{small}}</span>
+</button>
+</div>
+</div>
+<span style="font-size: 12px; color: #4A5A78; text-align: center">{{under}}</span>
+</div>
+<div role="tablist" aria-label="Status" style="display: flex; gap: 6px; flex: none">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="3"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="flex: 1; min-width: 0; height: 46px; padding: 0 8px; border-radius: 12px; border: 1px solid {{t.bd}}; background: {{t.bg}}; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; font-family: Inter, sans-serif"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 800; line-height: 1.1; color: {{t.vc}}">{{t.v}}</span><span style="font-size: 11px; font-weight: 700; color: {{t.fg}}; white-space: nowrap">{{t.n}}</span></button></sc-for>
+</div><div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; border-top: 3px solid {{tabC}}; padding-top: 6px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="4"><div style="flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; border-radius: 12px; background: {{r.bg}}; border: 1px solid #E3E8F0"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.n}}</span><span style="font-size: 11px; color: #4A5A78">{{r.s}}</span></span><sc-if value="{{r.hasAct}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{r.act}}" style="height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: {{r.abg}}; color: #FFFFFF; font: 800 12px Inter, sans-serif">{{r.actText}}</button></sc-if><sc-if value="{{r.done}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; font-weight: 800; color: #126B34">{{r.doneText}}</span></sc-if></div></sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 16px; text-align: center; font-size: 13px; color: #4A5A78">{{emptyText}}</div></sc-if>
+</div>
+<div style="display: flex; gap: 8px; flex: none">
+<button type="button" onClick="{{ringTap}}" style="flex: 1; height: 50px; border-radius: 14px; border: 0; background: {{pbg}}; color: #FFFFFF; font: 800 15px Inter, sans-serif">{{pauseText}}</button>
+<button type="button" onClick="{{finish}}" style="flex: 1; height: 50px; border-radius: 14px; border: 0; background: #EA580C; color: #FFFFFF; font: 800 15px Inter, sans-serif">Finish receiving</button>
+</div></sc-if>
+<sc-if value="{{confirming}}" hint-placeholder-val="{{false}}"><div style="flex: 1; display: flex; flex-direction: column; gap: 10px; justify-content: center">
+<div style="padding: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column; gap: 8px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">{{confTitle}}</span>
+<sc-for list="{{summary}}" as="s" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; font-size: 14px"><span style="color: #33415C">{{s.k}}</span><span style="font-weight: 800; color: {{s.c}}">{{s.v}}</span></div></sc-for>
+<span style="font-size: 12px; color: #4A5A78; line-height: 1.4">{{confNote}}</span></div>
+<div style="display: flex; gap: 8px"><button type="button" onClick="{{back}}" style="flex: 1; height: 52px; border-radius: 14px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #0B1B3F; font: 800 15px Inter, sans-serif">Keep scanning</button><button type="button" onClick="{{confirm}}" style="flex: 1; height: 52px; border-radius: 14px; border: 0; background: #EA580C; color: #FFFFFF; font: 800 15px Inter, sans-serif">Finish receiving</button></div>
+</div></sc-if>
+<sc-if value="{{finished}}" hint-placeholder-val="{{false}}"><div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 0 8px"><div style="width: 68px; height: 68px; border-radius: 999px; background: #E7F6EC; display: flex; align-items: center; justify-content: center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></div><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Received</span><span style="font-size: 14px; color: #4A5A78; line-height: 1.5">{{doneGot}} assets received into Floor 1 · Reception. {{doneLeft}} not received — flagged as a discrepancy.</span></div><a href="TR01-Transfers.dc.html" style="flex: none; height: 52px; border-radius: 14px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">Back to transfers</a></sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { phase: 'idle', n: 0, tab: 'ok', added: {} };
+    var self = this;
+    if (typeof window !== 'undefined') {
+      this._timer = window.setInterval(function () { var s = self.state; if (s.phase === 'scanning' && s.n < 1) self.setState({ n: Math.min(1, Math.round((s.n + 0.05) * 100) / 100) }); }, 450);
+    }
+  }
+  renderVals() {
+    var self = this, st = this.state, f = st.n, ph = st.phase, idle = ph === 'idle', scanning = ph === 'scanning';
+    var C = { total: 12, max: 10 / 12, extra: 1, unit: 'received', okLabel: 'Received', leftLabel: 'Not received', leftNote: 'not received yet', canAdd: false, extraNote: 'Flagged',
+      pool: ['Dell OptiPlex 7010', 'Dell P2423 monitor', 'Zebra ZT411 printer', 'Cisco IP phone 8841'],
+      extras: [['Dell dock WD19 · AST-000502', 'Not on TR-118 · was missing in Dubai HQ']],
+      hint: 'Scan the assets as you unpack them', confTitle: 'Finish receiving TR-118?', confNoteLeft: '{n} assets were not received. They are flagged as a discrepancy for the admin team.', confNoteOk: 'Everything arrived.' };
+    var got = Math.round(C.total * C.max * f), left = C.total - got, extra = Math.round(C.extra * f);
+    var POOL = C.pool;
+    function item(i) { var p = POOL[i % POOL.length]; return [p, 'AST-' + String(3100 + i).padStart(6, '0')]; }
+    var rows = [], tabC = '#16A34A';
+    if (st.tab === 'ok') { for (var i = got - 1; i >= 0 && rows.length < 30; i--) { var a = item(i); rows.push({ n: a[0], s: a[1] + (i === got - 1 && scanning ? ' · just now' : ''), bg: i === got - 1 && scanning ? '#F1FBF4' : '#FFFFFF', hasAct: false, done: false }); } }
+    else if (st.tab === 'left') { tabC = '#DC2626'; for (var j = got; j < C.total && rows.length < 30; j++) { var b = item(j); rows.push({ n: b[0], s: b[1] + ' · ' + C.leftNote, bg: '#FFFFFF', hasAct: false, done: false }); } }
+    else { tabC = '#7C3AED'; C.extras.slice(0, extra).forEach(function (x, k) { var on = st.added[k]; rows.push({ n: x[0], s: x[1], bg: '#FFFFFF', hasAct: !on && C.canAdd, actText: 'Add', abg: '#7C3AED', act: function () { var m = Object.assign({}, self.state.added); m[k] = true; self.setState({ added: m }); }, done: !!on || !C.canAdd, doneText: on ? 'Added ✓' : C.extraNote }); }); }
+    var addedN = Object.keys(st.added).length;
+    var defs = [['ok', C.okLabel, got + addedN, '#16A34A', '#E7F6EC', '#126B34'], ['left', C.leftLabel, left, '#DC2626', '#FDEEEE', '#A61B1B'], ['extra', 'Extra', extra, '#7C3AED', '#F3EEFE', '#6D28D9']];
+    var tabs = defs.map(function (d) { var on = st.tab === d[0]; return { n: d[1], v: idle ? '—' : d[2], sel: on ? 'true' : 'false', bg: on ? d[4] : '#FFFFFF', bd: on ? d[3] : '#E3E8F0', fg: on ? d[5] : '#4A5A78', vc: on ? d[5] : '#0B1B3F', pick: function () { self.setState({ tab: d[0] }); } }; });
+    var pct = Math.round(got / C.total * 100);
+    return {
+      working: ph === 'idle' || ph === 'scanning' || ph === 'paused', confirming: ph === 'confirm', finished: ph === 'done',
+      ringTap: function () { if (idle) self.setState({ phase: 'scanning' }); else if (scanning) self.setState({ phase: 'paused' }); else self.setState({ phase: 'scanning' }); },
+      pctNum: pct, progressLabel: got + ' of ' + C.total, ringLabel: idle ? 'Start scanning' : scanning ? 'Pause' : 'Resume',
+      arc: ph === 'paused' && f < 1 ? '#CA8A04' : '#EA580C', deg: idle ? '0deg' : Math.round(pct * 3.6) + 'deg', core: '#FACC15',
+      showLabel: !idle, label: f >= 1 ? 'Complete' : scanning ? 'Scanning…' : 'Paused', labelC: f >= 1 ? '#126B34' : scanning ? '#1F4FD6' : '#8A4B00',
+      big: idle ? 'Start' : pct + '%', bigSize: idle ? '28px' : '30px', small: idle ? 'Tap or pull trigger' : got + ' / ' + C.total + ' ' + C.unit,
+      under: idle ? C.hint : (scanning ? 'Reading… ' : '') + (got + extra) + ' tags read',
+      tabs: tabs, tabC: idle ? '#E3E8F0' : tabC, rows: idle ? [] : rows, empty: idle || rows.length === 0, emptyText: idle ? 'Tap Start and walk past the assets.' : 'Nothing here.',
+      pauseText: idle ? 'Start' : scanning ? 'Pause' : 'Resume', pbg: scanning ? '#0B1B3F' : '#1F5EFF',
+      finish: function () { self.setState({ phase: 'confirm' }); }, back: function () { self.setState({ phase: 'paused' }); }, confirm: function () { self.setState({ phase: 'done' }); },
+      confTitle: C.confTitle, confNote: left ? C.confNoteLeft.replace('{n}', left) : C.confNoteOk,
+      summary: [[C.okLabel, got + addedN, '#126B34'], [C.leftLabel, left, left ? '#A61B1B' : '#126B34'], ['Extra', extra, '#6D28D9']].map(function (s) { return { k: s[0], v: s[1], c: s[2] }; }),
+      doneGot: got + addedN, doneLeft: left
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "seed:dev-auth": "tsx src/seed-dev-auth.ts",
+    "dev:enrol-code": "tsx src/dev-enrol-code.ts",
     "seed:audit-history": "tsx src/seed-audit-history.ts",
     "sim:handheld": "tsx src/sim-handheld.ts",
     "typecheck": "tsc --noEmit",

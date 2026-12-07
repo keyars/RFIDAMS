@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R-03 Audit session result</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="R02-AuditHistory.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Audit result · IT Store</h1><span style="font-size: 13px; color: #4A5A78">Thu 3 Dec 2026 · Floor 3 · IT Store</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; padding: 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; align-items: center; gap: 14px">
+<div style="width: 104px; height: 104px; border-radius: 999px; background: conic-gradient(#16A34A 0 349deg, #DC2626 349deg 360deg); display: flex; align-items: center; justify-content: center; flex: none"><div style="width: 78px; height: 78px; border-radius: 999px; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">96.9%</span><span style="font-size: 10px; color: #4A5A78">found</span></div></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{legend}}" as="l" hint-placeholder-count="3"><div style="display: flex; align-items: center; gap: 6px; font-size: 13px"><span style="width: 10px; height: 10px; border-radius: 3px; background: {{l.c}}"></span><span style="flex: 1; color: #33415C">{{l.k}}</span><span style="font-weight: 800">{{l.v}}</span></div></sc-for>
+</div></div>
+<div style="flex: none; padding: 10px 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between"><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">EXTRA TAGS READ · 23</span><span style="font-size: 11px; color: #4A5A78">not in the expected list</span></div>
+<div style="display: flex; height: 14px; border-radius: 999px; overflow: hidden"><sc-for list="{{extras}}" as="e" hint-placeholder-count="3"><span style="width: {{e.w}}; background: {{e.c}}"></span></sc-for></div>
+<div style="display: flex; gap: 12px; flex-wrap: wrap"><sc-for list="{{extras}}" as="e" hint-placeholder-count="3"><span style="display: flex; align-items: center; gap: 4px; font-size: 12px"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{e.c}}"></span>{{e.k}} <strong>{{e.v}}</strong></span></sc-for></div>
+</div>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<div style="display: grid; grid-template-columns: 1fr 64px 56px 52px; gap: 6px; padding: 7px 10px; border-bottom: 1px solid #E3E8F0; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78"><span>BY CATEGORY</span><span style="text-align: right">EXPECTED</span><span style="text-align: right">FOUND</span><span style="text-align: right">%</span></div>
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="5"><div style="display: grid; grid-template-columns: 1fr 64px 56px 52px; gap: 6px; padding: 6px 10px; border-bottom: 1px solid #EEF1F6; font-size: 12px"><span style="font-weight: 700">{{c.n}}</span><span style="text-align: right; color: #4A5A78">{{c.e}}</span><span style="text-align: right">{{c.f}}</span><span style="text-align: right; font-weight: 800; color: {{c.pc}}">{{c.p}}</span></div></sc-for>
+</div>
+<div style="flex: none; display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{tabs}}" as="c" hint-placeholder-count="4"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<sc-for list="{{items}}" as="r" hint-placeholder-count="4"><div style="display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid #EEF1F6"><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 13px; font-weight: 700">{{r.n}}</span><span style="font-size: 11px; color: #4A5A78">{{r.s}}</span></span><span style="font-size: 12px; font-weight: 800; color: {{r.c}}; text-align: right">{{r.v}}</span></div></sc-for>
+</div>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<sc-for list="{{meta}}" as="m" hint-placeholder-count="5"><div style="display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; border-bottom: 1px solid #EEF1F6; font-size: 12px"><span style="color: #4A5A78">{{m.k}}</span><span style="font-weight: 700; text-align: right">{{m.v}}</span></div></sc-for>
+</div>
+<div style="flex: none; display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8E9BB8; padding: 2px 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8E9BB8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg>View only · exports are on the web admin</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 0 }; }
+  renderVals() {
+    var self = this, st = this.state;
+    function radio(list, sel, key, colour) { return list.map(function (o, k) { var on = sel === k; return { t: o[0], s: o[1] || '', on: on ? 'true' : 'false', bd: on ? colour : '#E3E8F0', bg: on ? '#FAFBFF' : '#FFFFFF', rb: on ? colour : '#A9B6CC', dot: on ? colour : 'transparent', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+    function chips(list, sel, key, colour, tint) { return list.map(function (c, k) { var on = sel === k; return { n: c, bg: on ? tint : '#FFFFFF', bd: on ? colour : '#D5DCE8', fg: on ? colour : '#33415C', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+
+    var legend = [['Expected', '980', '#CBD3E1'], ['Found', '950', '#16A34A'], ['Missing', '30', '#DC2626']].map(function (l) { return { k: l[0], v: l[1], c: l[2] }; });
+    var extras = [['Unknown', 10, '#7C3AED'], ['From lost', 8, '#0D9488'], ['Misplaced', 5, '#CA8A04']].map(function (e) { return { k: e[0], v: e[1], c: e[2], w: (e[1] / 23 * 100).toFixed(1) + '%' }; });
+    var cats = [['Laptops', 412, 405], ['Monitors', 305, 298], ['Docks', 122, 118], ['Phones', 67, 64], ['Other IT', 74, 65]].map(function (c) { var p = c[2] / c[1] * 100; return { n: c[0], e: c[1], f: c[2], p: p.toFixed(1) + '%', pc: p >= 98 ? '#126B34' : p >= 95 ? '#8A4B00' : '#A61B1B' }; });
+    var L = [
+      [['HP EliteBook 840 · AST-000441', 'Cabinet 2 · last seen 24 Nov', 'AED 4,850'], ['Dell P2423 monitor · AST-000468', 'Cabinet 3 · last seen 17 Nov', 'AED 1,150'], ['Cisco IP phone · AST-000470', 'Shelf A · last seen 10 Nov', 'AED 980'], ['Dell dock WD19 · AST-000502', 'Cabinet 1 · never seen', 'AED 890']],
+      [['Dell Latitude 7450 · AST-000439', 'Home Room 304 → moved here', 'Moved'], ['Dell P2423 · AST-001174', 'Home Room 204 → flagged', 'Flagged'], ['Office chair · AST-002010', 'Home Room 210 → moved here', 'Moved']],
+      [['E280 1160 …9A1C', 'Linked to AST-000519', 'Assigned'], ['TG-004218', 'New asset AST-002481', 'New asset'], ['E280 1160 …9B02', 'Linked to AST-000522', 'Assigned']],
+      [['Epson projector · AST-000207', 'Lost since 12 Oct', 'Found'], ['Dell dock WD19 · AST-000388', 'Missing since 3 Nov', 'Found'], ['Jabra headset · AST-000436', 'Lost since 1 Sep · home Room 309', 'Misplaced']]
+    ];
+    var C = ['#A61B1B', '#8A4B00', '#6D28D9', '#0B6E66'];
+    return { legend: legend, extras: extras, cats: cats, tabs: chips(['Missing 30', 'Misplaced 5', 'Unknown 10', 'From lost 8'], st.tab, 'tab', '#1F4FD6', '#EEF3FF'),
+      items: L[st.tab].map(function (r) { return { n: r[0], s: r[1], v: r[2], c: C[st.tab] }; }),
+      meta: [['Auditor', 'Ravi Menon · CW-C72-014'], ['Started · finished', '10:02 – 18:51 · 2:08 scanning'], ['Tags read', '1,003 unique · 9,840 reads'], ['Submitted', '18:56 · waiting for approval'], ['Missing value', 'AED 98,600']].map(function (m) { return { k: m[0], v: m[1] }; }) };
+  }
+}
+</script>
+</body>
+</html>

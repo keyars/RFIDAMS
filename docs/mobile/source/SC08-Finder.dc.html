@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SC-08 Signal finder</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SC01-Scan.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Find asset</h1><span style="font-size: 13px; color: #4A5A78">Signal finder · walk and watch the meter</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+<div role="tablist" aria-label="Find" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: #E3E8F0">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="2"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="height: 38px; border: 0; border-radius: 10px; background: {{t.bg}}; color: {{t.fg}}; font: 800 13px Inter, sans-serif">{{t.n}}</button></sc-for>
+</div>
+<sc-if value="{{one}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; padding: 8px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E8F0"><span style="font-size: 12px; font-weight: 700; color: #1F5EFF">AST-000441 · missing 2 audits</span><span style="font-size: 15px; font-weight: 800">HP EliteBook 840</span></div>
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
+<div style="position: relative; width: 180px; height: 180px; border-radius: 999px; background: conic-gradient({{mc}} 0 {{deg}}, #E3E8F0 {{deg}} 360deg); display: flex; align-items: center; justify-content: center">
+<div style="width: 140px; height: 140px; border-radius: 999px; background: #FFFFFF; display: flex; flex-direction: column; align-items: center; justify-content: center"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 40px; font-weight: 800; color: {{mc}}">{{pct}}</span><span style="font-size: 13px; color: #4A5A78">{{dbm}}</span></div>
+</div>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; color: {{mc}}">{{word}}</span>
+<span style="font-size: 12px; color: #4A5A78">Beeps get faster as you get closer · {{beeps}}</span>
+</div>
+<div style="display: flex; gap: 8px">
+<button type="button" onClick="{{farther}}" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #33415C; font: 700 13px Inter, sans-serif">Preview: farther</button>
+<button type="button" onClick="{{closer}}" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #33415C; font: 700 13px Inter, sans-serif">Preview: closer</button>
+<button type="button" aria-pressed="{{soundOn}}" onClick="{{sound}}" style="width: 64px; height: 44px; border-radius: 12px; border: 0; background: #0B1B3F; color: #FFFFFF; font: 800 12px Inter, sans-serif">{{soundText}}</button>
+</div>
+<div style="display: flex; gap: 8px"><a href="F03-FoundResult.dc.html" style="flex: 1; height: 52px; border-radius: 14px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #A61B1B; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">Not found here</a><a href="F03-FoundResult.dc.html" style="flex: 1; height: 52px; border-radius: 14px; background: #16A34A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">I found it</a></div>
+</sc-if>
+<sc-if value="{{many}}" hint-placeholder-val="{{false}}">
+<div style="padding: 8px 12px; border-radius: 12px; background: #E8F6F4; color: #0B6E66; font-size: 13px">Hunting 8 missing assets in IT Store. Any one that answers moves to the top.</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{list}}" as="l" hint-placeholder-count="6"><div style="display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid {{l.bd}}">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 12px; font-weight: 700; color: #1F5EFF">{{l.id}}</span><span style="font-size: 14px; font-weight: 700">{{l.n}}</span></span>
+<span style="width: 70px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px"><span style="width: 64px; height: 6px; border-radius: 999px; background: #E3E8F0"><span style="display: block; width: {{l.p}}; height: 6px; border-radius: 999px; background: {{l.c}}"></span></span><span style="font-size: 11px; font-weight: 800; color: {{l.c}}">{{l.s}}</span></span>
+</div></sc-for>
+</div>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'one', lvl: 62, sound: true, found: false }; }
+  renderVals() {
+    var self = this, st = this.state, l = st.lvl;
+    var mc = l >= 80 ? '#16A34A' : l >= 45 ? '#CA8A04' : l > 0 ? '#DC2626' : '#8E9BB8';
+    var word = l >= 80 ? 'Very close — check here' : l >= 45 ? 'Getting closer' : l > 0 ? 'Far' : 'No signal';
+    var tabs = [['one', 'One asset'], ['many', 'List · 8 missing']].map(function (t) { var on = st.tab === t[0]; return { n: t[1], sel: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#0B6E66' : '#33415C', pick: function () { self.setState({ tab: t[0] }); } }; });
+    var L = [['AST-000441', 'HP EliteBook 840', 71], ['AST-000468', 'Dell P2423 monitor', 38], ['AST-000470', 'Cisco IP phone', 12], ['AST-000483', 'HP EliteBook 840', 0], ['AST-000490', 'Logitech webcam', 0], ['AST-000502', 'Dell dock WD19', 0]];
+    var list = L.map(function (x) { var c = x[2] >= 60 ? '#16A34A' : x[2] >= 30 ? '#CA8A04' : x[2] > 0 ? '#DC2626' : '#8E9BB8'; return { id: x[0], n: x[1], p: x[2] + '%', c: c, s: x[2] ? x[2] + '%' : 'not heard', bd: x[2] >= 60 ? '#16A34A' : '#E3E8F0' }; });
+    return { tabs: tabs, one: st.tab === 'one', many: st.tab === 'many', list: list, mc: mc, deg: Math.round(l * 3.6) + 'deg', pct: l + '%', dbm: l ? Math.round(-80 + l * 0.45) + ' dBm' : '—', word: st.found ? 'Marked as found' : word,
+      beeps: st.sound ? (l >= 80 ? 'fast' : l >= 45 ? 'medium' : 'slow') : 'sound off', soundOn: st.sound ? 'true' : 'false', soundText: st.sound ? 'Sound on' : 'Muted',
+      farther: function () { self.setState({ lvl: Math.max(0, l - 20), found: false }); }, closer: function () { self.setState({ lvl: Math.min(100, l + 20) }); },
+      sound: function () { self.setState({ sound: !st.sound }); }, found: function () { self.setState({ found: true }); },
+      foundText: st.found ? 'Found ✓ · saved for sync' : 'I found it', fbg: st.found ? '#126B34' : '#16A34A' };
+  }
+}
+</script>
+</body>
+</html>

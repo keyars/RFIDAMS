@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TR-01 Transfers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="T01-Tasks.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Transfers</h1><span style="font-size: 13px; color: #4A5A78">Dubai HQ</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+<div role="tablist" aria-label="Direction" style="flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: #E3E8F0">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="2"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="height: 38px; border: 0; border-radius: 10px; background: {{t.bg}}; color: {{t.fg}}; font: 800 14px Inter, sans-serif">{{t.n}}</button></sc-for>
+</div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="3"><div style="flex: none; padding: 10px 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 12px; font-weight: 800; color: #B4440A">{{r.code}}</span><span style="padding: 1px 8px; border-radius: 999px; background: {{r.bg}}; color: {{r.fg}}; font-size: 11px; font-weight: 800">{{r.st}}</span></div>
+<span style="font-size: 15px; font-weight: 800">{{r.route}}</span>
+<div style="display: flex; align-items: center; gap: 8px"><span style="flex: 1; height: 6px; border-radius: 999px; background: #E3E8F0"><span style="display: block; width: {{r.pct}}; height: 6px; border-radius: 999px; background: #EA580C"></span></span><span style="font-size: 12px; font-weight: 800">{{r.count}}</span></div>
+<span style="font-size: 12px; color: #4A5A78">{{r.meta}}</span>
+<sc-if value="{{r.hasAct}}" hint-placeholder-val="{{true}}"><a href="{{r.href}}" style="height: 40px; border-radius: 10px; background: #EA580C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">{{r.act}}</a></sc-if>
+</div></sc-for>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'out' }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var D = { out: [['TR-121', 'Dubai HQ → Abu Dhabi', 'Approved · ready to scan out', 0, 48, 'Needed by 5 Dec · requested by Aisha Khan', 'Scan out', 'TR02-ScanOut.dc.html', '#FEF1E9', '#B4440A', 'scanned'],
+                 ['TR-119', 'Dubai HQ → Sharjah DC', 'In transit', 20, 20, 'Dispatched 1 Dec by Ravi Menon', '', '', '#EEF3FF', '#1F4FD6', 'dispatched']],
+              in: [['TR-118', 'Sharjah DC → Dubai HQ', 'In transit · arriving', 0, 12, 'Dispatched 2 Dec · to Floor 1 · Reception', 'Scan in', 'TR03-ScanIn.dc.html', '#FEF1E9', '#B4440A', 'received'],
+                   ['TR-115', 'Abu Dhabi → Dubai HQ', 'Received · 1 discrepancy', 7, 8, 'Received 27 Nov · 1 not received', '', '', '#FEF6E0', '#8A4B00', 'received']] };
+    var tabs = [['out', 'Outgoing · 2'], ['in', 'Incoming · 2']].map(function (t) { var on = st.tab === t[0]; return { n: t[1], sel: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#B4440A' : '#33415C', pick: function () { self.setState({ tab: t[0] }); } }; });
+    var rows = D[st.tab].map(function (d) { return { code: d[0], route: d[1], st: d[2], count: d[3] + ' of ' + d[4] + ' ' + d[10], pct: Math.round(d[3] / d[4] * 100) + '%', meta: d[5], act: d[6], hasAct: !!d[6], href: d[7], bg: d[8], fg: d[9] }; });
+    return { tabs: tabs, rows: rows };
+  }
+}
+</script>
+</body>
+</html>

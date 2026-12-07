@@ -120,6 +120,48 @@ The handheld fetches; nothing is pushed. Call `GET /api/handheld/notifications` 
 
 Request bodies are defined by the schemas at the top of each `apps/api/src/routes/handheld-*.ts` file.
 
+### 7.2 Download streams (sync) and dashboard numbers
+
+All need the signature and sign-in. Every route takes `?branch=<id>` (the branch the person chose in S-06; default is the handheld's own branch; a branch the person may not use answers `403`). Row security applies.
+
+**Cursor streams** (`GET sync/{stream}?cursor=&limit=`): `categories`, `sub-categories`, `lookup-values`, `tag-types`, `employees`, `locations`, `assets`, `asset-tags`, `missing`.
+
+```json
+{ "rows": [ { "id": "…", "…": "…", "removed": false } ], "nextCursor": "opaque", "hasMore": false, "pageSize": 500, "serverTime": "2026-12-06T16:50:00.000Z" }
+```
+
+- Order is `(updated_at, id)`. Send `nextCursor` back as `cursor`. When `hasMore` is true ask again at once. Save the cursor in the same transaction as the rows.
+- The server decides `pageSize`; `limit` can only ask for fewer. A damaged cursor answers `400`: start the stream again.
+- `removed: true` means delete the row on the handheld (retired, disposed, left the person's scope).
+- `assets` and `asset-tags` only cover the locations of the person's open audit tasks plus locations added with `POST sync/packages` `{ "locationId", "action": "add" | "remove" }`. The first page of `assets` records the download in `offline_packages`.
+- `missing` holds open cases and cases recovered in the last 90 days; `book_value` is `null` without `asset.view_financial`.
+
+**Replace streams** (the whole current set each time; delete anything not in it): `sync/tasks` (`auditTasks`, `taggingJobs`, `transfers`, `checkouts`), `sync/watchlists` (`watchlists`, `hits` of the last 7 days), `sync/notifications` (latest 100 for the handheld channel, plus `unread`). Each carries `replace: true` and `serverTime`.
+
+**`GET sync/settings`**: `device` (the remote settings), `company` (name, currency, timeZone, dateFormat, fiscalYearStartMonth), `rules` (pinLength, offlineLimitHours, badgeSignIn, audit rules, `missingAgeBandsDays`, `syncIntervalMinutes`), `branch`, `today` (the branch's date), `canSeeMoney`, `permissions`. Use `serverTime` to keep a clock offset; never trust the phone's clock for "today" or "overdue".
+
+**Dashboard** (`GET dashboard/summary?period=today|week|month`, `coverage`, `missing`, `performance?days=7|30`): numbers for the branch worked out in its time zone. The reply states `from`, `to` and `timeZone`, so the app shows what the server counted. Weeks start on Monday. Money fields are `null` without `asset.view_financial`. `GET`/`PUT dashboard/layout` keeps the handheld layout (`[{ key, visible, order }]`) per person, separate from the web layout.
+
+### 7.3 Inventory (M4)
+
+All need the `asset.read` permission, a signed request and the handheld token. `?branch=` chooses the branch as everywhere else. In every query string, encode `'`, `(`, `)`, `!` and `*` too (`%27` and so on): the signature covers the address exactly as sent.
+
+| Route | What it gives |
+| --- | --- |
+| `GET sync/assets` | Now also tag state, sub-category, condition, last seen (time and place), description, PO and invoice numbers, purchase, in-service, warranty, AMC and insurance dates, make, model, vendor, cost centre, custom fields. `cost`, `book_value`, `currency` only with `asset.view_financial` |
+| `GET sync/asset-tags` | Now also `tag_type_id`, `bound_at`, `method`, `ended_at` |
+| `POST sync/packages` `{locationId, action: add or remove}` | Keeps a place **and every place inside it that holds assets** on this handheld (manual packages only; task packages are never removed by hand). Answers `{changed, locationIds}` |
+| `GET sync/settings` | Now also `issueTypes`, `maxIssuePhotos`, `maxIssueNote` |
+| `GET inventory/locations` | Every location of the branch with `assets` and `tagged` counts for the whole subtree, last audit, next due, `downloaded`, `kept_by_task` |
+| `GET inventory/locations/:id/audits` | The last 10 audits at a place |
+| `GET inventory/categories` | Categories and sub-categories with branch-wide counts and tagged counts |
+| `GET assets/search?q=&limit=` | Code, name, serial, barcode, QR, tag (also earlier tags), custodian. Ranked: exact, prefix, contains. `%` and `_` are plain characters. Max 100 |
+| `GET assets/:id/detail` | The asset row (same fields as the download) plus history (latest 50, `before=` to page), last 10 audits, tags, photos, documents, custody history |
+| `GET assets/:id/files/:fileId` | The file bytes, only for a photo or document of that asset whose virus check says clean |
+| `GET issue-types` | `{types: [{code, label}], maxPhotos, maxNote}` |
+| `POST files` `{name, dataBase64}` | One photo (JPEG or PNG, max 8 MB). Sending the same bytes twice returns the same id (200 instead of 201) |
+| `POST asset-issues` `{clientRef, assetId, type, note?, photoFileIds[0..3]}` | Creates the issue and an `issue_reported` history event. The same `clientRef` twice returns the first one (`duplicate: true`). `note` is required for type `other` |
+
 ## 8. Status codes to handle
 
 | Code | Meaning | App should |

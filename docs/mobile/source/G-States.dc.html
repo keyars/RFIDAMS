@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Global states: header, scanner bar, banners, bottom bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1240px; min-height: 900px; box-sizing: border-box; padding: 32px; background: #E9EDF4; font-family: Inter, system-ui, sans-serif; color: #0B1B3F; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; align-items: start">
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">G-01 · Header</h2>
+<sc-for list="{{headers}}" as="h" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 700; color: #4A5A78">{{h.label}}</span>
+<div style="height: 64px; border-radius: 12px; box-sizing: border-box; padding: 0 12px 0 16px; background: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<div style="flex: 1; display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Dashboard</span><span style="font-size: 13px; font-weight: 600; color: #4A5A78">Dubai HQ ▾</span></div>
+<span style="display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: {{h.bg}}; color: {{h.fg}}; font-size: 12px; font-weight: 700"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{h.dot}}"></span>{{h.text}}</span>
+<span style="width: 38px; height: 38px; border-radius: 999px; background: #0284C7; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">RM</span>
+</div></div>
+</sc-for>
+
+<h2 style="margin: 14px 0 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">SD-01 · Scanner status bar</h2>
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 700; color: #4A5A78">{{b.label}}</span>
+<div style="height: 52px; border-radius: 12px; box-sizing: border-box; padding: 0 8px 0 12px; background: {{b.bg}}; color: #FFFFFF; display: flex; align-items: center; gap: 10px">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: {{b.dot}}; border: 2px solid {{b.bg}}"></span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">{{b.title}}</span><span style="font-size: 12px; color: {{b.subc}}">{{b.sub}}</span></span>
+<span style="display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="{{b.bw}}" height="8" rx="1.5" fill="{{b.bc}}"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>{{b.pct}}</span>
+<span style="height: 38px; padding: 0 12px; border-radius: 12px; background: {{b.btnBg}}; color: {{b.btnFg}}; display: flex; align-items: center; font-size: 14px; font-weight: 800">{{b.btn}}</span>
+</div></div>
+</sc-for>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">G-03 · System banners</h2>
+<span style="font-size: 13px; color: #4A5A78">Shown under the scanner bar, one at a time, most urgent first.</span>
+<sc-for list="{{banners}}" as="n" hint-placeholder-count="6">
+<div style="min-height: 56px; border-radius: 12px; box-sizing: border-box; padding: 8px 8px 8px 12px; background: {{n.bg}}; display: flex; align-items: center; gap: 10px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{n.fg}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="{{n.d}}"></path></svg>
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700; color: {{n.fg}}">{{n.title}}</span><span style="font-size: 12px; color: {{n.fg}}">{{n.sub}}</span></span>
+<sc-if value="{{n.hasBtn}}" hint-placeholder-val="{{true}}"><span style="height: 38px; padding: 0 12px; border-radius: 10px; background: #FFFFFF; border: 1px solid {{n.fg}}; color: {{n.fg}}; display: flex; align-items: center; font-size: 13px; font-weight: 800">{{n.btn}}</span></sc-if>
+</div>
+</sc-for>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">G-02 · Bottom bar</h2>
+<sc-for list="{{navs}}" as="v" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; font-weight: 700; color: #4A5A78">{{v.label}}</span>
+<div style="height: 76px; border-radius: 12px; background: #FFFFFF; display: flex; align-items: center; justify-content: space-around; padding: 0 4px; overflow: visible">
+<sc-for list="{{v.items}}" as="t" hint-placeholder-count="5">
+<span style="position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: {{t.fg}}">
+<span style="width: {{t.size}}; height: {{t.size}}; margin-top: {{t.lift}}; border-radius: 16px; background: {{t.bg}}; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.stroke}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.d}}"></path></svg></span>{{t.name}}
+<sc-if value="{{t.hasBadge}}" hint-placeholder-val="{{false}}"><span style="position: absolute; top: -4px; left: 50%; margin-left: 6px; min-width: 18px; height: 18px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; display: flex; align-items: center; justify-content: center">{{t.badge}}</span></sc-if>
+</span>
+</sc-for>
+</div></div>
+</sc-for>
+<div style="padding: 12px; border-radius: 12px; background: #FFFFFF; font-size: 13px; color: #33415C; line-height: 1.5">The raised Scan button opens the Scan hub from anywhere. It turns grey when the scanner is not connected, and a tap then opens the scanner panel to reconnect.</div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1240,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var headers = [['Online, all synced', 'Synced', '#E7F6EC', '#126B34', '#16A34A'], ['Offline, work waiting', '1,248 waiting', '#EEF1F6', '#3B4A63', '#8E9BB8'], ['Sync problem', 'Sync failed', '#FDEEEE', '#A61B1B', '#DC2626']].map(function (x) { return { label: x[0], text: x[1], bg: x[2], fg: x[3], dot: x[4] }; });
+    function bar(label, bg, dot, title, sub, subc, pct, bw, bc, btn, btnBg, btnFg) { return { label: label, bg: bg, dot: dot, title: title, sub: sub, subc: subc, pct: pct, bw: bw, bc: bc, btn: btn, btnBg: btnBg, btnFg: btnFg }; }
+    var bars = [
+      bar('A · Connected', '#0B1B3F', '#22C55E', 'Connected', 'C72 · RFID mode', '#A9B6D3', '76%', 11.5, '#22C55E', 'Scan', '#FACC15', '#0B1B3F'),
+      bar('B · Reading now', '#0B1B3F', '#22C55E', 'Reading · 142 tags', 'Release the trigger to stop', '#86EFAC', '74%', 11, '#22C55E', 'Stop', '#FFFFFF', '#0B1B3F'),
+      bar('C · Battery low (under 30%)', '#0B1B3F', '#22C55E', 'Connected', 'Battery low · about 1 h left', '#FCD34D', '24%', 3.6, '#FACC15', 'Scan', '#FACC15', '#0B1B3F'),
+      bar('D · Battery critical (under 15%)', '#7A1F1F', '#FCA5A5', 'Charge now', 'Scanning stops at 5%', '#FECACA', '9%', 1.4, '#F87171', 'Scan', '#FFFFFF', '#7A1F1F'),
+      bar('E · Not connected', '#B42318', '#FCA5A5', 'Not connected', 'Scan actions are off', '#FECACA', '76%', 11.5, '#FFFFFF', 'Reconnect', '#FFFFFF', '#B42318'),
+      bar('F · Too hot', '#8A4B00', '#FCD34D', 'Paused · 56 °C', 'Cooling down, resumes by itself', '#FDE68A', '61%', 9.2, '#FFFFFF', 'Help', '#FFFFFF', '#8A4B00')
+    ];
+    function bn(title, sub, bg, fg, d, btn) { return { title: title, sub: sub, bg: bg, fg: fg, d: d, btn: btn, hasBtn: !!btn }; }
+    var banners = [
+      bn('Scanner disconnected', 'Reconnect to keep scanning', '#FDEEEE', '#A61B1B', 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM4 4l16 16', 'Reconnect'),
+      bn('Sync failed', 'Last try 10:31 · will retry', '#FDEEEE', '#A61B1B', 'M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M12 8v5M12 16h.01', 'Retry'),
+      bn('Offline limit in 6 hours', 'Sync before 16:40 to keep scanning', '#FEF6E0', '#8A4B00', 'M12 8v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'Sync'),
+      bn('Battery low', 'About 1 hour left', '#FEF6E0', '#8A4B00', 'M3 8h15v8H3zM21 11v2', ''),
+      bn('Update ready · 2.5.0', 'Installs when no audit is running', '#EEEDFB', '#3730A3', 'M12 4v11M7 10l5 5 5-5M5 20h14', 'Install'),
+      bn('You’re offline', 'Your work is saved on this handheld', '#EEF1F6', '#3B4A63', 'M2 2l20 20M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2.1-1.6M12 20h.01', '')
+    ];
+    var P = { Dashboard: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', Inventory: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10', Scan: 'M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10', Tasks: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', More: 'M5 12h.01M12 12h.01M19 12h.01' };
+    function nav(label, sel, scanOff, badge) {
+      return { label: label, items: ['Dashboard', 'Inventory', 'Scan', 'Tasks', 'More'].map(function (n) {
+        var on = sel === n, scan = n === 'Scan';
+        var sbg = scanOff ? '#B5BFD0' : '#1F5EFF';
+        return { name: n, d: P[n], size: scan ? '52px' : '34px', lift: scan ? '-22px' : '0', bg: scan ? sbg : (on ? '#EEF3FF' : 'transparent'), stroke: scan ? '#FFFFFF' : (on ? '#1F5EFF' : '#4A5A78'), fg: scan ? (scanOff ? '#6B7A95' : '#1F5EFF') : (on ? '#1F5EFF' : '#4A5A78'), hasBadge: n === 'Tasks' && !!badge, badge: badge };
+      }) };
+    }
+    var navs = [nav('Dashboard selected', 'Dashboard', false, ''), nav('Tasks selected · 3 new tasks', 'Tasks', false, '3'), nav('Scanner not connected · Scan greyed', 'Dashboard', true, '')];
+    return { headers: headers, bars: bars, banners: banners, navs: navs };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SD-03 Reader check</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column">
+
+<header style="height: 60px; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; border-bottom: 1px solid #E3E8F0; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Reader check</h1>
+</header>
+
+<main style="flex: 1; min-height: 0; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: #E7F6EC; color: #126B34">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6"></path></svg>
+<span style="font-size: 15px; font-weight: 700">Built-in reader is working</span>
+</div>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 4px 14px">
+<sc-for list="{{checks}}" as="c" hint-placeholder-count="6">
+<div style="display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid {{c.line}}">
+<span style="width: 22px; height: 22px; border-radius: 999px; background: #16A34A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></span>
+<span style="flex: 1; font-size: 15px; font-weight: 600">{{c.name}}</span>
+<span style="font-size: 13px; color: #4A5A78">{{c.v}}</span>
+</div>
+</sc-for>
+</section>
+
+<section style="background: #0B1B3F; color: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 16px; font-weight: 700">Test read</h2><span style="font-size: 12px; color: #A9B6D3">Point at a few tags</span></div>
+<sc-if value="{{tested}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; align-items: flex-end; gap: 14px">
+<div style="display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 30px; font-weight: 800">14 tags</span><span style="font-size: 13px; color: #A9B6D3">in 2 seconds · strongest −42 dBm</span></div>
+<div aria-hidden="true" style="flex: 1; height: 44px; display: flex; align-items: flex-end; gap: 3px"><sc-for list="{{bars}}" as="b" hint-placeholder-count="14"><span style="flex: 1; height: {{b.h}}; border-radius: 2px; background: #22C55E"></span></sc-for></div>
+</div>
+</sc-if>
+<sc-if value="{{notTested}}" hint-placeholder-val="{{true}}">
+<span style="font-size: 14px; color: #C9D3E6">Hold the trigger or tap Run test read. Nothing is saved.</span>
+</sc-if>
+<button type="button" onClick="{{run}}" style="height: 52px; border: 0; border-radius: 14px; background: #FACC15; color: #0B1B3F; font: 800 16px Inter, sans-serif">{{runLabel}}</button>
+</section>
+
+<button type="button" style="margin-top: auto; height: 52px; border: 2px solid #D5DCE8; border-radius: 14px; background: #FFFFFF; color: #0B1B3F; font: 700 16px Inter, sans-serif">Restart the reader</button>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tested: false }; }
+  renderVals() {
+    var self = this;
+    var rows = [['Power', 'On'], ['RFID module', 'Ready · fw 2.1.6'], ['Antenna', 'OK'], ['Barcode / QR engine', 'Ready'], ['Battery', '76%'], ['Temperature', '38 °C']];
+    var checks = rows.map(function (x, i) { return { name: x[0], v: x[1], line: i === rows.length - 1 ? 'transparent' : '#EEF1F6' }; });
+    var bars = [38, 92, 70, 55, 80, 44, 66, 30, 74, 58, 48, 86, 40, 62].map(function (h) { return { h: h + '%' }; });
+    var t = this.state.tested;
+    return { checks: checks, bars: bars, tested: t, notTested: !t, runLabel: t ? 'Run again' : 'Run test read', run: function () { self.setState({ tested: true }); } };
+  }
+}
+</script>
+</body>
+</html>

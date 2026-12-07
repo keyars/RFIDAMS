@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>T-01 Tasks (calendar)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px 0 16px; background: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Tasks</span><button type="button" style="align-self: flex-start; border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #4A5A78">Dubai HQ ▾</button></div>
+<a href="SY01-SyncCenter.dc.html" aria-label="Synced 2 minutes ago" style="position: relative; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #F5F7FB; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M21 4v5h-5M3 20v-5h5"></path></svg><span style="position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 999px; background: #16A34A; border: 2px solid #F5F7FB"></span></a>
+<a href="N01-Notifications.dc.html" aria-label="Notifications, 3 new" style="position: relative; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #F5F7FB; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"></path></svg><span style="position: absolute; top: 5px; right: 4px; min-width: 18px; height: 18px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">3</span></a>
+<a href="MO02-Profile.dc.html" aria-label="My profile" style="width: 38px; height: 38px; border-radius: 999px; background: #0284C7; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">RM</a>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+<div style="flex: none; display: flex; align-items: center; gap: 8px">
+<div role="radiogroup" aria-label="View" style="display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: #E3E8F0">
+<sc-for list="{{views}}" as="v" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{v.on}}" onClick="{{v.pick}}" style="height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: {{v.bg}}; color: {{v.fg}}; display: flex; align-items: center; gap: 6px; font: 800 13px Inter, sans-serif"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="{{v.fg}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{v.d}}"></path></svg>{{v.n}}</button></sc-for>
+</div>
+<span style="flex: 1"></span>
+<a href="A07-AuditStatus.dc.html" style="height: 34px; padding: 0 10px; border-radius: 10px; background: #FFFFFF; border: 1px solid #D5DCE8; display: flex; align-items: center; font-size: 13px; font-weight: 800; color: #126B34">My audits</a>
+</div>
+<sc-if value="{{isList}}" hint-placeholder-val="{{true}}">
+<div role="tablist" aria-label="When" style="flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; border-bottom: 1px solid #E3E8F0">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="height: 38px; border: 0; border-bottom: 3px solid {{t.line}}; background: transparent; color: {{t.fg}}; font: 800 12px Inter, sans-serif; white-space: nowrap; padding: 0 2px">{{t.n}} <span style="color: {{t.cc}}">{{t.c}}</span></button></sc-for>
+</div>
+<div style="flex: none; display: flex; gap: 6px; overflow: hidden">
+<sc-for list="{{types}}" as="c" hint-placeholder-count="5"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for>
+</div>
+<div style="flex: none; display: flex; justify-content: space-between; align-items: center"><span style="font-size: 12px; color: #4A5A78">{{countText}}</span><button type="button" aria-pressed="{{grouped}}" onClick="{{toggleGroup}}" style="border: 0; background: transparent; font: 800 12px Inter, sans-serif; color: #1F5EFF">{{groupText}}</button></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5"><sc-if value="{{r.head}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78; padding-top: 2px">{{r.t}}</span></sc-if><sc-if value="{{r.item}}" hint-placeholder-val="{{true}}"><a href="{{r.href}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; color: #0B1B3F">
+<span style="width: 38px; height: 38px; border-radius: 10px; background: {{r.tint}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="{{r.c}}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="display: flex; justify-content: space-between; gap: 6px"><span style="font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}</span><span style="font-size: 11px; font-weight: 800; color: {{r.dueC}}; white-space: nowrap">{{r.due}}</span></span><span style="font-size: 12px; color: #4A5A78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.s}}</span>
+<sc-if value="{{r.hasProg}}" hint-placeholder-val="{{false}}"><span style="display: flex; align-items: center; gap: 6px"><span style="flex: 1; height: 6px; border-radius: 999px; background: #E3E8F0"><span style="display: block; width: {{r.prog}}; height: 6px; border-radius: 999px; background: {{r.c}}"></span></span><span style="font-size: 11px; font-weight: 800">{{r.prog}}</span></span></sc-if>
+<sc-if value="{{r.hasChip}}" hint-placeholder-val="{{true}}"><span style="align-self: flex-start; padding: 1px 8px; border-radius: 999px; background: {{r.chipBg}}; color: {{r.chipFg}}; font-size: 11px; font-weight: 800">{{r.chip}}</span></sc-if>
+</span></a></sc-if></sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 20px; text-align: center; font-size: 13px; color: #4A5A78">No tasks here.</div></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{isCal}}" hint-placeholder-val="{{false}}">
+<div style="flex: none; padding: 10px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 0 4px 6px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 800">December 2026</span><a href="CA01-Month.dc.html" style="font-size: 12px; font-weight: 800">Full calendar ›</a></div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center">
+<sc-for list="{{wd}}" as="w" hint-placeholder-count="7"><span style="font-size: 11px; font-weight: 800; color: #8E9BB8; padding-bottom: 2px">{{w.n}}</span></sc-for>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="35"><button type="button" onClick="{{d.pick}}" aria-label="{{d.label}}" style="height: 38px; border: 0; border-radius: 10px; background: {{d.bg}}; color: {{d.fg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 700 13px Inter, sans-serif; opacity: {{d.op}}">{{d.n}}<span style="display: flex; gap: 2px; height: 5px"><sc-for list="{{d.dots}}" as="x" hint-placeholder-count="2"><span style="width: 5px; height: 5px; border-radius: 999px; background: {{x.c}}"></span></sc-for></span></button></sc-for>
+</div>
+</div>
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">{{dayTitle}}</span>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{dayRows}}" as="r" hint-placeholder-count="3"><a href="{{r.href}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; color: #0B1B3F">
+<span style="width: 38px; height: 38px; border-radius: 10px; background: {{r.tint}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="{{r.c}}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.d}}"></path></svg></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="display: flex; justify-content: space-between; gap: 6px"><span style="font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}</span><span style="font-size: 11px; font-weight: 800; color: {{r.dueC}}; white-space: nowrap">{{r.due}}</span></span><span style="font-size: 12px; color: #4A5A78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.s}}</span>
+<sc-if value="{{r.hasProg}}" hint-placeholder-val="{{false}}"><span style="display: flex; align-items: center; gap: 6px"><span style="flex: 1; height: 6px; border-radius: 999px; background: #E3E8F0"><span style="display: block; width: {{r.prog}}; height: 6px; border-radius: 999px; background: {{r.c}}"></span></span><span style="font-size: 11px; font-weight: 800">{{r.prog}}</span></span></sc-if>
+<sc-if value="{{r.hasChip}}" hint-placeholder-val="{{true}}"><span style="align-self: flex-start; padding: 1px 8px; border-radius: 999px; background: {{r.chipBg}}; color: {{r.chipFg}}; font-size: 11px; font-weight: 800">{{r.chip}}</span></sc-if>
+</span></a></sc-for>
+<sc-if value="{{dayEmpty}}" hint-placeholder-val="{{false}}"><div style="padding: 14px; text-align: center; font-size: 13px; color: #4A5A78">Nothing on this day.</div></sc-if>
+</div>
+</sc-if>
+</main>
+<nav aria-label="Main" style="height: 76px; flex: none; background: #FFFFFF; border-top: 1px solid #E3E8F0; display: flex; align-items: center; justify-content: space-around; padding: 0 4px">
+<a href="D01-Dashboard.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></span>Dashboard</a>
+<a href="I01-Inventory.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10"></path></svg></span>Inventory</a>
+<a href="SC01-Scan.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #1F5EFF"><span style="width: 52px; height: 52px; margin-top: -22px; border-radius: 16px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg></span>Scan</a>
+<a href="T01-Tasks.dc.html" aria-current="page" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #1F5EFF"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: #EEF3FF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F5EFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg></span>Tasks</a>
+<a href="MO01-More.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></span>More</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { view: 'cal', tab: 'today', type: 0, grouped: false, day: 3 }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var TY = {"audit": ["Audit", "#16A34A", "#E7F6EC", "#126B34"], "tag": ["Tagging", "#7C3AED", "#F3EEFE", "#6D28D9"], "find": ["Find", "#DC2626", "#FDEEEE", "#A61B1B"], "transfer": ["Transfer", "#EA580C", "#FEF1E9", "#B4440A"], "checkout": ["Check-out", "#CA8A04", "#FCF6E6", "#8A6303"], "move": ["Move", "#0D9488", "#E8F6F4", "#0B6E66"], "maintenance": ["Maintenance", "#475569", "#EFF2F6", "#33415C"]};
+    var IC = {"audit": "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9", "tag": "M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z", "find": "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z", "transfer": "M7 7h13l-3-3M17 17H4l3 3", "checkout": "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6", "move": "M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20", "maintenance": "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"};
+    // [type, title, sub, location, due, tab, day, chip, progress, href]
+    var T = [
+      ['audit', 'Audit · IT Store', 'Daily cycle count · 980 assets', 'Floor 3 · IT Store', 'Today 17:00', 'today', 3, 'In progress', 74, 'T02-TaskDetail.dc.html'],
+      ['audit', 'Audit · Room 304', 'Daily cycle count · 486 assets', 'Floor 3 · Room 304', 'Today 17:00', 'today', 3, 'Not started', 0, 'T02-TaskDetail.dc.html'],
+      ['checkout', 'Return due · iPhone 15', 'Omar Faris · AST-002210', 'Floor 3 · IT Store', 'Today', 'today', 3, 'Due today', 0, 'CO02-CheckIn.dc.html'],
+      ['transfer', 'Scan out · TR-121', 'To Abu Dhabi · 48 assets', 'Floor 3 · IT Store', 'Today', 'today', 3, 'Approved', 0, 'TR02-ScanOut.dc.html'],
+      ['find', 'Find 8 missing', 'From audits and watchlists', 'Floor 3 · IT Store', 'Today', 'today', 3, '', 0, 'F01-MissingNearMe.dc.html'],
+      ['move', 'Move 5 assets', 'Back to their home rooms', 'Floor 3 · Room 304', 'Today', 'today', 3, '', 0, 'MV01-Move.dc.html'],
+      ['tag', 'Tag 120 assets', 'Print batch PB-2041', 'Floor 3 · IT Store', 'Tomorrow', 'upcoming', 4, 'Labels printed', 0, 'TA01-TagScope.dc.html'],
+      ['maintenance', 'Service · APC UPS 1500', 'Quarterly service · AST-000460', 'Floor 3 · Server Room', 'Sat 5 Dec', 'upcoming', 5, '', 0, 'MT01-Maintenance.dc.html'],
+      ['transfer', 'Receive · TR-118', 'From Sharjah DC · 12 assets', 'Floor 1 · Reception', 'Sun 6 Dec', 'upcoming', 6, 'In transit', 0, 'TR03-ScanIn.dc.html'],
+      ['checkout', 'Check out · 2 laptops', 'New joiner · Priya Nair', 'Floor 3 · IT Store', 'Mon 7 Dec', 'upcoming', 7, '', 0, 'CO01-CheckOut.dc.html'],
+      ['audit', 'Audit · Room 204', 'Weekly count · 1,191 assets', 'Floor 2 · Room 204', 'Tue 8 Dec', 'upcoming', 8, '', 0, 'T02-TaskDetail.dc.html'],
+      ['audit', 'Audit · Warehouse W1', 'Monthly count · 214 assets', 'Warehouse W1', '3 days late', 'overdue', 0, 'On hold', 38, 'T02-TaskDetail.dc.html'],
+      ['audit', 'Audit · Room 301', 'Submitted 30 Nov · 99.6%', 'Floor 3 · Room 301', '30 Nov', 'done', 0, 'Approved', 0, 'A07-AuditStatus.dc.html'],
+      ['tag', 'Tagged 64 assets', 'Print batch PB-2033', 'Floor 2 · Room 204', '28 Nov', 'done', 0, 'Synced', 0, 'TA05-TagSummary.dc.html']
+    ];
+    var CHIPC = { 'In progress': ['#E7F6EC', '#126B34'], 'Not started': ['#EEF1F6', '#3B4A63'], 'Due today': ['#FCF6E6', '#8A6303'], 'Approved': ['#E7F6EC', '#126B34'], 'Labels printed': ['#F3EEFE', '#6D28D9'], 'In transit': ['#FEF1E9', '#B4440A'], 'On hold': ['#FEF6E0', '#8A4B00'], 'Synced': ['#E7F6EC', '#126B34'] };
+    function mk(x) { var ty = TY[x[0]], cc = CHIPC[x[7]] || ['#EEF1F6', '#3B4A63']; return { head: false, item: true, t: x[1], s: x[2] + ' · ' + x[3], due: x[4], dueC: x[5] === 'overdue' ? '#A61B1B' : x[5] === 'today' ? '#0B1B3F' : '#4A5A78', tint: ty[2], c: ty[1], d: IC[x[0]], hasProg: x[8] > 0, prog: x[8] + '%', hasChip: !!x[7] && !(x[8] > 0 && x[5] === 'today'), chip: x[7], chipBg: cc[0], chipFg: cc[1], href: x[9] }; }
+    var typeKeys = ['all', 'audit', 'tag', 'find', 'transfer', 'checkout', 'move', 'maintenance'];
+    var types = ['All', 'Audit', 'Tagging', 'Find', 'Transfer', 'Check-out', 'Move', 'Maintenance'].map(function (n, k) { var on = st.type === k; return { n: n, bg: on ? '#0B1B3F' : '#FFFFFF', bd: on ? '#0B1B3F' : '#D5DCE8', fg: on ? '#FFFFFF' : '#33415C', pick: function () { self.setState({ type: k }); } }; });
+    var inTab = T.filter(function (x) { return x[5] === st.tab && (st.type === 0 || x[0] === typeKeys[st.type]); });
+    var rows = [];
+    if (st.grouped) { var locs = []; inTab.forEach(function (x) { if (locs.indexOf(x[3]) < 0) locs.push(x[3]); }); locs.sort().forEach(function (l) { rows.push({ head: true, item: false, t: l.toUpperCase() }); inTab.filter(function (x) { return x[3] === l; }).forEach(function (x) { rows.push(mk(x)); }); }); }
+    else rows = inTab.map(mk);
+    var tabs = [['today', 'Today'], ['upcoming', 'Upcoming'], ['overdue', 'Overdue'], ['done', 'Done']].map(function (t) { var on = st.tab === t[0], n = T.filter(function (x) { return x[5] === t[0]; }).length; return { n: t[1], c: n, cc: t[0] === 'overdue' ? '#DC2626' : on ? '#1F5EFF' : '#8E9BB8', sel: on ? 'true' : 'false', line: on ? '#1F5EFF' : 'transparent', fg: on ? '#0B1B3F' : '#4A5A78', pick: function () { self.setState({ tab: t[0] }); } }; });
+    var views = [['list', 'List', 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'], ['cal', 'Calendar', 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z']].map(function (v) { var on = st.view === v[0]; return { n: v[1], d: v[2], on: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#1F5EFF' : '#4A5A78', pick: function () { self.setState({ view: v[0] }); } }; });
+    // calendar: Dec 2026 starts on Tuesday (Mon-first grid)
+    var days = [];
+    for (var i = 0; i < 35; i++) { var dn = i - 0; var day = i; var n = i >= 1 && i <= 31 ? i : 0; }
+    days = [];
+    var lead = 1; // Monday 30 Nov shown faded
+    for (var c = 0; c < 35; c++) {
+      var dnum = c - lead + 1, inMonth = dnum >= 1 && dnum <= 31;
+      var label = inMonth ? dnum : (dnum < 1 ? 30 + dnum : dnum - 31);
+      var tasks = inMonth ? T.filter(function (x) { return x[6] === dnum && x[5] !== 'done'; }) : [];
+      var on = inMonth && st.day === dnum, today = dnum === 3;
+      (function (dnum, inMonth) {
+        days.push({ n: label, label: inMonth ? dnum + ' December, ' + tasks.length + ' tasks' : 'Outside December', op: inMonth ? '1' : '0.35', bg: on ? '#1F5EFF' : today ? '#EEF3FF' : 'transparent', fg: on ? '#FFFFFF' : '#0B1B3F',
+          dots: tasks.slice(0, 3).map(function (x) { return { c: on ? '#FFFFFF' : TY[x[0]][1] }; }), pick: function () { if (inMonth) self.setState({ day: dnum }); } });
+      })(dnum, inMonth);
+    }
+    var dayRows = T.filter(function (x) { return x[6] === st.day && x[5] !== 'done'; }).map(mk);
+    var wdn = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return { views: views, isList: st.view === 'list', isCal: st.view === 'cal', tabs: tabs, types: types, rows: rows, empty: rows.length === 0,
+      countText: inTab.length + (inTab.length === 1 ? ' task' : ' tasks'), grouped: st.grouped ? 'true' : 'false', groupText: st.grouped ? 'Group: location ✓' : 'Group by location', toggleGroup: function () { self.setState({ grouped: !st.grouped }); },
+      wd: wdn.map(function (w) { return { n: w }; }), days: days, dayRows: dayRows, dayEmpty: dayRows.length === 0,
+      dayTitle: (wdn[(st.day) % 7] || '') + ' ' + st.day + ' DECEMBER · ' + dayRows.length + (dayRows.length === 1 ? ' TASK' : ' TASKS') + (st.day === 3 ? ' · TODAY' : '') };
+  }
+}
+</script>
+</body>
+</html>

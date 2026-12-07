@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>G-01 App shell: header, scanner bar, bottom bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+<header style="height: 64px; box-sizing: border-box; padding: 0 12px 0 16px; background: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">{{tabName}}</span><button type="button" style="align-self: flex-start; border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #4A5A78">Dubai HQ ▾</button></div>
+<a href="SY01-SyncCenter.dc.html" aria-label="Synced 2 minutes ago" style="position: relative; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #F5F7FB; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M21 4v5h-5M3 20v-5h5"></path></svg><span style="position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 999px; background: #16A34A; border: 2px solid #F5F7FB"></span></a>
+<a href="N01-Notifications.dc.html" aria-label="Notifications, 3 new" style="position: relative; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #F5F7FB; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"></path></svg><span style="position: absolute; top: 5px; right: 4px; min-width: 18px; height: 18px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">3</span></a>
+<span style="width: 38px; height: 38px; border-radius: 999px; background: #0284C7; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">RM</span>
+</header>
+
+<div style="height: 52px; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<button type="button" onClick="{{openPanel}}" aria-label="Scanner connected, battery 76 percent, mode {{mode}}. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; gap: 10px; color: #FFFFFF; font-family: Inter, sans-serif; text-align: left">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · {{mode}} mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</button>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+<div style="padding: 12px 14px; border-radius: 14px; border: 1px dashed #B5BFD0; font-size: 13px; color: #4A5A78; line-height: 1.4">Page content area. The header, scanner bar and bottom bar stay the same on every screen. Dashboard content comes in M3.</div>
+<div style="height: 150px; border-radius: 18px; background: #E3E8F0"></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px"><div style="height: 84px; border-radius: 14px; background: #E3E8F0"></div><div style="height: 84px; border-radius: 14px; background: #E3E8F0"></div><div style="height: 84px; border-radius: 14px; background: #E3E8F0"></div><div style="height: 84px; border-radius: 14px; background: #E3E8F0"></div></div>
+</main>
+
+<nav aria-label="Main" style="height: 76px; background: #FFFFFF; border-top: 1px solid #E3E8F0; display: flex; align-items: center; justify-content: space-around; padding: 0 4px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5">
+<button type="button" onClick="{{t.pick}}" aria-current="{{t.cur}}" style="flex: 1; height: 66px; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: 700 12px Inter, sans-serif; color: {{t.fg}}">
+<span style="width: {{t.size}}; height: {{t.size}}; margin-top: {{t.lift}}; border-radius: 16px; background: {{t.bg}}; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{t.stroke}}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{t.d}}"></path></svg></span>{{t.name}}
+</button>
+</sc-for>
+</nav>
+
+<sc-if value="{{panel}}" hint-placeholder-val="{{false}}">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(11,27,63,0.55)"></div>
+<div role="dialog" aria-modal="true" aria-label="Scanner" style="position: absolute; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-radius: 22px 22px 0 0; padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 12px">
+<span style="align-self: center; width: 44px; height: 5px; border-radius: 999px; background: #D5DCE8"></span>
+<div style="display: flex; align-items: center; gap: 10px">
+<h2 style="margin: 0; flex: 1; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Scanner</h2>
+<span style="display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #E7F6EC; color: #126B34; font-size: 13px; font-weight: 700"><span style="width: 8px; height: 8px; border-radius: 999px; background: #16A34A"></span>Connected</span>
+<button type="button" aria-label="Close" onClick="{{closePanel}}" style="width: 40px; height: 40px; border: 0; border-radius: 12px; background: #F3F5F9; font-size: 18px; color: #4A5A78">×</button>
+</div>
+<span style="font-size: 13px; color: #4A5A78">Chainway C72 · CW-C72-014 · UHF RFID + 2D barcode · firmware 2.1.6</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{stats}}" as="s" hint-placeholder-count="4"><div style="padding: 10px 12px; border-radius: 12px; background: #F5F7FB; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #4A5A78">{{s.k}}</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; color: {{s.c}}">{{s.v}}</span><span style="font-size: 12px; color: #6B7A95">{{s.sub}}</span></div></sc-for>
+</div>
+<div role="radiogroup" aria-label="Scan mode" style="display: flex; gap: 6px">
+<sc-for list="{{modes}}" as="m" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{m.on}}" onClick="{{m.pick}}" style="flex: 1; height: 44px; border: 2px solid {{m.bd}}; border-radius: 12px; background: {{m.bg}}; color: {{m.fg}}; font: 700 15px Inter, sans-serif">{{m.name}}</button></sc-for>
+</div>
+<a href="#" style="height: 56px; border-radius: 14px; background: #1F5EFF; color: #FFFFFF; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 700">Open scanner</a>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<a href="SD03-ReaderCheck.dc.html" style="height: 48px; border-radius: 12px; border: 2px solid #D5DCE8; color: #0B1B3F; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700">Test read</a>
+<button type="button" style="height: 48px; border-radius: 12px; border: 2px solid #D5DCE8; background: #FFFFFF; color: #0B1B3F; font: 700 15px Inter, sans-serif">Reconnect</button>
+</div>
+<div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 600"><a href="SD04-Settings.dc.html">Scanner settings</a><a href="SD03-ReaderCheck.dc.html">Reader check</a><a href="SD05-Troubleshoot.dc.html">Troubleshoot</a></div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'Dashboard', mode: 'RFID', panel: false }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var tabs = [
+      ['Dashboard', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+      ['Inventory', 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10'],
+      ['Scan', 'M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10'],
+      ['Tasks', 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'],
+      ['More', 'M5 12h.01M12 12h.01M19 12h.01']
+    ].map(function (x) {
+      var on = st.tab === x[0], scan = x[0] === 'Scan';
+      return { name: x[0], d: x[1], cur: on ? 'page' : 'false', size: scan ? '52px' : '34px', lift: scan ? '-22px' : '0', bg: scan ? '#1F5EFF' : (on ? '#EEF3FF' : 'transparent'), stroke: scan ? '#FFFFFF' : (on ? '#1F5EFF' : '#4A5A78'), fg: on || scan ? '#1F5EFF' : '#4A5A78', pick: function () { self.setState({ tab: x[0] }); } };
+    });
+    var modes = ['RFID', 'Barcode', 'QR'].map(function (n) { var on = st.mode === n; return { name: n, on: on ? 'true' : 'false', bd: on ? '#1F5EFF' : '#D5DCE8', bg: on ? '#EEF3FF' : '#FFFFFF', fg: on ? '#1747C7' : '#0B1B3F', pick: function () { self.setState({ mode: n }); } }; });
+    var stats = [['Battery', '76%', 'About 5 h of scanning', '#126B34'], ['Temperature', '38 °C', 'Normal', '#0B1B3F'], ['RFID power', '26 dBm', 'Set by your admin', '#0B1B3F'], ['Last read', '2 s ago', '14 tags in the last scan', '#0B1B3F']].map(function (x) { return { k: x[0], v: x[1], sub: x[2], c: x[3] }; });
+    return { tabs: tabs, tabName: st.tab, mode: st.mode, modes: modes, stats: stats, panel: st.panel, openPanel: function () { self.setState({ panel: true }); }, closePanel: function () { self.setState({ panel: false }); } };
+  }
+}
+</script>
+</body>
+</html>

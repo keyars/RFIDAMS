@@ -1,0 +1,116 @@
+import { handheldCall, ApiError } from '../api/client';
+import { openDb } from '../data/db/open';
+import type { Db } from '../data/db/types';
+import { useDevice } from '../device/deviceStore';
+import { useShell } from '../state/shellStore';
+import { clockOffset, getMeta, pullCursorStream, pullReplaceStream, purgeForBranch, setMeta, type Fetcher } from './pull';
+import { STEPS, type Step } from './steps';
+import { useSync, type SyncSettings } from './syncStore';
+
+/**
+ * Runs the branch download (M3 plan section 4). One run at a time. Gate steps first; the dashboard may open as soon
+ * as they finish, and the assets keep downloading afterwards.
+ */
+export const SNAPSHOT_PERIODS = ['today', 'week', 'month'] as const;
+
+function makeFetcher(branchId: string): Fetcher {
+  return async (path, query = {}) => {
+    const d = useDevice.getState();
+    if (!d.server || !d.deviceId || !d.token) throw new ApiError(401, 'You are signed out. Sign in again.');
+    const q = Object.entries({ branch: branchId, ...query }).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&');
+    return handheldCall<any>('GET', `${path}${q ? `?${q}` : ''}`, { server: d.server, deviceId: d.deviceId, token: d.token });
+  };
+}
+
+export async function saveSnapshot(db: Db, key: string, branchId: string, json: unknown) {
+  await db.run('INSERT OR REPLACE INTO dashboard_snapshots (key, branch_id, fetched_at, json) VALUES (?, ?, ?, ?)', [key, branchId, Date.now(), JSON.stringify(json)]);
+}
+
+async function runStep(db: Db, fetch: Fetcher, step: Step, branchId: string, onRows?: (n: number) => void): Promise<string | null> {
+  switch (step.kind) {
+    case 'settings': {
+      const s = (await fetch('sync/settings')) as SyncSettings & { serverTime: string; device: unknown };
+      await setMeta(db, 'settings', JSON.stringify(s));
+      await setMeta(db, 'clock_offset_ms', String(clockOffset(s.serverTime)));
+      useSync.getState().patch({ settings: s, clockOffsetMs: clockOffset(s.serverTime) });
+      return s.serverTime;
+    }
+    case 'cursor':
+      return (await pullCursorStream(db, fetch, step.stream, branchId, { onPage: onRows })).serverTime;
+    case 'replace':
+      return (await pullReplaceStream(db, fetch, step.path, branchId, step.keys)).serverTime;
+    case 'summary': {
+      for (const period of SNAPSHOT_PERIODS) await saveSnapshot(db, `summary:${period}`, branchId, await fetch('dashboard/summary', { period }));
+      return null;
+    }
+  }
+}
+
+let running: Promise<void> | null = null;
+
+/** Download everything for the chosen branch. Safe to call again: it carries on from the saved cursors. */
+export function syncBranch(branchId: string, opts: { withAssets?: boolean } = {}): Promise<void> {
+  if (running) return running;
+  running = (async () => {
+    const st = useSync.getState();
+    const gate = STEPS.filter((s) => s.gate);
+    st.patch({ status: 'running', error: null, done: 0, total: gate.length, step: gate[0]?.label ?? null });
+    try {
+      const db = await openDb();
+      if (await purgeForBranch(db, branchId)) useSync.getState().patch({ ready: false, assetsRows: 0 });
+      const fetch = makeFetcher(branchId);
+      let n = 0;
+      for (const step of gate) {
+        useSync.getState().patch({ step: step.label, done: n });
+        await runStep(db, fetch, step, branchId);
+        n += 1;
+      }
+      await useDevice.getState().update({ lastContactAt: Date.now() });
+      useShell.getState().patch({ online: true, syncFailed: null });
+      useSync.getState().patch({ status: 'idle', done: n, step: null, ready: true, lastSyncedAt: Date.now() });
+      if (opts.withAssets !== false) void syncAssets(branchId);
+    } catch (e) {
+      if (__DEV__) console.warn('[sync] failed at', useSync.getState().step, '-', e instanceof Error ? e.message : e);
+      const net = e instanceof ApiError && e.network;
+      if (net) useShell.getState().patch({ online: false });
+      useShell.getState().patch({ syncFailed: { lastTry: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } });
+      useSync.getState().patch({ status: 'failed', error: e instanceof Error ? e.message : 'The download did not finish.' });
+      throw e;
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}
+
+let assetsRunning = false;
+/** The slow part, after the dashboard is open: assets and tags of the person's task locations. */
+export async function syncAssets(branchId: string): Promise<void> {
+  if (assetsRunning) return;
+  assetsRunning = true;
+  useSync.getState().patch({ assetsRunning: true });
+  try {
+    const db = await openDb();
+    const fetch = makeFetcher(branchId);
+    let rows = 0;
+    for (const step of STEPS.filter((s) => !s.gate)) {
+      if (step.kind !== 'cursor') continue;
+      await pullCursorStream(db, fetch, step.stream, branchId, { onPage: (n) => { if (step.stream === 'assets') { rows += n; useSync.getState().patch({ assetsRows: rows }); } } });
+    }
+  } catch (e) {
+    useSync.getState().patch({ error: e instanceof Error ? e.message : 'The asset download did not finish.' });
+  } finally {
+    assetsRunning = false;
+    useSync.getState().patch({ assetsRunning: false });
+  }
+}
+
+/** Loads what a previous run saved, so the app opens with its settings and last numbers while offline. */
+export async function loadSavedSync(): Promise<void> {
+  const db = await openDb();
+  const raw = await getMeta(db, 'settings');
+  const offset = Number(await getMeta(db, 'clock_offset_ms') ?? 0);
+  const last = (await db.all<{ t: number | null }>('SELECT max(last_pulled_at) AS t FROM sync_cursors'))[0]?.t ?? null;
+  const branch = await getMeta(db, 'branch_id');
+  useSync.getState().patch({ settings: raw ? (JSON.parse(raw) as SyncSettings) : null, clockOffsetMs: Number.isFinite(offset) ? offset : 0, lastSyncedAt: last, ready: !!raw && branch !== null });
+}

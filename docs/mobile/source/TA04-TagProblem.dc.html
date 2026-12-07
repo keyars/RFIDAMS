@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TA-04 Tag problem</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SC04-AssignScan-Live.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Tag problem</h1><span style="font-size: 13px; color: #4A5A78">AST-000528 · Dell P2423 monitor</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{kinds}}" as="c" hint-placeholder-count="4"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div>
+<div style="flex: none; padding: 12px; border-radius: 14px; background: #FDEEEE; border: 1px solid #F8C9C9; display: flex; gap: 10px">
+<span style="width: 40px; height: 40px; border-radius: 10px; background: #DC2626; display: flex; align-items: center; justify-content: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5M12 17h.01M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg></span>
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800; color: #7F1D1D">{{title}}</span><span style="font-size: 13px; color: #7F1D1D; line-height: 1.4">{{why}}</span></span>
+</div>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<sc-for list="{{facts}}" as="f" hint-placeholder-count="4"><div style="display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #EEF1F6"><span style="font-size: 13px; color: #4A5A78; flex: none">{{f.k}}</span><span style="font-size: 13px; font-weight: 700; text-align: right; color: {{f.c}}">{{f.v}}</span></div></sc-for>
+</div>
+<sc-if value="{{open}}" hint-placeholder-val="{{true}}"><span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHAT DO YOU WANT TO DO?</span>
+<div role="radiogroup" aria-label="Action" style="flex: none; display: flex; flex-direction: column; gap: 6px"><sc-for list="{{acts}}" as="o" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{o.on}}" onClick="{{o.pick}}" style="min-height: 48px; padding: 6px 10px; border-radius: 12px; border: 2px solid {{o.bd}}; background: {{o.bg}}; display: flex; align-items: center; gap: 10px; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F"><span style="width: 16px; height: 16px; border-radius: 999px; border: 2px solid {{o.rb}}; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{o.dot}}"></span></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">{{o.t}}</span><span style="font-size: 11px; color: #4A5A78">{{o.s}}</span></span></button></sc-for></div>
+<sc-if value="{{needsReason}}" hint-placeholder-val="{{false}}"><div style="flex: none; padding: 8px 12px; border-radius: 10px; background: #FEF6E0; color: #8A4B00; font-size: 12px; line-height: 1.4">AST-000207 will become untagged and is added to the next print batch. A reason is kept in the activity log.</div></sc-if></sc-if>
+<sc-if value="{{resolved}}" hint-placeholder-val="{{false}}"><div style="flex: none; padding: 12px; border-radius: 12px; background: #E7F6EC; color: #126B34; font-size: 13px; line-height: 1.4"><strong>Resolved.</strong> {{resolvedText}}</div></sc-if>
+</main>
+<footer style="flex: none; padding: 10px 16px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0">
+<sc-if value="{{open}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{apply}}" style="width: 100%; height: 52px; border-radius: 14px; border: 0; background: #DC2626; color: #FFFFFF; font: 800 15px Inter, sans-serif">{{applyText}}</button></sc-if>
+<sc-if value="{{resolved}}" hint-placeholder-val="{{false}}"><a href="SC04-AssignScan-Live.dc.html" style="height: 52px; border-radius: 14px; background: #7C3AED; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">Back to tagging</a></sc-if>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { k: 0, a: 0, done: false }; }
+  renderVals() {
+    var self = this, st = this.state;
+    function radio(list, sel, key, colour) { return list.map(function (o, k) { var on = sel === k; return { t: o[0], s: o[1] || '', on: on ? 'true' : 'false', bd: on ? colour : '#E3E8F0', bg: on ? '#FAFBFF' : '#FFFFFF', rb: on ? colour : '#A9B6CC', dot: on ? colour : 'transparent', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+    function chips(list, sel, key, colour, tint) { return list.map(function (c, k) { var on = sel === k; return { n: c, bg: on ? tint : '#FFFFFF', bd: on ? colour : '#D5DCE8', fg: on ? colour : '#33415C', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+
+    var N = '#0B1B3F', R = '#A61B1B';
+    var K = [
+      ['Already used', 'This tag is already on another asset', 'One tag can only belong to one asset.',
+        [['Tag read', 'TG-003990 · EPC …3990', N], ['Belongs to', 'AST-000207 · Epson projector', R], ['That asset is in', 'Floor 3 · Room 304', N], ['This asset', 'AST-000528 · Dell P2423 monitor', N]],
+        [['Use a new blank tag', 'Recommended · read another tag for this asset'], ['Move this tag to AST-000528', 'Takes it off the Epson projector'], ['Skip this asset', 'Tag it later']], ['Read another tag', 'Move tag here', 'Skip this asset'], ['Ready for a new tag on AST-000528.', 'TG-003990 now belongs to AST-000528. AST-000207 is untagged.', 'AST-000528 skipped — it stays in Still to tag.']],
+      ['Wrong tag type', 'This tag type does not suit the asset', 'Laptops and monitors need on-metal tags so they can be read.',
+        [['Tag read', 'Paper label 50 × 25 mm', R], ['Needed for Monitors', 'On-metal 50 × 20 mm', N], ['This asset', 'AST-000528 · Dell P2423 monitor', N]],
+        [['Use an on-metal tag', 'Recommended'], ['Use this tag anyway', 'Reads may be weak; a note is saved'], ['Skip this asset', 'Tag it later']], ['Read another tag', 'Use it anyway', 'Skip this asset'], ['Ready for an on-metal tag.', 'Tag used with a note: wrong tag type.', 'AST-000528 skipped.']],
+      ['Write failed', 'The EPC could not be written', 'Attempt 2 of 3. Usually the tag moved or a second tag was close by.',
+        [['Step that failed', 'Verify after write', R], ['Signal', '-61 dBm (good)', N], ['Tags in range', '2 — keep only one near the reader', R], ['Write power', 'Lowered to 5 dBm', N]],
+        [['Try again', 'Hold the tag flat on the back of the reader'], ['Use another blank tag', 'This one may be faulty'], ['Skip this asset', 'Tag it later']], ['Try again', 'Read another tag', 'Skip this asset'], ['Written and verified on the third try.', 'Ready for another blank tag.', 'AST-000528 skipped.']],
+      ['Weak read', 'The tag answered very faintly', 'It may be damaged, badly placed or covered by metal.',
+        [['Signal', '-74 dBm', R], ['Reads', '1 in 3 seconds', R], ['Tag', 'On-metal 50 × 20 mm · EPC …0528', N]],
+        [['Move closer and read again', 'Recommended'], ['Accept anyway', 'Saved with a weak-read note'], ['Use another tag', 'Replace it now']], ['Read again', 'Accept anyway', 'Read another tag'], ['Read again at -48 dBm — good.', 'Accepted with a note.', 'Ready for another tag.']]
+    ];
+    var k = K[st.k];
+    return { kinds: K.map(function (x, i) { var on = st.k === i; return { n: x[0], bg: on ? '#FDEEEE' : '#FFFFFF', bd: on ? '#DC2626' : '#D5DCE8', fg: on ? '#A61B1B' : '#33415C', pick: function () { self.setState({ k: i, a: 0, done: false }); } }; }),
+      title: k[1], why: k[2], facts: k[3].map(function (f) { return { k: f[0], v: f[1], c: f[2] }; }), acts: radio(k[4], st.a, 'a', '#DC2626'),
+      needsReason: st.k === 0 && st.a === 1, applyText: k[5][st.a], open: !st.done, resolved: st.done, resolvedText: k[6][st.a],
+      apply: function () { self.setState({ done: true }); } };
+  }
+}
+</script>
+</body>
+</html>

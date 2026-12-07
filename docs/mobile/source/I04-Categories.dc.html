@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>I-04 Category browser</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="I01-Inventory.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Categories</h1><span style="font-size: 13px; color: #4A5A78">In my task locations · tagged % shown</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="6">
+<div style="background: #FFFFFF; border: 1px solid {{c.bd}}; border-radius: 14px; overflow: hidden">
+<button type="button" aria-expanded="{{c.open}}" onClick="{{c.toggle}}" style="width: 100%; min-height: 58px; border: 0; background: transparent; padding: 8px 12px; display: flex; align-items: center; gap: 10px; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F">
+<span style="width: 36px; height: 36px; border-radius: 10px; background: {{c.tint}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{c.hex}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.d}}"></path></svg></span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0"><span style="display: flex; justify-content: space-between"><span style="font-size: 15px; font-weight: 800">{{c.name}}</span><span style="font-size: 13px; font-weight: 700">{{c.n}}</span></span><span style="display: block; height: 6px; border-radius: 999px; background: #EEF1F6"><span style="display: block; width: {{c.tag}}; height: 6px; border-radius: 999px; background: #7C3AED"></span></span><span style="font-size: 12px; color: #4A5A78">{{c.tag}} tagged · {{c.subs}} sub-categories</span></span>
+<span style="font-size: 16px; color: #4A5A78">{{c.chev}}</span>
+</button>
+<sc-if value="{{c.isOpen}}" hint-placeholder-val="{{false}}">
+<sc-for list="{{c.kids}}" as="k" hint-placeholder-count="3"><a href="I05-AssetList.dc.html" style="display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 14px 0 58px; border-top: 1px solid #EEF1F6; font-size: 14px; font-weight: 600; color: #0B1B3F"><span>{{k.name}}</span><span style="color: #4A5A78">{{k.n}} ›</span></a></sc-for>
+</sc-if>
+</div>
+</sc-for>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: 'IT equipment' }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var D = [
+      ['IT equipment', 1842, 88, 14, '#0284C7', '#EAF5FC', 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10', [['Laptops', 412], ['Monitors', 608], ['Printers', 96], ['Networking', 726]]],
+      ['Furniture', 1210, 72, 22, '#CA8A04', '#FCF6E6', 'M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5', []],
+      ['Medical equipment', 388, 91, 16, '#0D9488', '#E8F6F4', 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z', []],
+      ['Machinery', 214, 64, 18, '#EA580C', '#FEF1E9', 'M7 7h13l-3-3M17 17H4l3 3', []],
+      ['Tools', 402, 58, 21, '#7C3AED', '#F3EEFE', 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z', []],
+      ['Office supplies', 216, 40, 12, '#475569', '#EFF2F6', 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12', []]
+    ];
+    var cats = D.map(function (x) { var open = st.open === x[0]; return { name: x[0], n: x[1].toLocaleString('en-US'), tag: x[2] + '%', subs: x[3], hex: x[4], tint: x[5], d: x[6], kids: x[7].map(function (k) { return { name: k[0], n: k[1] }; }), isOpen: open, open: open ? 'true' : 'false', chev: open ? '▾' : '▸', bd: open ? '#CA8A04' : '#E3E8F0', toggle: function () { self.setState({ open: open ? '' : x[0] }); } }; });
+    return { cats: cats };
+  }
+}
+</script>
+</body>
+</html>

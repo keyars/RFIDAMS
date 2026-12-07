@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F-03 Found or not found</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SC08-Finder.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Did you find it?</h1><span style="font-size: 13px; color: #4A5A78">After searching with the finder</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 12px 16px 8px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; padding: 10px 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; font-weight: 700; color: #1F5EFF">AST-000441 · missing 9 days</span><span style="font-size: 16px; font-weight: 800">HP EliteBook 840</span><span style="font-size: 12px; color: #4A5A78">Home: Floor 3 · IT Store · last seen Cabinet 2</span></div>
+<sc-if value="{{asking}}" hint-placeholder-val="{{true}}">
+<div role="radiogroup" aria-label="Result" style="flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{choices}}" as="c" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{c.on}}" onClick="{{c.pick}}" style="height: 72px; border-radius: 14px; border: 2px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 800 15px Inter, sans-serif"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{c.fg}}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.d}}"></path></svg>{{c.n}}</button></sc-for>
+</div>
+<sc-if value="{{isFound}}" hint-placeholder-val="{{true}}"><span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHERE IS IT NOW?</span>
+<div role="radiogroup" aria-label="Location" style="flex: none; display: flex; flex-direction: column; gap: 6px"><sc-for list="{{places}}" as="o" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{o.on}}" onClick="{{o.pick}}" style="min-height: 48px; padding: 6px 10px; border-radius: 12px; border: 2px solid {{o.bd}}; background: {{o.bg}}; display: flex; align-items: center; gap: 10px; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F"><span style="width: 16px; height: 16px; border-radius: 999px; border: 2px solid {{o.rb}}; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{o.dot}}"></span></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">{{o.t}}</span><span style="font-size: 11px; color: #4A5A78">{{o.s}}</span></span></button></sc-for></div></sc-if>
+<sc-if value="{{isNot}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHAT HAPPENED?</span>
+<div style="flex: none; display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{reasons}}" as="c" hint-placeholder-count="4"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div>
+<div style="flex: none; min-height: 56px; padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid #D5DCE8; font-size: 13px; color: #8E9BB8">Add a note (optional)…</div></sc-if>
+</sc-if>
+<sc-if value="{{saved}}" hint-placeholder-val="{{false}}"><div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 0 8px"><div style="width: 68px; height: 68px; border-radius: 999px; background: #E7F6EC; display: flex; align-items: center; justify-content: center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></div><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">{{doneTitle}}</span><span style="font-size: 14px; color: #4A5A78; line-height: 1.5">{{doneText}}</span></div></sc-if>
+</main>
+<footer style="flex: none; padding: 10px 16px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0">
+<sc-if value="{{asking}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{save}}" style="width: 100%; height: 52px; border-radius: 14px; border: 0; background: {{saveBg}}; color: #FFFFFF; font: 800 15px Inter, sans-serif">{{saveText}}</button></sc-if>
+<sc-if value="{{saved}}" hint-placeholder-val="{{false}}"><a href="F01-MissingNearMe.dc.html" style="height: 52px; border-radius: 14px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">Next missing asset</a></sc-if>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { res: 0, place: 0, why: 0, saved: false }; }
+  renderVals() {
+    var self = this, st = this.state, found = st.res === 0;
+    function radio(list, sel, key, colour) { return list.map(function (o, k) { var on = sel === k; return { t: o[0], s: o[1] || '', on: on ? 'true' : 'false', bd: on ? colour : '#E3E8F0', bg: on ? '#FAFBFF' : '#FFFFFF', rb: on ? colour : '#A9B6CC', dot: on ? colour : 'transparent', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+    function chips(list, sel, key, colour, tint) { return list.map(function (c, k) { var on = sel === k; return { n: c, bg: on ? tint : '#FFFFFF', bd: on ? colour : '#D5DCE8', fg: on ? colour : '#33415C', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+
+    var choices = [['Found it', '#16A34A', '#E7F6EC', '#126B34', 'M5 12l5 5L20 7'], ['Not found here', '#DC2626', '#FDEEEE', '#A61B1B', 'M6 6l12 12M18 6L6 18']].map(function (c, k) { var on = st.res === k; return { n: c[0], on: on ? 'true' : 'false', bd: on ? c[1] : '#E3E8F0', bg: on ? c[2] : '#FFFFFF', fg: on ? c[3] : '#33415C', d: c[4], pick: function () { self.setState({ res: k }); } }; });
+    var P = [['Floor 3 · IT Store', 'Where you are now · its home'], ['Floor 3 · Room 304', 'Somewhere else (mark misplaced)'], ['Floor 2 · Room 204', '']];
+    var R = ['Searched the whole room', 'Area locked', 'Signal, but could not reach', 'No signal at all'];
+    return { choices: choices, isFound: found, isNot: !found, places: radio(P, st.place, 'place', '#16A34A'), reasons: chips(R, st.why, 'why', '#A61B1B', '#FDEEEE'),
+      asking: !st.saved, saved: st.saved, saveText: found ? 'Mark found · ' + P[st.place][0] : 'Save · still missing', saveBg: found ? '#16A34A' : '#DC2626',
+      save: function () { self.setState({ saved: true }); },
+      doneTitle: found ? 'Recovered' : 'Saved as still missing', doneText: found ? 'Removed from the missing list' + (st.place ? ' and flagged as misplaced in ' + P[st.place][0] : '') + '. Syncs at the next upload.' : 'Your search is recorded (' + R[st.why].toLowerCase() + '). The asset stays on the missing list.' };
+  }
+}
+</script>
+</body>
+</html>

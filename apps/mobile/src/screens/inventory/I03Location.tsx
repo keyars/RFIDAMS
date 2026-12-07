@@ -1,0 +1,135 @@
+import { useMemo, useState } from 'react';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { ScreenFrame } from '../../shell/ScreenFrame';
+import { AppText } from '../../ui/AppText';
+import { Button } from '../../ui/Button';
+import { EmptyState } from '../../ui/EmptyState';
+import { requireScanner } from '../../reader';
+import { useTheme } from '../../theme/ThemeProvider';
+import { useSync, serverNow } from '../../sync/syncStore';
+import { dateInZone, formatDate, relativeDate, timeInZone } from '../../dashboard/dates';
+import { int, pct } from '../../dashboard/format';
+import { useCached } from '../../dashboard/useCached';
+import { useClock, useLocal } from '../../inventory/hooks';
+import { NO_FILTERS, countAssets, pageAssets } from '../../inventory/queries';
+import { ancestors, buildTree, findNode, readLocations, type ServerStat } from '../../inventory/tree';
+import { AssetRowView, Tabs, Tile } from './parts';
+import { coverageText } from './I02Locations';
+
+type Audit = { id: string; session_code: string; started_at: string; finished_at: string | null; status: string; expected_count: number; found_count: number; missing_count: number; misplaced_count: number; unknown_count: number; found_pct: string | number | null; by: string | null };
+type TabId = 'assets' | 'inside' | 'audits' | 'info';
+
+/** I-03: one place: its numbers, audit shortcuts and four tabs. */
+export function I03Location() {
+  const { c } = useTheme();
+  const nav = useNavigation<any>();
+  const { id } = (useRoute().params ?? {}) as { id?: string };
+  const s = useSync((x) => x.settings);
+  const clock = useClock();
+  const [tab, setTab] = useState<TabId>('assets');
+  const locs = useLocal(readLocations, []);
+  const stats = useCached<{ rows: ServerStat[] }>('inventory:locations', 'inventory/locations');
+  const tree = useMemo(() => (locs.data ? buildTree(locs.data, stats.data?.rows ?? null, s?.today ?? '') : []), [locs.data, stats.data, s?.today]);
+  const node = id ? findNode(tree, id) : null;
+  const trail = id ? ancestors(tree, id) : [];
+  const audits = useCached<{ rows: Audit[] }>(`location-audits:${id}`, `inventory/locations/${id}/audits`, !!id && tab === 'audits');
+
+  const local = useLocal(async (db) => {
+    if (!id || !clock) return null;
+    const scope = { kind: 'location' as const, id };
+    const rows = await pageAssets(db, scope, NO_FILTERS, clock, { sort: 'last_seen', group: 'none', limit: 4, offset: 0 });
+    const mine = Number((await db.all<{ n: number }>('SELECT count(*) AS n FROM assets WHERE location_id = ?', [id]))[0]?.n ?? 0);
+    const held = await countAssets(db, scope, NO_FILTERS, clock);
+    const path = node?.path ?? '';
+    const missing = path ? Number((await db.all<{ n: number }>(`SELECT count(*) AS n FROM missing_cases m JOIN locations l ON l.id = m.home_location_id WHERE m.status IN ('missing','watching','write_off_requested') AND (l.path = ? OR l.path LIKE ? ESCAPE '\\')`, [path, `${path.replace(/[\\%_]/g, (x) => `\\${x}`)}.%`]))[0]?.n ?? 0) : 0;
+    const task = (await db.all<{ id: string; status: string; data: string }>(`SELECT id, status, data FROM audit_tasks WHERE location_id = ? AND status IN ('not_started','in_progress','on_hold','re_audit') ORDER BY due_date LIMIT 1`, [id]))[0] ?? null;
+    let progress: number | null = null;
+    try { progress = task ? Number(JSON.parse(task.data).progress_pct ?? 0) : null; } catch { progress = null; }
+    return { rows, mine, held, missing, task: task ? { id: task.id, status: task.status, progress } : null };
+  }, [id, clock?.today, node?.path]);
+
+  const fmt = s?.company.dateFormat ?? 'DD MMM YYYY';
+  const tz = s?.company.timeZone ?? 'UTC';
+  const total = node?.assets ?? local.data?.held ?? 0;
+  const d = local.data;
+  const ctx = clock ? { today: clock.today, timeZone: clock.timeZone, nowMs: serverNow(), hereId: id ?? null } : null;
+
+  if (!id || (locs.data && !node)) {
+    return <ScreenFrame routeId="I-03" frame="inner" title="Location"><EmptyState title="This location is not on this handheld" hint="It may have been removed. Go back and pick another place." /></ScreenFrame>;
+  }
+  const cov = node && s ? coverageText(node, s.today, fmt, tz) : null;
+
+  return (
+    <ScreenFrame routeId="I-03" frame="inner" title={node?.name ?? 'Location'} sub={[...trail.map((t) => t.name), node?.code].filter(Boolean).join(' › ')}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Tile value={int(total)} label="assets" />
+          <Tile value={d?.task ? pct(d.task.progress) : '—'} label="today’s audit" color="#126B34" />
+          <Tile value={int(d?.missing ?? 0)} label="missing" color={d && d.missing > 0 ? '#A61B1B' : undefined} />
+        </View>
+        {d?.task ? <Button label={d.task.status === 'in_progress' ? `Continue audit here · ${pct(d.task.progress)}` : 'Start audit here'} color="#16A34A" onPress={() => { if (requireScanner()) nav.navigate('SC-01', { taskId: d.task!.id }); }} /> : null}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}><Button label={`Find missing${d?.missing ? ` (${d.missing})` : ''}`} kind="dangerSoft" tall={false} disabled={!d?.missing} onPress={() => { if (requireScanner()) nav.navigate('SC-08', { locationId: id }); }} /></View>
+          <View style={{ flex: 1 }}><Button label="Scan location tag" kind="tealSoft" tall={false} onPress={() => { if (requireScanner()) nav.navigate('SC-02', { locationId: id }); }} /></View>
+        </View>
+        <Tabs<TabId> tabs={[{ id: 'assets', label: 'Assets' }, { id: 'inside', label: 'Inside' }, { id: 'audits', label: 'Audits' }, { id: 'info', label: 'Info' }]} value={tab} onChange={setTab} />
+
+        {tab === 'assets' ? (
+          <View>
+            {local.error ? <EmptyState title="Could not read the assets" hint={local.error} /> : null}
+            {!local.error && d && d.rows.length === 0 ? <EmptyState title={total > 0 ? 'Not downloaded yet' : 'No assets here'} hint={total > 0 ? 'Download this location to see its assets offline.' : undefined} /> : null}
+            {ctx && d?.rows.map((r) => <AssetRowView key={r.id} row={r} ctx={ctx} onPress={() => nav.navigate('I-08', { id: r.id })} />)}
+            {total > 0 ? <Pressable accessibilityRole="button" onPress={() => nav.navigate('I-05', { scope: { kind: 'location', id }, title: node?.name ?? 'Assets', subtitle: trail.map((t) => t.name).concat(node?.name ?? '').join(' › ') })} style={{ alignItems: 'center', padding: 12 }}><AppText size={16} weight={700} color={c.primary}>See all {int(total)} assets</AppText></Pressable> : null}
+          </View>
+        ) : null}
+
+        {tab === 'inside' ? (
+          <View style={{ gap: 8 }}>
+            {node?.children.length === 0 ? <EmptyState title="Nothing inside" hint="This place has no sub-locations." /> : null}
+            {node?.children.map((k) => (
+              <Pressable key={k.id} accessibilityRole="button" onPress={() => nav.push('I-03', { id: k.id })} style={{ flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, gap: 8 }}>
+                <View style={{ flex: 1 }}><AppText head weight={800} size={16}>{k.name}</AppText><AppText size={13} color={c.muted}>{k.children.length ? `${k.children.length} inside · ` : ''}{int(k.assets)} assets</AppText></View>
+                <AppText size={20} color={c.faint}>›</AppText>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        {tab === 'audits' ? (
+          <View style={{ gap: 8 }}>
+            {audits.loading && !audits.data ? <EmptyState title="Loading…" /> : null}
+            {audits.error && !audits.data ? <EmptyState title="Audit history needs a connection" hint="Open this place once while online to keep its audits here." /> : null}
+            {audits.data && audits.data.rows.length === 0 ? <EmptyState title="Not audited yet" hint="Audits done here will be listed." /> : null}
+            {audits.data?.rows.map((a) => {
+              const day = dateInZone(a.started_at, tz);
+              const found = a.found_pct === null ? null : Number(a.found_pct);
+              return (
+                <View key={a.id} style={{ padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, gap: 3 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><AppText head weight={800} size={16}>{relativeDate(day, s?.today ?? day, fmt)} · {timeInZone(a.started_at, tz)}</AppText><AppText head weight={800} size={16} color={found !== null && found < 90 ? '#A61B1B' : '#126B34'}>{pct(found)}</AppText></View>
+                  <AppText size={13} color={c.muted}>{a.session_code} · {a.by ?? 'Unknown'} · {a.status.replace(/_/g, ' ')}</AppText>
+                  <AppText size={13} color={c.muted}>{a.found_count} found · {a.missing_count} missing · {a.misplaced_count} misplaced · {a.unknown_count} unknown</AppText>
+                </View>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {tab === 'info' && node ? (
+          <View style={{ borderRadius: 16, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, overflow: 'hidden' }}>
+            {([
+              ['Name', node.name], ['Code', node.code ?? '—'], ['Type', node.type ? node.type.replace(/_/g, ' ') : '—'], ['Full path', [...trail.map((t) => t.name), node.name].join(' › ')],
+              ['Assets here', `${int(node.directAssets)} directly · ${int(node.assets)} in total`], ['Tagged', node.assets > 0 ? pct(Math.round((node.tagged / node.assets) * 100)) : '—'],
+              ['Last audited', node.lastAuditedAt ? formatDate(dateInZone(node.lastAuditedAt, tz), fmt) : 'Never'], ['Next audit due', node.nextAuditDue ? formatDate(node.nextAuditDue, fmt) : '—'], ['Coverage', cov?.text ?? '—'],
+            ] as Array<[string, string]>).map(([k, v], i, arr) => (
+              <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: i === arr.length - 1 ? 0 : 1, borderBottomColor: c.line }}>
+                <AppText size={14} color={c.muted}>{k}</AppText><AppText size={14} weight={700} style={{ flexShrink: 1, textAlign: 'right' }}>{v}</AppText>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </ScrollView>
+    </ScreenFrame>
+  );
+}
+export { FlatList };

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SC-10 Audit report</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SC03-AuditScan.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Audit report</h1><span style="font-size: 13px; color: #4A5A78">Floor 3 · IT Store · Thu 3 Dec 2026</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: {{stBg}}; color: {{stFg}}; font-size: 13px; font-weight: 800"><span style="width: 10px; height: 10px; border-radius: 999px; background: {{stDot}}"></span>{{stText}}</div>
+<div style="flex: none; padding: 12px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3E8F0; display: flex; align-items: center; gap: 12px">
+<div style="width: 78px; height: 78px; border-radius: 999px; background: conic-gradient(#16A34A 0 349deg, #E3E8F0 349deg 360deg); display: flex; align-items: center; justify-content: center; flex: none"><div style="width: 60px; height: 60px; border-radius: 999px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">97%</div></div>
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">950 of 980 found</span><span style="font-size: 12px; color: #4A5A78">1,003 tags read · 2:08 scanning</span><span style="font-size: 12px; color: #4A5A78">Ravi Menon · CW-C72-014</span></div>
+</div>
+<div style="flex: none; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E8F0">
+<sc-for list="{{lines}}" as="l" hint-placeholder-count="5"><div style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #EEF1F6"><span style="width: 9px; height: 9px; border-radius: 999px; background: {{l.c}}; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">{{l.k}} · {{l.v}}</span><span style="font-size: 11px; color: {{l.dc}}">{{l.d}}</span></span><span style="font-size: 12px; font-weight: 800; color: {{l.dc}}">{{l.mark}}</span></div></sc-for>
+</div>
+<sc-if value="{{hasPending}}" hint-placeholder-val="{{false}}"><div style="flex: none; padding: 10px 12px; border-radius: 12px; background: #FDEEEE; color: #A61B1B; font-size: 13px; line-height: 1.4; display: flex; flex-direction: column; gap: 6px"><strong>{{pendingText}}</strong><span>Every item needs a decision before the report can be submitted.</span><a href="SC03-AuditScan.dc.html" style="align-self: flex-start; height: 34px; padding: 0 12px; border-radius: 8px; background: #DC2626; color: #FFFFFF; display: flex; align-items: center; font-size: 13px; font-weight: 800">Resolve on the scan screen</a></div></sc-if>
+<div style="flex: none; min-height: 52px; padding: 10px 12px; border-radius: 14px; background: #FFFFFF; border: 1px solid #D5DCE8; font-size: 13px; color: #8E9BB8">Note for the reviewer (optional)…</div>
+<button type="button" onClick="{{togglePending}}" style="flex: none; height: 28px; border: 0; background: transparent; color: #8E9BB8; font: 600 11px Inter, sans-serif">{{previewText}}</button>
+</main>
+<footer style="flex: none; padding: 4px 16px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0; display: flex; flex-direction: column; gap: 4px">
+<sc-if value="{{open}}" hint-placeholder-val="{{true}}"><button type="button" role="checkbox" aria-checked="{{ok}}" onClick="{{toggleOk}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 4px; border: 0; background: transparent; text-align: left; font: 600 13px Inter, sans-serif; color: #0B1B3F"><span style="width: 22px; height: 22px; border-radius: 6px; border: 2px solid {{okBd}}; background: {{okBg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none">{{okMark}}</span>I confirm this report is correct</button></sc-if>
+<sc-if value="{{open}}" hint-placeholder-val="{{true}}"><div style="flex: none; display: flex; gap: 8px">
+<button type="button" onClick="{{hold}}" style="flex: 1; height: 52px; border-radius: 14px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #8A4B00; font: 800 14px Inter, sans-serif">Keep on hold</button>
+<button type="button" onClick="{{submit}}" aria-disabled="{{subDisabled}}" style="flex: 1.3; height: 52px; border-radius: 14px; border: 0; background: {{subBg}}; color: #FFFFFF; font: 800 14px Inter, sans-serif">Confirm and submit</button>
+</div></sc-if>
+<sc-if value="{{closed}}" hint-placeholder-val="{{false}}"><div style="flex: none; display: flex; gap: 8px">
+<a href="{{backHref}}" style="flex: 1; height: 52px; border-radius: 14px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">{{backText}}</a>
+<sc-if value="{{onHold}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{reopen}}" style="flex: 1; height: 52px; border-radius: 14px; border: 0; background: #16A34A; color: #FFFFFF; font: 800 14px Inter, sans-serif">Resume review</button></sc-if>
+</div></sc-if>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { ok: false, status: 'review', pending: false }; }
+  renderVals() {
+    var self = this, st = this.state, p = st.pending;
+    var L = [
+      ['Found', 950, '#16A34A', 'Confirmed in this department', '✓'],
+      ['Missing', 30, '#DC2626', p ? '28 confirmed missing · 2 not confirmed' : 'All 30 confirmed missing', p ? '2 left' : '✓'],
+      ['Unknown tags', 10, '#7C3AED', p ? '6 assigned to existing · 3 new assets · 1 left' : '6 assigned to existing assets · 4 new assets created', p ? '1 left' : '✓'],
+      ['Misplaced', 5, '#CA8A04', '3 moved to IT Store · 2 flagged to return', '✓'],
+      ['Found from lost', 8, '#0D9488', '6 found here · 2 misplaced elsewhere', '✓']
+    ].map(function (l) { var left = l[4] !== '✓'; return { k: l[0], v: l[1], c: l[2], d: l[3], mark: l[4], dc: left ? '#A61B1B' : '#126B34' }; });
+    var canSubmit = !p && st.ok, open = st.status === 'review';
+    var S = { review: ['#FEF6E0', '#8A4B00', '#CA8A04', 'Not submitted yet · the audit stays on hold until you confirm'], hold: ['#FEF6E0', '#8A4B00', '#CA8A04', 'On hold · not completed. Resume it from Tasks or Scan'], sent: ['#E7F6EC', '#126B34', '#16A34A', 'Submitted · saved here, goes for review at the next sync'] }[st.status];
+    return { lines: L, hasPending: p && open, pendingText: '3 items still need a decision', open: open, closed: !open, onHold: st.status === 'hold',
+      stBg: S[0], stFg: S[1], stDot: S[2], stText: S[3],
+      ok: st.ok ? 'true' : 'false', okMark: st.ok ? '✓' : '', okBd: st.ok ? '#16A34A' : '#A9B6CC', okBg: st.ok ? '#16A34A' : '#FFFFFF', toggleOk: function () { self.setState({ ok: !st.ok }); },
+      subBg: canSubmit ? '#16A34A' : '#A7D7B6', subDisabled: canSubmit ? 'false' : 'true',
+      submit: function () { if (canSubmit) self.setState({ status: 'sent' }); }, hold: function () { self.setState({ status: 'hold' }); }, reopen: function () { self.setState({ status: 'review' }); },
+      backHref: 'SC01-Scan.dc.html', backText: 'Back to Scan',
+      togglePending: function () { self.setState({ pending: !p, status: 'review' }); }, previewText: p ? 'Design preview: show with everything resolved' : 'Design preview: show with 3 items unresolved' };
+  }
+}
+</script>
+</body>
+</html>

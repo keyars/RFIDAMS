@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>D-02 Card detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="D01-Dashboard.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Missing · 37 assets</h1><span style="font-size: 13px; color: #4A5A78">Dubai HQ + Sharjah DC · from the Missing card</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 12px 16px 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{sums}}" as="s" hint-placeholder-count="3"><div style="padding: 10px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; color: {{s.c}}">{{s.v}}</span><span style="font-size: 12px; color: #4A5A78">{{s.k}}</span></div></sc-for>
+</div>
+<div style="display: flex; gap: 6px; overflow: hidden">
+<sc-for list="{{chips}}" as="c" hint-placeholder-count="4"><button type="button" style="height: 36px; padding: 0 10px; border: 2px solid {{c.bd}}; border-radius: 999px; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap; flex: none">{{c.t}} ▾</button></sc-for>
+</div>
+<div role="radiogroup" aria-label="Sort" style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #4A5A78">Sort:
+<sc-for list="{{sorts}}" as="s" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{s.on}}" onClick="{{s.pick}}" style="height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: {{s.bg}}; color: {{s.fg}}; font: 700 13px Inter, sans-serif">{{s.t}}</button></sc-for>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6">
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; color: #0B1B3F">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; font-weight: 700; color: #1F5EFF">{{r.code}}</span><span style="font-size: 15px; font-weight: 700">{{r.name}}</span><span style="font-size: 12px; color: #4A5A78">{{r.loc}}</span></span>
+<span style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px"><span style="padding: 2px 8px; border-radius: 999px; background: {{r.bg}}; color: {{r.fg}}; font-size: 12px; font-weight: 700">{{r.days}} days</span><span style="font-size: 12px; color: #4A5A78">{{r.val}}</span></span>
+</a>
+</sc-for>
+</div>
+</main>
+<div style="padding: 10px 16px 14px; background: #F5F7FB; border-top: 1px solid #E3E8F0; display: flex; gap: 8px">
+<a href="D04-Missing.dc.html" style="flex: 1; height: 52px; border-radius: 14px; border: 2px solid #D5DCE8; background: #FFFFFF; color: #0B1B3F; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700">By location</a>
+<a href="#" style="flex: 1.4; height: 52px; border-radius: 14px; background: #DC2626; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700">Find with signal</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sort: 'Last seen' }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var sums = [['37', 'missing', '#A61B1B'], ['AED 61.4K', 'book value', '#0B1B3F'], ['3', 'new today', '#8A4B00']].map(function (x) { return { v: x[0], k: x[1], c: x[2] }; });
+    var chips = [['Location: All', false], ['Age: All', false], ['Category: All', false], ['Value', false]].map(function (x) { return { t: x[0], bd: '#D5DCE8', bg: '#FFFFFF', fg: '#33415C' }; });
+    var data = [['AST-001902', 'Lenovo ThinkPad T14', 'Floor 2 · Finance', 9, 5200], ['AST-001915', 'Lenovo ThinkPad T14', 'Floor 2 · Finance', 9, 5200], ['AST-044120', 'Infusion pump', 'Al Ain · Clinic Room 3', 15, 38000], ['AST-090337', 'Torque wrench set', 'Sharjah DC · Rack Zone A', 34, 1150], ['AST-007731', 'Canon imageRUNNER C3226', 'Floor 2 · Print room', 62, 4450], ['AST-012876', 'Portable generator 5kVA', 'Jebel Ali Yard · Section 4', 105, 7900]];
+    if (st.sort === 'Value') data = data.slice().sort(function (a, b) { return b[4] - a[4]; });
+    if (st.sort === 'Location') data = data.slice().sort(function (a, b) { return a[2] < b[2] ? -1 : 1; });
+    var rows = data.map(function (x) { var old = x[3] > 30; return { code: x[0], name: x[1], loc: x[2], days: x[3], val: 'AED ' + x[4].toLocaleString('en-US'), bg: old ? '#FDEEEE' : '#FEF6E0', fg: old ? '#A61B1B' : '#8A4B00' }; });
+    var sorts = ['Last seen', 'Value', 'Location'].map(function (n) { var on = st.sort === n; return { t: n, on: on ? 'true' : 'false', bg: on ? '#0B1B3F' : '#E3E8F0', fg: on ? '#FFFFFF' : '#33415C', pick: function () { self.setState({ sort: n }); } }; });
+    return { sums: sums, chips: chips, rows: rows, sorts: sorts };
+  }
+}
+</script>
+</body>
+</html>

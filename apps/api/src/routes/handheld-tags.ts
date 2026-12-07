@@ -97,7 +97,7 @@ async function refreshJobAndBatch(client: PoolClient, batchId: string | null) {
   );
 }
 
-async function bindTag(
+export async function bindTag(
   client: PoolClient,
   auth: AuthSessionContext,
   device: { id: string; name: string; branch_id: string },
@@ -304,10 +304,13 @@ export async function registerHandheldTagRoutes(app: FastifyInstance) {
     try {
       const out = await withTenantContext(tenant(auth), async (client) => {
         const device = await requireDevice(client, auth, request);
-        const existing = await client.query(`SELECT 1 FROM app.asset_tags WHERE asset_id = $1 AND state = 'active'`, [parsed.data.assetId]);
-        if (existing.rowCount) throw new HttpError(409, 'This asset already has an active tag. Use replace.');
+        const existing = (await client.query<{ epc: string }>(`SELECT upper(epc) AS epc FROM app.asset_tags WHERE asset_id = $1 AND state = 'active'`, [parsed.data.assetId])).rows[0];
+        // Sending the same bind twice (a retry after a lost answer) is a success, not a conflict
+        if (existing && existing.epc === parsed.data.epc) return { alreadyBound: true } as never;
+        if (existing) throw new HttpError(409, 'This asset already has an active tag. Use replace.');
         return bindTag(client, auth, device, parsed.data, null);
       });
+      if ((out as { alreadyBound?: boolean }).alreadyBound) return reply.status(200).send(out);
       return reply.status(201).send(out);
     } catch (err) {
       return fail(reply, err);

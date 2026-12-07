@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>D-05 My performance</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="D01-Dashboard.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">My performance</h1><span style="font-size: 13px; color: #4A5A78">Ravi Menon · Auditor</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+<div role="radiogroup" aria-label="Period" style="display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #E3E8F0">
+<sc-for list="{{periods}}" as="p" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{p.on}}" onClick="{{p.pick}}" style="flex: 1; height: 40px; border: 0; border-radius: 10px; background: {{p.bg}}; color: {{p.fg}}; font: 700 14px Inter, sans-serif">{{p.name}}</button></sc-for>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="4"><div style="padding: 10px 12px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #4A5A78">{{k.k}}</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800; color: {{k.c}}">{{k.v}}</span><span style="font-size: 12px; color: #6B7A95">{{k.sub}}</span></div></sc-for>
+</div>
+<section style="padding: 12px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3E8F0; display: flex; flex-direction: column; gap: 6px">
+<span style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 15px; font-weight: 800">Items scanned per day</span><span style="font-size: 12px; color: #4A5A78">{{range}}</span></span>
+<svg viewBox="0 0 320 160" style="width: 100%; height: auto" role="img" aria-label="Items scanned per day">
+<sc-for list="{{grid}}" as="g" hint-placeholder-count="3"><line x1="30" x2="320" y1="{{g.y}}" y2="{{g.y}}" stroke="#EEF1F6"></line><text x="26" y="{{g.ty}}" text-anchor="end" style="font: 500 10px Inter, sans-serif; fill: #6B7A95">{{g.label}}</text></sc-for>
+<sc-for list="{{bars}}" as="b" hint-placeholder-count="7"><rect x="{{b.x}}" y="{{b.y}}" width="{{b.w}}" height="{{b.h}}" rx="3" fill="{{b.c}}"></rect><text x="{{b.cx}}" y="154" text-anchor="middle" style="font: 500 10px Inter, sans-serif; fill: #6B7A95">{{b.t}}</text></sc-for>
+</svg>
+</section>
+<div style="display: flex; gap: 10px; padding: 12px; border-radius: 14px; background: #EEF3FF; color: #1747C7; font-size: 13px; line-height: 1.4"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F5EFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg><span>{{note}}</span></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { p: 0 }; }
+  renderVals() {
+    var self = this, P = this.state.p;
+    var periods = ['Last 7 days', 'Last 30 days'].map(function (n, i) { var on = P === i; return { name: n, on: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#0B1B3F' : '#4A5A78', pick: function () { self.setState({ p: i }); } }; });
+    var K = [[['Audits done', '18', '2 waiting approval'], ['Items scanned', '21,480', 'unique tags read'], ['Found accuracy', '99.4%', 'found ÷ expected'], ['Scans per hour', '1,240', 'while scanning']], [['Audits done', '71', '3 sent back'], ['Items scanned', '88,920', 'unique tags read'], ['Found accuracy', '99.5%', 'found ÷ expected'], ['Scans per hour', '1,190', 'while scanning']]];
+    var kpis = K[P].map(function (x, i) { return { k: x[0], v: x[1], sub: x[2], c: i === 2 ? '#126B34' : '#0B1B3F' }; });
+    var D7 = [['Fri', 3920], ['Sat', 1240], ['Sun', 0], ['Mon', 4180], ['Tue', 3610], ['Wed', 4460], ['Thu', 4070]];
+    var D30 = [['W1', 19800], ['W2', 22400], ['W3', 25300], ['W4', 21420]];
+    var data = P === 0 ? D7 : D30, max = P === 0 ? 5000 : 30000;
+    var n = data.length, slot = 290 / n, bw = Math.min(26, slot * 0.6), best = Math.max.apply(null, data.map(function (d) { return d[1]; }));
+    var bars = data.map(function (d, i) { var h = d[1] / max * 120; return { x: (30 + i * slot + (slot - bw) / 2).toFixed(1), y: (140 - h).toFixed(1), w: bw.toFixed(1), h: h.toFixed(1), cx: (30 + i * slot + slot / 2).toFixed(1), t: d[0], c: d[1] === best ? '#1F5EFF' : '#93B4FF' }; });
+    var grid = [0, max / 2, max].map(function (v) { var y = 140 - v / max * 120; return { y: y.toFixed(1), ty: (y + 3).toFixed(1), label: v ? (v / 1000) + 'k' : '0' }; });
+    return { periods: periods, kpis: kpis, bars: bars, grid: grid, range: P === 0 ? '27 Nov – 3 Dec' : 'Weeks of Nov', note: P === 0 ? 'Best day: Wednesday, 4,460 items. Sunday was a day off.' : 'Week 3 was your busiest, 25,300 items across 21 audits.' };
+  }
+}
+</script>
+</body>
+</html>

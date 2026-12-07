@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>S-01 Splash and device check</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#FFFFFF;text-decoration:none}a:hover{color:#C9D3E6}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #0B1B3F; color: #FFFFFF; font-family: Inter, system-ui, sans-serif; padding: 28px 24px 24px; display: flex; flex-direction: column">
+
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center">
+<span style="width: 84px; height: 84px; border-radius: 24px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8"></path></svg></span>
+<h1 style="margin: 6px 0 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 26px; font-weight: 800; line-height: 1.2">RFID Asset<br>Management</h1>
+<span style="font-size: 14px; color: #A9B6D3">Handheld app · version 1.4.2</span>
+</div>
+
+<section aria-label="Device checks" style="background: #13285A; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{checks}}" as="c" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 12px">
+<span style="width: 28px; height: 28px; border-radius: 999px; background: {{c.bg}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{c.d}}"></path></svg></span>
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">{{c.name}}</span><span style="font-size: 13px; color: #A9B6D3">{{c.detail}}</span></span>
+</div>
+</sc-for>
+<div style="height: 6px; border-radius: 999px; background: #1E3366"><div style="width: 80%; height: 6px; border-radius: 999px; background: #22C55E"></div></div>
+</section>
+
+<a href="S02-Enrol.dc.html" style="margin-top: 16px; height: 52px; border-radius: 14px; border: 2px solid #33477A; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700">Continue</a>
+<span style="margin-top: 10px; text-align: center; font-size: 12px; color: #8E9BB8">Moves on by itself when all checks pass</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var ok = 'M5 12l5 5L20 7', wait = 'M12 7v5l3 2';
+    var checks = [
+      ['Device is safe', 'Not rooted · app signature valid', ok, '#16A34A'],
+      ['Scanner found', 'Chainway C72 · UHF RFID + 2D barcode', ok, '#16A34A'],
+      ['Secure storage ready', 'Encrypted database unlocked', ok, '#16A34A'],
+      ['Checking for updates', 'Skipped when offline', wait, '#1F5EFF']
+    ].map(function (x) { return { name: x[0], detail: x[1], d: x[2], bg: x[3] }; });
+    return { checks: checks };
+  }
+}
+</script>
+</body>
+</html>

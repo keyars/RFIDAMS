@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>I-02 Location browser</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="I01-Inventory.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Locations</h1><span style="font-size: 13px; color: #4A5A78">Tap to open · tap ↓ to keep offline</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+<nav aria-label="Path" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px">
+<sc-for list="{{crumbs}}" as="c" hint-placeholder-count="3"><button type="button" onClick="{{c.go}}" style="height: 34px; padding: 0 10px; border: 0; border-radius: 999px; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif">{{c.name}}</button><span style="color: #8E9BB8; font-size: 13px">{{c.sep}}</span></sc-for>
+</nav>
+<div style="display: flex; justify-content: space-between; font-size: 13px; color: #4A5A78"><span>{{levelName}} · {{count}}</span><span>{{assets}} assets</span></div>
+<div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3E8F0">
+<sc-if value="{{r.leaf}}" hint-placeholder-val="{{false}}"><a href="I03-Location.dc.html" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; color: #0B1B3F"><span style="display: flex; justify-content: space-between"><span style="font-size: 15px; font-weight: 700">{{r.name}}</span><span style="font-size: 13px; font-weight: 700">{{r.n}}</span></span><span style="height: 6px; border-radius: 999px; background: #EEF1F6"><span style="display: block; width: {{r.cov}}; height: 6px; border-radius: 999px; background: {{r.cc}}"></span></span><span style="font-size: 12px; color: #4A5A78">{{r.meta}}</span></a></sc-if>
+<sc-if value="{{r.branch}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{r.open}}" style="flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 4px; font-family: Inter, sans-serif; color: #0B1B3F"><span style="display: flex; justify-content: space-between; width: 100%"><span style="font-size: 15px; font-weight: 700">{{r.name}} ›</span><span style="font-size: 13px; font-weight: 700">{{r.n}}</span></span><span style="display: block; width: 100%; height: 6px; border-radius: 999px; background: #EEF1F6"><span style="display: block; width: {{r.cov}}; height: 6px; border-radius: 999px; background: {{r.cc}}"></span></span><span style="font-size: 12px; color: #4A5A78">{{r.meta}}</span></button></sc-if>
+<button type="button" aria-label="{{r.dlLabel}}" onClick="{{r.dl}}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: {{r.dbg}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{r.dfg}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{r.dd}}"></path></svg></button>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #EEEDFB; color: #3730A3; font-size: 12px; line-height: 1.4"><span><strong>✓</strong> = on this handheld for offline work. <strong>↓</strong> = Download this location.</span></div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { path: ['Dubai HQ'], dl: {} }; }
+  renderVals() {
+    var self = this, st = this.state, path = st.path;
+    var T = {
+      'Dubai HQ': { level: 'Buildings', kids: [['Tower A', 6408, 91, 'Last full audit 2 days ago', true, true], ['Warehouse W1', 214, 62, 'Overdue by 3 days', false, true]] },
+      'Tower A': { level: 'Floors', kids: [['Floor 1', 380, 100, 'Audited 1 Dec', false, true], ['Floor 2', 1191, 98, 'Audited today', false, true], ['Floor 3', 3627, 74, 'Audit in progress', true, true], ['Floor 4', 1210, 95, 'Due tomorrow', false, true]] },
+      'Floor 3': { level: 'Rooms', kids: [['IT Store', 1000, 74, 'In progress · HH-07', true, false], ['Room 301', 1270, 96, 'Audited 30 Nov', false, false], ['Room 304', 1486, 94, 'Due today', true, false], ['Room 309', 1031, 71, 'Audited 10 Nov', false, false], ['Server Room', 3640, 99, 'Audited yesterday', false, false]] }
+    };
+    var cur = path[path.length - 1], node = T[cur] || T['Floor 3'];
+    var crumbs = path.map(function (p, i) { var last = i === path.length - 1; return { name: p, sep: last ? '' : '›', bg: last ? '#0B1B3F' : '#E3E8F0', fg: last ? '#FFFFFF' : '#33415C', go: function () { self.setState({ path: path.slice(0, i + 1) }); } }; });
+    var total = 0;
+    var rows = node.kids.map(function (k) {
+      total += k[1];
+      var have = k[4] || st.dl[k[0]];
+      return { name: k[0], n: k[1].toLocaleString('en-US'), cov: k[2] + '%', cc: k[2] < 80 ? '#DC2626' : '#0D9488', meta: k[2] + '% covered · ' + k[3], leaf: !k[5], branch: k[5],
+        open: function () { if (T[k[0]]) self.setState({ path: path.concat([k[0]]) }); },
+        dl: function () { var d = Object.assign({}, self.state.dl); d[k[0]] = true; self.setState({ dl: d }); },
+        dlLabel: have ? k[0] + ' is available offline' : 'Download ' + k[0] + ' for offline use',
+        dbg: have ? '#E7F6EC' : '#EEEDFB', dfg: have ? '#16A34A' : '#4338CA', dd: have ? 'M5 12l5 5L20 7' : 'M12 4v11M7 10l5 5 5-5M5 20h14' };
+    });
+    return { crumbs: crumbs, rows: rows, levelName: node.level, count: node.kids.length, assets: total.toLocaleString('en-US') };
+  }
+}
+</script>
+</body>
+</html>

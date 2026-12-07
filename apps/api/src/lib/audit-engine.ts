@@ -573,7 +573,7 @@ export async function applyApproval(
          FROM app.audit_results r JOIN app.assets a ON a.id = r.asset_id
         WHERE r.session_id = $1 AND r.result IN ('misplaced', 'found_from_lost')
           AND $3 <> 'ignore'
-          AND (r.action_taken IN ('department_changed', 'marked_misplaced') OR ($3 = 'move_automatically' AND r.result = 'misplaced' AND r.action_taken = 'none'))
+          AND (r.action_taken IN ('department_changed', 'marked_misplaced') OR (r.action_taken = 'marked_found' AND r.action_location_id IS NOT NULL) OR ($3 = 'move_automatically' AND r.result = 'misplaced' AND r.action_taken = 'none'))
           AND a.location_id IS DISTINCT FROM COALESCE(r.action_location_id, $2)
           -- Assets on an open transfer or disposal are moved by that flow, not by a count
           AND NOT EXISTS (SELECT 1 FROM app.operation_locks l WHERE l.asset_id = a.id AND l.op_type IN ('transfer', 'disposal'))

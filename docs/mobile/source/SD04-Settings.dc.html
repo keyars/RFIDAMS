@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SD-04 Scanner settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+input[type=range]{accent-color:#1F5EFF}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column">
+
+<header style="height: 60px; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; border-bottom: 1px solid #E3E8F0; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Scanner settings</h1>
+</header>
+
+<main style="flex: 1; min-height: 0; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><label for="pw" style="font-size: 15px; font-weight: 700">RFID read power</label><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; color: #1F5EFF">{{power}} dBm</span></div>
+<input id="pw" type="range" min="20" max="30" step="1" value="{{power}}" onChange="{{setPower}}" style="width: 100%; height: 24px">
+<span style="font-size: 12px; color: #4A5A78">Your admin allows 20–30 dBm. Lower reads fewer tags from the next room.</span>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 15px; font-weight: 700">Session</span><span style="display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: #4A5A78"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4"></path></svg>Set by admin: S1</span></div>
+<div style="height: 1px; background: #EEF1F6"></div>
+<span style="font-size: 15px; font-weight: 700">Trigger</span>
+<div role="radiogroup" aria-label="Trigger" style="display: flex; gap: 6px">
+<sc-for list="{{trig}}" as="t" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{t.on}}" onClick="{{t.pick}}" style="flex: 1; height: 44px; border: 2px solid {{t.bd}}; border-radius: 12px; background: {{t.bg}}; color: {{t.fg}}; font: 700 14px Inter, sans-serif">{{t.name}}</button></sc-for>
+</div>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><label for="vol" style="font-size: 15px; font-weight: 700">Beep volume</label><span style="font-size: 14px; font-weight: 700; color: #1F5EFF">{{vol}}%</span></div>
+<input id="vol" type="range" min="0" max="100" step="10" value="{{vol}}" onChange="{{setVol}}" style="width: 100%; height: 24px">
+<label style="display: flex; justify-content: space-between; align-items: center; min-height: 40px; font-size: 15px; font-weight: 700">Vibrate on each read<input type="checkbox" defaultChecked="{{true}}" style="width: 22px; height: 22px; accent-color: #1F5EFF"></label>
+</section>
+
+<section style="background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 16px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 15px; font-weight: 700">Barcode types</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{codes}}" as="c" hint-placeholder-count="5"><button type="button" aria-pressed="{{c.on}}" onClick="{{c.toggle}}" style="height: 36px; padding: 0 12px; border: 2px solid {{c.bd}}; border-radius: 999px; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif">{{c.mark}} {{c.name}}</button></sc-for>
+</div>
+</section>
+
+<button type="button" style="margin-top: auto; height: 40px; border: 0; background: transparent; color: #1F5EFF; font: 700 15px Inter, sans-serif">Reset to company defaults</button>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { power: 26, vol: 70, trig: 'Hold to scan', codes: { 'Code 128': true, 'QR': true, 'Data Matrix': true, 'EAN-13': false, 'Code 39': false } }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var trig = ['Hold to scan', 'Press to start / stop'].map(function (n) { var on = st.trig === n; return { name: n, on: on ? 'true' : 'false', bd: on ? '#1F5EFF' : '#D5DCE8', bg: on ? '#EEF3FF' : '#FFFFFF', fg: on ? '#1747C7' : '#0B1B3F', pick: function () { self.setState({ trig: n }); } }; });
+    var codes = Object.keys(st.codes).map(function (n) { var on = st.codes[n]; return { name: n, on: on ? 'true' : 'false', mark: on ? '✓' : '+', bd: on ? '#1F5EFF' : '#D5DCE8', bg: on ? '#EEF3FF' : '#FFFFFF', fg: on ? '#1747C7' : '#4A5A78', toggle: function () { var c = Object.assign({}, self.state.codes); c[n] = !c[n]; self.setState({ codes: c }); } }; });
+    return { power: st.power, vol: st.vol, trig: trig, codes: codes,
+      setPower: function (e) { self.setState({ power: Number(e.target.value) }); },
+      setVol: function (e) { self.setState({ vol: Number(e.target.value) }); } };
+  }
+}
+</script>
+</body>
+</html>

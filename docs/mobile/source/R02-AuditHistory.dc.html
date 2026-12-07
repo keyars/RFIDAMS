@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R-02 My audit history</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="R01-Reports.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">My audit history</h1><span style="font-size: 13px; color: #4A5A78">Sessions you ran · newest first</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; display: flex; gap: 6px"><span style="padding: 4px 10px; border-radius: 999px; background: #EEF3FF; color: #1F4FD6; font-size: 12px; font-weight: 800">Last 30 days</span><span style="padding: 4px 10px; border-radius: 999px; background: #FFFFFF; border: 1px solid #D5DCE8; color: #33415C; font-size: 12px; font-weight: 700">Dubai HQ</span></div><div style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px"><sc-for list="{{kpis}}" as="k" hint-placeholder-count="3"><div style="padding: 8px 10px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800; color: {{k.c}}">{{k.v}}</span><span style="font-size: 11px; color: #4A5A78; line-height: 1.25">{{k.k}}</span></div></sc-for></div>
+<div style="flex: none; padding: 10px 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">FOUND % PER AUDIT</span><span style="font-size: 11px; color: #4A5A78">target 98%</span></div>
+<svg width="100%" height="96" viewBox="0 0 300 96" preserveAspectRatio="none" aria-label="Found percent trend">
+<line x1="0" y1="{{targetY}}" x2="300" y2="{{targetY}}" stroke="#16A34A" stroke-width="1" stroke-dasharray="4 4"></line>
+<path d="{{area}}" fill="#E7F6EC"></path><path d="{{line}}" fill="none" stroke="#16A34A" stroke-width="2.5" stroke-linejoin="round"></path>
+<sc-for list="{{pts}}" as="p" hint-placeholder-count="12"><circle cx="{{p.x}}" cy="{{p.y}}" r="3.5" fill="{{p.c}}" stroke="#FFFFFF" stroke-width="1.5"></circle></sc-for>
+</svg>
+<div style="display: flex; justify-content: space-between; font-size: 10px; color: #8E9BB8"><span>1 Dec</span><span>3 Dec</span></div>
+</div>
+<div style="flex: none; display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{tabs}}" as="c" hint-placeholder-count="4"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<div style="display: grid; grid-template-columns: 52px 1fr 58px 78px; gap: 6px; padding: 7px 10px; border-bottom: 1px solid #E3E8F0; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78"><span>DATE</span><span>LOCATION</span><span style="text-align: right">FOUND</span><span style="text-align: right">STATUS</span></div>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6"><a href="R03-SessionResult.dc.html" style="display: grid; grid-template-columns: 52px 1fr 58px 78px; gap: 6px; align-items: center; padding: 7px 10px; border-bottom: 1px solid #EEF1F6; color: #0B1B3F; font-size: 12px"><span style="color: #4A5A78">{{r.d}}</span><span style="font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.l}}</span><span style="text-align: right"><span style="padding: 1px 6px; border-radius: 6px; background: {{r.pbg}}; color: {{r.pfg}}; font-weight: 800">{{r.p}}</span></span><span style="text-align: right; font-weight: 800; font-size: 11px; color: {{r.sc}}">{{r.s}}</span></a></sc-for>
+</div>
+<div style="flex: none; display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8E9BB8; padding: 2px 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8E9BB8" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"></path></svg>View only · exports are on the web admin</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 0 }; }
+  renderVals() {
+    var self = this, st = this.state;
+    function radio(list, sel, key, colour) { return list.map(function (o, k) { var on = sel === k; return { t: o[0], s: o[1] || '', on: on ? 'true' : 'false', bd: on ? colour : '#E3E8F0', bg: on ? '#FAFBFF' : '#FFFFFF', rb: on ? colour : '#A9B6CC', dot: on ? colour : 'transparent', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+    function chips(list, sel, key, colour, tint) { return list.map(function (c, k) { var on = sel === k; return { n: c, bg: on ? tint : '#FFFFFF', bd: on ? colour : '#D5DCE8', fg: on ? colour : '#33415C', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+
+    // date, location, found %, status
+    var D = [['3 Dec', 'IT Store', 96.9, 'Waiting'], ['3 Dec', 'Room 304', 96.7, 'On hold'], ['30 Nov', 'Room 301', 99.6, 'Approved'], ['28 Nov', 'Reception', 98.4, 'Approved'], ['26 Nov', 'Room 210', 97.2, 'Approved'], ['24 Nov', 'Room 204', 100, 'Approved'], ['21 Nov', 'Room 402', 95.1, 'Approved'], ['19 Nov', 'Server Room', 99.9, 'Approved'], ['17 Nov', 'IT Store', 99.5, 'Approved'], ['14 Nov', 'Warehouse W1', 88.3, 'Approved'], ['12 Nov', 'Room 304', 97.8, 'Approved'], ['10 Nov', 'Room 309', 71.0, 'Rejected']];
+    var S = { Waiting: '#1F4FD6', 'On hold': '#8A4B00', Approved: '#126B34', Rejected: '#A61B1B' };
+    var keys = [null, 'Approved', 'Waiting', 'Rejected'];
+    var rows = D.filter(function (d) { return !keys[st.tab] || d[3] === keys[st.tab] || (st.tab === 2 && d[3] === 'On hold'); }).map(function (d) { var p = d[2]; return { d: d[0], l: d[1], p: (p === 100 ? '100' : p.toFixed(1)) + '%', pbg: p >= 98 ? '#E7F6EC' : p >= 95 ? '#FEF6E0' : '#FDEEEE', pfg: p >= 98 ? '#126B34' : p >= 95 ? '#8A4B00' : '#A61B1B', s: d[3], sc: S[d[3]] }; });
+    var series = D.slice().reverse().map(function (d) { return d[2]; });
+    function y(v) { return (90 - (v - 65) / 35 * 84).toFixed(1); }
+    var pts = series.map(function (v, i) { return { x: (6 + i * 288 / (series.length - 1)).toFixed(1), y: y(v), c: v >= 98 ? '#16A34A' : v >= 95 ? '#CA8A04' : '#DC2626' }; });
+    var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + p.x + ' ' + p.y; }).join(' ');
+    return { kpis: [['12', 'audits run', '#0B1B3F'], ['95.0%', 'average found', '#8A4B00'], ['1', 'rejected · re-audit', '#A61B1B']].map(function (k) { return { v: k[0], k: k[1], c: k[2] }; }),
+      tabs: chips(['All 12', 'Approved 9', 'Waiting 2', 'Rejected 1'], st.tab, 'tab', '#1F4FD6', '#EEF3FF'), rows: rows, pts: pts, line: line, area: line + ' L294 96 L6 96 Z', targetY: y(98) };
+  }
+}
+</script>
+</body>
+</html>

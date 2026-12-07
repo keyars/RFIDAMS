@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>S-05 Set or change PIN</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 12px">
+
+<a href="S04-SignIn.dc.html" style="font-size: 14px; font-weight: 600">← Back</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 22px; font-weight: 800">{{title}}</h1>
+<p style="margin: 0; font-size: 14px; color: #4A5A78">Ravi Menon · you'll use this PIN on any approved handheld</p>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0">
+<div aria-label="PIN entered {{count}} of 6" style="display: flex; gap: 12px">
+<sc-for list="{{dots}}" as="d" hint-placeholder-count="6"><span style="width: 16px; height: 16px; border-radius: 999px; border: 2px solid {{d.ring}}; background: {{d.bg}}"></span></sc-for>
+</div>
+<sc-if value="{{mismatch}}" hint-placeholder-val="{{false}}"><span style="font-size: 13px; font-weight: 700; color: #A61B1B">PINs don't match. Try again.</span></sc-if>
+</div>
+
+<ul style="margin: 0; padding: 12px 14px; list-style: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="3"><li style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: {{r.fg}}"><span style="width: 18px; height: 18px; border-radius: 999px; background: {{r.bg}}; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{r.mark}}</span>{{r.text}}</li></sc-for>
+</ul>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{keys}}" as="k" hint-placeholder-count="12">
+<button type="button" aria-label="{{k.label}}" onClick="{{k.press}}" style="height: 50px; border: 1px solid #E3E8F0; border-radius: 14px; background: {{k.bg}}; font: {{k.font}}; color: #0B1B3F">{{k.text}}</button>
+</sc-for>
+</div>
+
+<sc-if value="{{canNext}}" hint-placeholder-val="{{false}}">
+<button type="button" onClick="{{next}}" style="margin-top: auto; height: 56px; border: 0; border-radius: 14px; background: #1F5EFF; color: #FFFFFF; font: 700 17px Inter, sans-serif">Next: confirm PIN</button>
+</sc-if>
+<sc-if value="{{canSave}}" hint-placeholder-val="{{false}}">
+<a href="S06-Branch.dc.html" style="margin-top: auto; height: 56px; border-radius: 14px; background: #16A34A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 700">Save PIN</a>
+</sc-if>
+<sc-if value="{{waiting}}" hint-placeholder-val="{{true}}">
+<span style="margin-top: auto; height: 56px; border-radius: 14px; background: #D5DCE8; color: #4A5A78; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700">{{hint}}</span>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 'create', first: '', pin: '' }; }
+  renderVals() {
+    var self = this, st = this.state, p = st.pin;
+    var full = p.length === 6;
+    var repeated = full && /^(\d)\1{5}$/.test(p);
+    var seq = full && ('0123456789'.indexOf(p) >= 0 || '9876543210'.indexOf(p) >= 0);
+    var create = st.step === 'create';
+    var mismatch = !create && full && p !== st.first;
+    var okRules = full && !repeated && !seq;
+    function rule(text, ok, bad) { return { text: text, mark: ok ? '✓' : (bad ? '!' : '·'), bg: ok ? '#16A34A' : (bad ? '#DC2626' : '#B5BFD0'), fg: bad ? '#A61B1B' : '#33415C' }; }
+    var rules = [rule('Exactly 6 digits', full, false), rule('Not all the same digit (111111)', full && !repeated, repeated), rule('Not a run (123456 or 654321)', full && !seq, seq)];
+    var dots = [0, 1, 2, 3, 4, 5].map(function (i) { return { bg: i < p.length ? (mismatch ? '#DC2626' : '#1F5EFF') : 'transparent', ring: mismatch ? '#DC2626' : '#1F5EFF' }; });
+    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'].map(function (k) {
+      var num = /^[0-9]$/.test(k);
+      return { text: k === 'back' ? '⌫' : (k === 'clear' ? 'Clear' : k), label: k === 'back' ? 'Delete last digit' : (k === 'clear' ? 'Clear PIN' : 'Digit ' + k), bg: num ? '#FFFFFF' : '#EEF1F6', font: num ? "800 22px 'Plus Jakarta Sans', sans-serif" : '700 15px Inter, sans-serif',
+        press: function () { var q = self.state.pin; if (num && q.length < 6) self.setState({ pin: q + k }); else if (k === 'back') self.setState({ pin: q.slice(0, -1) }); else if (k === 'clear') self.setState({ pin: '' }); } };
+    });
+    var canNext = create && okRules;
+    var canSave = !create && full && !mismatch;
+    return {
+      title: create ? 'Create your PIN' : 'Type it again to confirm',
+      count: p.length, dots: dots, rules: rules, keys: keys, mismatch: mismatch,
+      canNext: canNext, canSave: canSave, waiting: !canNext && !canSave,
+      hint: create ? 'Enter 6 digits that follow the rules' : 'Enter the same 6 digits',
+      next: function () { self.setState({ step: 'confirm', first: p, pin: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

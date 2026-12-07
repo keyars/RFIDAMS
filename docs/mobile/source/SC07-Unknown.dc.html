@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SC-07 Unknown tag</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SC01-Scan.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Unknown tag</h1><span style="font-size: 13px; color: #4A5A78">Not in the register</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+<div style="padding: 12px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3E8F0; display: flex; gap: 12px; align-items: center">
+<div style="width: 48px; height: 48px; border-radius: 12px; background: #FEF6E0; display: flex; align-items: center; justify-content: center; flex: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#CA8A04" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"></path><circle cx="12" cy="12" r="10"></circle></svg></div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #4A5A78">EPC</span><span style="font-family: monospace; font-size: 14px; font-weight: 700">E280 1160 6000 0207 9A1C</span><span style="font-size: 12px; color: #4A5A78">Read in Floor 3 · IT Store · -51 dBm</span></div>
+</div>
+<sc-if value="{{choose}}" hint-placeholder-val="{{true}}">
+<span style="font-size: 12px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHAT DO YOU WANT TO DO?</span>
+<sc-for list="{{opts}}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{o.go}}" style="min-height: 64px; border-radius: 14px; border: 1px solid #E3E8F0; background: #FFFFFF; padding: 10px 12px; display: flex; align-items: center; gap: 12px; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F"><span style="width: 36px; height: 36px; border-radius: 10px; background: {{o.bg}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{o.fg}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{o.d}}"></path></svg></span><span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 800">{{o.t}}</span><span style="font-size: 12px; color: #4A5A78">{{o.s}}</span></span></button></sc-for>
+</sc-if>
+<sc-if value="{{binding}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 12px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">UNTAGGED ASSETS HERE · 6</span><button type="button" onClick="{{back}}" style="border: 0; background: transparent; font: 700 13px Inter, sans-serif; color: #1F5EFF">Cancel</button></div>
+<div style="height: 44px; border-radius: 12px; background: #FFFFFF; border: 1px solid #D5DCE8; display: flex; align-items: center; padding: 0 12px; font-size: 14px; color: #8E9BB8">Search untagged assets…</div>
+<sc-for list="{{untagged}}" as="u" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{u.on}}" onClick="{{u.pick}}" style="min-height: 52px; border-radius: 12px; border: 2px solid {{u.bd}}; background: #FFFFFF; padding: 6px 12px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F"><span style="font-size: 12px; font-weight: 700; color: #1F5EFF">{{u.id}}</span><span style="font-size: 14px; font-weight: 700">{{u.n}}</span></button></sc-for>
+<div style="flex: 1"></div>
+<button type="button" onClick="{{confirmBind}}" style="height: 52px; border: 0; border-radius: 14px; background: #7C3AED; color: #FFFFFF; font: 800 15px Inter, sans-serif">Bind tag to {{pickedId}}</button>
+</sc-if>
+<sc-if value="{{done}}" hint-placeholder-val="{{false}}">
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center">
+<div style="width: 64px; height: 64px; border-radius: 999px; background: #E7F6EC; display: flex; align-items: center; justify-content: center"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"></path></svg></div>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">{{doneTitle}}</span>
+<span style="font-size: 14px; color: #4A5A78; line-height: 1.5">{{doneText}}</span>
+</div>
+<a href="SC01-Scan.dc.html" style="height: 52px; border-radius: 14px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">Scan next</a>
+</sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { step: 'choose', pick: 'AST-000519', what: '' }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var opts = [['Bind to an untagged asset', 'Link this tag to an asset that has no tag yet', '#F3EEFE', '#6D28D9', 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1', function () { self.setState({ step: 'bind' }); }],
+      ['Report unknown tag', 'Send it to the admin team to check', '#FEF6E0', '#A16207', 'M4 21V4h11l-1 4h6v9H9l1-4H4', function () { self.setState({ step: 'done', what: 'report' }); }],
+      ['Ignore', 'Do nothing and go back to scanning', '#EEF1F6', '#475569', 'M6 6l12 12M18 6L6 18', function () { self.setState({ step: 'done', what: 'ignore' }); }]].map(function (o) { return { t: o[0], s: o[1], bg: o[2], fg: o[3], d: o[4], go: o[5] }; });
+    var untagged = [['AST-000519', 'HP EliteBook 840 G10'], ['AST-000522', 'HP EliteBook 840 G10'], ['AST-000601', 'Logitech MX dock'], ['AST-000617', 'Epson projector EB-L210']].map(function (u) { var on = st.pick === u[0]; return { id: u[0], n: u[1], on: on ? 'true' : 'false', bd: on ? '#7C3AED' : '#E3E8F0', pick: function () { self.setState({ pick: u[0] }); } }; });
+    var T = { bind: ['Tag bound', 'The tag now belongs to ' + st.pick + '. The change is saved here and syncs with your next upload.'], report: ['Reported', 'The admin team will see this tag with where and when you read it.'], ignore: ['Ignored', 'Nothing was saved. The tag will show as unknown if you read it again.'] };
+    var d = T[st.what] || T.report;
+    return { choose: st.step === 'choose', binding: st.step === 'bind', done: st.step === 'done', opts: opts, untagged: untagged, pickedId: st.pick,
+      back: function () { self.setState({ step: 'choose' }); }, confirmBind: function () { self.setState({ step: 'done', what: 'bind' }); }, doneTitle: d[0], doneText: d[1] };
+  }
+}
+</script>
+</body>
+</html>

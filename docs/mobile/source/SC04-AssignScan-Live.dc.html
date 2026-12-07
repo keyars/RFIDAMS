@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SC-04 Assign tags scan (while scanning)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SC01-Scan.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Assign tags · IT Store</h1><span style="font-size: 13px; color: #4A5A78">IT department · 120 assets need a tag</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+<div style="flex: none; padding: 8px 12px; border-radius: 12px; background: #FFFFFF; border: 2px solid {{cardBd}}; display: flex; align-items: center; gap: 10px">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 11px; font-weight: 800; color: #6D28D9">{{cardTag}}</span><span style="font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{curName}}</span></span>
+<button type="button" onClick="{{skip}}" style="height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #33415C; font: 800 13px Inter, sans-serif">Skip</button>
+</div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none">
+<div role="progressbar" aria-label="{{progressLabel}}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{pctNum}}" style="width: 176px; height: 176px; border-radius: 999px; background: conic-gradient({{arc}} 0 {{deg}}, #E3E8F0 {{deg}} 360deg); display: flex; align-items: center; justify-content: center; position: relative">
+<div style="width: 152px; height: 152px; border-radius: 999px; background: #F5F7FB; display: flex; align-items: center; justify-content: center">
+<button type="button" onClick="{{ringTap}}" aria-label="{{ringLabel}}" style="width: 136px; height: 136px; border: 0; padding: 0; border-radius: 999px; background: {{core}}; color: #0B1B3F; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; box-shadow: 0 8px 18px rgba(202, 138, 4, 0.28); font-family: Inter, sans-serif">
+<sc-if value="{{showLabel}}" hint-placeholder-val="{{true}}"><span style="font-size: 12px; font-weight: 800; color: {{labelC}}">{{label}}</span></sc-if>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: {{bigSize}}; font-weight: 800; line-height: 1.05; color: #0B1B3F">{{big}}</span>
+<span style="font-size: 12px; font-weight: 700; color: #33415C">{{small}}</span>
+</button>
+</div>
+</div>
+<span style="font-size: 12px; color: #4A5A78; text-align: center">{{under}}</span>
+</div>
+<div role="tablist" aria-label="Status" style="display: flex; gap: 6px; overflow: hidden; flex: none">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="flex: 1; min-width: 0; height: 46px; padding: 0 6px; border-radius: 12px; border: 1px solid {{t.bd}}; background: {{t.bg}}; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; font-family: Inter, sans-serif"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 800; line-height: 1.1; color: {{t.vc}}">{{t.v}}</span><span style="font-size: 11px; font-weight: 700; color: {{t.fg}}; white-space: nowrap">{{t.n}}</span></button></sc-for>
+</div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; border-top: 3px solid {{tabC}}; padding-top: 6px">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="6"><a href="{{r.href}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; background: {{r.bg}}; border: 1px solid #E3E8F0; color: #0B1B3F">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.n}}</span><span style="font-size: 11px; color: #4A5A78">{{r.s}}</span></span>
+<span style="font-size: 12px; font-weight: 800; color: {{tabC}}; white-space: nowrap">{{r.act}} ›</span>
+</a></sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 18px 10px; text-align: center; font-size: 13px; color: #4A5A78">{{emptyText}}</div></sc-if>
+</div>
+
+<sc-if value="{{active}}" hint-placeholder-val="{{false}}"><div style="display: flex; gap: 8px; flex: none">
+<button type="button" onClick="{{ringTap}}" style="flex: 1; height: 50px; border-radius: 14px; border: 0; background: {{pbg}}; color: #FFFFFF; font: 800 15px Inter, sans-serif">{{pauseText}}</button>
+<a href="TA05-TagSummary.dc.html" style="flex: 1; height: 50px; border-radius: 14px; background: #7C3AED; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">Finish</a>
+</div></sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { phase: 'scanning', a: 34, skipped: 0, tab: 'assigned' };
+    var self = this;
+    if (typeof window !== 'undefined') {
+      this._timer = window.setInterval(function () {
+        var s = self.state;
+        if (s.phase === 'scanning' && s.a + s.skipped < 117) self.setState({ a: s.a + 1 });
+      }, 700);
+    }
+  }
+  renderVals() {
+function mkTabs(self, st, defs, idle) {
+  return defs.map(function (d) { var on = st.tab === d[0]; return { n: d[1], v: idle ? '—' : d[2].toLocaleString('en-US'), sel: on ? 'true' : 'false', bg: on ? d[4] : '#FFFFFF', bd: on ? d[3] : '#E3E8F0', fg: on ? d[5] : '#4A5A78', vc: on ? d[5] : '#0B1B3F', pick: function () { self.setState({ tab: d[0] }); } }; });
+}
+
+    var self = this, st = this.state, ph = st.phase, a = st.a, sk = st.skipped;
+    var idle = ph === 'idle', scanning = ph === 'scanning', done = ph === 'done';
+    var prob = a >= 20 ? 1 : 0, remaining = 120 - a - sk - prob;
+    var POOL = [['HP EliteBook 840 G10', 'Cabinet 2'], ['Logitech MX dock', 'Cabinet 1'], ['Epson projector EB-L210', 'Shelf B'], ['Dell P2423 monitor', 'Cabinet 3'], ['Cisco IP phone 8841', 'Shelf A'], ['Office chair', 'Floor'], ['Whiteboard 120 cm', 'Wall']];
+    function asset(i) { var p = POOL[i % POOL.length]; return [p[0], 'AST-000' + (519 + i), p[1]]; }
+    var idx = a + sk, cur = asset(idx);
+    var rows = [], tabC;
+    if (st.tab === 'assigned') { for (var i = a - 1; i >= Math.max(0, a - 30); i--) { var x = asset(i); rows.push({ n: x[0], s: x[1] + ' · EPC …' + (519 + i) + ' · locked' + (i === a - 1 && scanning ? ' · just now' : ''), act: 'View', href: 'SC05-Lookup.dc.html', bg: i === a - 1 && scanning ? '#F6F1FE' : '#FFFFFF' }); } tabC = '#7C3AED'; }
+    else if (st.tab === 'remaining') { for (var j = idx; j < Math.min(idx + 30, 120); j++) { var y = asset(j); rows.push({ n: y[0], s: y[1] + ' · ' + y[2] + (j === idx ? ' · next' : ''), act: 'Tag', href: 'SC09-WriteTag.dc.html', bg: j === idx ? '#F6F1FE' : '#FFFFFF' }); } tabC = '#475569'; }
+    else if (st.tab === 'skipped') { rows = [['Office chair', 'AST-000530 · not on the shelf'], ['Whiteboard 120 cm', 'AST-000533 · too high to reach'], ['APC UPS 1500', 'AST-000541 · skipped'], ['Jabra headset', 'AST-000546 · skipped']].slice(0, sk).map(function (r) { return { n: r[0], s: r[1], act: 'Tag', href: 'SC09-WriteTag.dc.html', bg: '#FFFFFF' }; }); tabC = '#CA8A04'; }
+    else { rows = prob ? [{ n: 'Tag TG-003990 already used', s: 'On AST-000207 · use a new blank tag', act: 'Resolve', href: 'TA04-TagProblem.dc.html', bg: '#FFFFFF' }] : []; tabC = '#DC2626'; }
+    var defs = [['assigned', 'Assigned', a, '#7C3AED', '#F3EEFE', '#6D28D9'], ['remaining', 'Still to tag', remaining, '#475569', '#EFF2F6', '#33415C'], ['skipped', 'Skipped', sk, '#CA8A04', '#FEF6E0', '#8A4B00'], ['problems', 'Problems', prob, '#DC2626', '#FDEEEE', '#A61B1B']];
+    return {
+      cardTag: idle ? 'FIRST ASSET TO TAG' : done ? 'RUN FINISHED' : 'NOW · HOLD ONE BLANK TAG ON THE READER', curName: done ? a + ' tagged · ' + remaining + ' still to tag' : cur[0] + ' · ' + cur[1], cardBd: scanning ? '#7C3AED' : '#E3E8F0',
+      skip: function () { self.setState({ skipped: sk + 1 }); },
+      ringTap: function () { if (idle) self.setState({ phase: 'scanning', tab: 'assigned' }); else if (scanning) self.setState({ phase: 'paused' }); else if (!done) self.setState({ phase: 'scanning' }); },
+      pctNum: idle ? 0 : Math.round(a / 120 * 100), progressLabel: 'Assign progress: ' + a + ' of 120 assigned', ringLabel: idle ? 'Start assigning' : scanning ? 'Pause' : 'Resume',
+      arc: ph === 'paused' ? '#CA8A04' : '#7C3AED', deg: idle ? '0deg' : Math.round(a / 120 * 360) + 'deg',
+      core: '#FACC15', showLabel: !idle, label: scanning ? 'Assigning…' : done ? 'Finished' : 'Paused', labelC: scanning ? '#5B21B6' : done ? '#126B34' : '#8A4B00',
+      big: idle ? 'Start' : Math.round(a / 120 * 100) + '%', bigSize: idle ? '30px' : '32px', bigC: '#0B1B3F', small: idle ? 'Tap or pull trigger' : a + ' / 120 assigned',
+      under: idle ? 'Each trigger pull writes, checks and locks one tag' : done ? 'Saved on this handheld · syncs later' : 'Pull the trigger for each asset',
+      tabs: mkTabs(self, st, defs, idle), tabC: idle ? '#E3E8F0' : tabC, rows: idle ? [] : rows, empty: idle || rows.length === 0,
+      emptyText: idle ? 'Tap Start. Tagged assets will list here.' : 'Nothing here.',
+      active: !idle, pauseText: scanning ? 'Pause' : done ? 'Back to Scan' : 'Resume', pbg: scanning ? '#0B1B3F' : '#1F5EFF',
+      finish: function () { self.setState({ phase: 'done' }); }, finishText: done ? 'Finished ✓' : 'Finish'
+    };
+  }
+}
+</script>
+</body>
+</html>

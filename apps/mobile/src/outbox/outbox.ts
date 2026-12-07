@@ -1,0 +1,86 @@
+import { ApiError, handheldCall } from '../api/client';
+import { openDb } from '../data/db/open';
+import type { Db } from '../data/db/types';
+import { useDevice } from '../device/deviceStore';
+import { create } from 'zustand';
+import { newId } from '../util/id';
+import { AuditSession } from '../scan/audit';
+import { NeedsDecisions, uploadAudit, type Progress } from '../scan/upload';
+
+/**
+ * Things done on the handheld that wait here until the server has them (MOBILE_APP.md section 7.3).
+ * One write path: a row is added in the same breath as the person's action, and sent when there is a connection.
+ * Every send carries the row's own id, so sending twice (a lost answer) never makes two records.
+ */
+export type IssuePayload = { assetId: string; assetCode: string; type: string; note: string | null; photos: Array<{ name: string; base64: string }>; fileIds?: string[] };
+export type ScanPayload = { sessionId: string; progress: Progress; power?: number | null; readMode?: string | null; chosenBy?: string };
+export type OutboxRow = { id: string; kind: string; entity_id: string | null; payload: string; created_at: number; attempts: number; status: string; last_error: string | null };
+
+/** How many items are waiting, for the sync dot and Sync centre. */
+export const useOutbox = create<{ waiting: number; failed: number; set: (w: number, f: number) => void }>((set) => ({ waiting: 0, failed: 0, set: (waiting, failed) => set({ waiting, failed }) }));
+
+export { newId };
+
+export async function refreshCounts(db: Db) {
+  const r = (await db.all<{ status: string; n: number }>('SELECT status, count(*) AS n FROM outbox GROUP BY status'));
+  const n = (s: string) => Number(r.find((x) => x.status === s)?.n ?? 0);
+  useOutbox.getState().set(n('waiting') + n('sending'), n('failed'));
+}
+
+export async function enqueue(db: Db, row: { id?: string; kind: 'issue_report' | 'scan_session'; entityId: string; payload: IssuePayload | ScanPayload }): Promise<string> {
+  const id = row.id ?? newId();
+  await db.run('INSERT OR REPLACE INTO outbox (id, kind, entity_id, payload, created_at, attempts, status) VALUES (?, ?, ?, ?, ?, 0, ?)', [id, row.kind, row.entityId, JSON.stringify(row.payload), Date.now(), 'waiting']);
+  await refreshCounts(db);
+  return id;
+}
+
+/** Errors that will not get better by trying again (the server understood and said no). */
+const final = (e: unknown) => e instanceof NeedsDecisions || e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && e.status !== 401;
+
+let flushing: Promise<void> | null = null;
+/** Sends what is waiting, oldest first. Stops at the first connection problem. Safe to call at any time. */
+export function flushOutbox(): Promise<void> {
+  if (flushing) return flushing;
+  flushing = (async () => {
+    const d = useDevice.getState();
+    if (!d.server || !d.deviceId || !d.token) return;
+    const db = await openDb();
+    const call = <T,>(method: 'GET' | 'POST', path: string, body?: unknown) => handheldCall<T>(method, `${path}${path.includes('?') ? '&' : '?'}branch=${d.workingBranch?.id ?? ''}`, { server: d.server!, deviceId: d.deviceId, token: d.token, body, timeoutMs: 30000 });
+    const rows = await db.all<OutboxRow>("SELECT * FROM outbox WHERE status IN ('waiting', 'sending') ORDER BY created_at");
+    for (const row of rows) {
+      await db.run("UPDATE outbox SET status = 'sending', attempts = attempts + 1 WHERE id = ?", [row.id]);
+      try {
+        if (row.kind === 'issue_report') {
+          const p = JSON.parse(row.payload) as IssuePayload;
+          const fileIds = [...(p.fileIds ?? [])];
+          for (let i = fileIds.length; i < p.photos.length; i++) {
+            const up = await call<{ id: string }>('POST', 'files', { name: p.photos[i]!.name, dataBase64: p.photos[i]!.base64 });
+            fileIds.push(up.id);
+            // Remember each upload, so a failure later does not send the photos again
+            await db.run('UPDATE outbox SET payload = ? WHERE id = ?', [JSON.stringify({ ...p, fileIds }), row.id]);
+          }
+          await call('POST', 'asset-issues', { clientRef: row.id, assetId: p.assetId, type: p.type, note: p.note ?? undefined, photoFileIds: fileIds });
+        }
+        if (row.kind === 'scan_session') {
+          const p = JSON.parse(row.payload) as ScanPayload;
+          const session = await AuditSession.resume(db, p.sessionId);
+          if (!session) throw Object.assign(new Error('The saved audit is gone.'), { status: 404 });
+          try {
+            const result = await uploadAudit(call, session, p.progress, async (progress) => { p.progress = progress; await db.run('UPDATE outbox SET payload = ? WHERE id = ?', [JSON.stringify(p), row.id]); }, newId, { powerDbm: p.power, readMode: p.readMode, chosenBy: p.chosenBy });
+            await db.run("UPDATE scan_sessions SET status = 'uploaded', server_result = ? WHERE id = ?", [JSON.stringify(result), p.sessionId]);
+          } catch (e) {
+            if (e instanceof NeedsDecisions) await db.run('UPDATE scan_sessions SET server_result = ? WHERE id = ?', [JSON.stringify(e.result), p.sessionId]);
+            throw e;
+          }
+        }
+        await db.run('DELETE FROM outbox WHERE id = ?', [row.id]);
+      } catch (e) {
+        const message = e instanceof Error ? e.message : 'Could not send.';
+        if (final(e)) await db.run("UPDATE outbox SET status = 'failed', last_error = ? WHERE id = ?", [message, row.id]);
+        else { await db.run("UPDATE outbox SET status = 'waiting', last_error = ? WHERE id = ?", [message, row.id]); await refreshCounts(db); break; }
+      }
+    }
+    await refreshCounts(db);
+  })().catch(() => {}).finally(() => { flushing = null; });
+  return flushing;
+}

@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, View } from 'react-native';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { ScreenFrame } from '../../shell/ScreenFrame';
+import { AppText } from '../../ui/AppText';
+import { Button } from '../../ui/Button';
+import { EmptyState } from '../../ui/EmptyState';
+import { Icon, type IconName } from '../../ui/Icon';
+import { requireScanner } from '../../reader';
+import { useTheme } from '../../theme/ThemeProvider';
+import { ApiError, handheldCall, handheldFile } from '../../api/client';
+import { openDb } from '../../data/db/open';
+import { useDevice } from '../../device/deviceStore';
+import { useShell } from '../../state/shellStore';
+import { serverNow, useSync } from '../../sync/syncStore';
+import { dateInZone, formatDate, relativeDate, timeInZone } from '../../dashboard/dates';
+import { money as fmtMoney } from '../../dashboard/format';
+import { assetBadge } from '../../inventory/badges';
+import { eventLabel, placeNames, prettyKey, readAsset, readCachedDetail, saveDetail, showValue, toNumber, type AssetData, type Detail } from '../../inventory/asset';
+import { useClock, useLocal } from '../../inventory/hooks';
+import { addRecentAsset } from '../../inventory/queries';
+
+type TabId = 'overview' | 'tag' | 'custody' | 'history' | 'audits' | 'files';
+const TABS: Array<{ id: TabId; label: string }> = [{ id: 'overview', label: 'Overview' }, { id: 'tag', label: 'Tag' }, { id: 'custody', label: 'Custody' }, { id: 'history', label: 'History' }, { id: 'audits', label: 'Audits' }, { id: 'files', label: 'Files' }];
+
+/** The server's extra facts about one asset, kept for the last 50 assets opened. */
+function useDetail(id: string | undefined) {
+  const online = useShell((s) => s.online);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [asOf, setAsOf] = useState<number | null>(null);
+  const [state, setState] = useState<'loading' | 'live' | 'saved' | 'none' | 'gone'>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const refresh = useCallback(async () => {
+    if (!id) return;
+    const db = await openDb();
+    const saved = await readCachedDetail(db, id).catch(() => null);
+    if (saved && alive.current) { setDetail(saved.json); setAsOf(saved.fetchedAt); setState('saved'); }
+    const d = useDevice.getState();
+    if (!online || !d.server || !d.deviceId || !d.token || !d.workingBranch) { if (alive.current && !saved) setState('none'); return; }
+    try {
+      const json = await handheldCall<Detail>('GET', `assets/${id}/detail?branch=${d.workingBranch.id}`, { server: d.server, deviceId: d.deviceId, token: d.token });
+      await saveDetail(db, id, json);
+      if (alive.current) { setDetail(json); setAsOf(Date.now()); setState('live'); setError(null); }
+    } catch (e) {
+      if (!alive.current) return;
+      if (e instanceof ApiError && e.status === 404) { setState('gone'); setError(e.message); }
+      else if (!saved) { setState('none'); setError(e instanceof Error ? e.message : null); }
+    }
+  }, [id, online]);
+  useEffect(() => { void refresh(); }, [refresh]);
+  return { detail, asOf, state, error, refresh };
+}
+
+/** I-08: one asset, everything about it, and what can be done next. */
+export function I08Asset() {
+  const { c } = useTheme();
+  const nav = useNavigation<any>();
+  const { id, remote } = (useRoute().params ?? {}) as { id?: string; remote?: boolean };
+  const s = useSync((x) => x.settings);
+  const clock = useClock();
+  const [tab, setTab] = useState<TabId>('overview');
+  const { detail, asOf, state, error, refresh } = useDetail(id);
+  const perms = s?.permissions ?? [];
+
+  const local = useLocal(async (db) => {
+    if (!id) return null;
+    const a = await readAsset(db, id);
+    if (!a) return { asset: null, places: [] as string[], category: null as string | null, sub: null as string | null, custodian: null as { name: string; code: string | null } | null, tags: [], statusLabel: null, conditionLabel: null, checkedOut: false };
+    const one = async <T,>(sql: string, p: string[]) => (await db.all<T>(sql, p))[0] ?? null;
+    const cat = a.category_id ? await one<{ name: string | null }>('SELECT name FROM categories WHERE id = ?', [a.category_id]) : null;
+    const sub = a.sub_category_id ? await one<{ name: string | null }>('SELECT name FROM sub_categories WHERE id = ?', [a.sub_category_id]) : null;
+    const emp = a.custodian_employee_id ? await one<{ full_name: string | null; employee_code: string | null }>('SELECT full_name, employee_code FROM employees WHERE id = ?', [a.custodian_employee_id]) : null;
+    const lab = async (type: string, code?: string | null) => (code ? (await db.all<{ label: string | null; data: string }>('SELECT label, data FROM lookup_values WHERE list_type = ?', [type])).find((r) => { try { return (JSON.parse(r.data) as { code?: string }).code === code; } catch { return false; } })?.label ?? null : null);
+    const tags = await db.all<{ id: string; epc: string; state: string; data: string }>('SELECT id, epc, state, data FROM asset_tags WHERE asset_id = ?', [id]);
+    await addRecentAsset(db, id, Date.now()).catch(() => {});
+    return { asset: a, places: await placeNames(db, a.location_path), category: cat?.name ?? null, sub: sub?.name ?? null, custodian: emp ? { name: emp.full_name ?? '—', code: emp.employee_code } : null, tags, statusLabel: await lab('asset_status', a.status), conditionLabel: await lab('condition', a.condition), checkedOut: a.status === 'checked_out' };
+  }, [id]);
+
+  const asset: AssetData | null = local.data?.asset ?? detail?.asset ?? null;
+  const fmt = s?.company.dateFormat ?? 'DD MMM YYYY';
+  const tz = s?.company.timeZone ?? 'UTC';
+  const today = s?.today ?? '';
+  const canMoney = !!s?.canSeeMoney;
+  const d = (v?: string | null) => (v ? formatDate(v.slice(0, 10), fmt) : '—');
+  const when = (iso: string | null | undefined) => (iso ? `${relativeDate(dateInZone(iso, tz), today || dateInZone(iso, tz), fmt)} ${timeInZone(iso, tz)}` : '—');
+  const badge = asset && clock ? assetBadge({ last_audited_at: asset.last_audited_at ?? null, last_seen_at: asset.last_seen_at ?? null, missing_since: asset.missing_since ?? null, location_id: asset.location_id ?? null, last_seen_location_id: asset.last_seen_location_id ?? null }, { today: clock.today, timeZone: clock.timeZone, nowMs: serverNow() }) : null;
+  const found = badge?.label === 'Found today' && asset?.last_audited_at ? `Found today ${timeInZone(asset.last_audited_at, tz)}` : badge?.label;
+
+  if (!id) return <ScreenFrame routeId="I-08" frame="inner" title="Asset"><EmptyState title="No asset chosen" hint="Go back and pick an asset." /></ScreenFrame>;
+  if (state === 'gone' && !asset) return <ScreenFrame routeId="I-08" frame="inner" title="Asset"><View style={{ gap: 12, padding: 16 }}><EmptyState title="This asset was removed" hint={error ?? 'It is no longer available on the server.'} /><Button label="Back" onPress={() => nav.goBack()} /></View></ScreenFrame>;
+  if (!asset) {
+    return (
+      <ScreenFrame routeId="I-08" frame="inner" title="Asset">
+        {local.loading || state === 'loading' ? <View style={{ padding: 40 }}><ActivityIndicator /></View>
+          : <View style={{ gap: 12, padding: 16 }}><EmptyState title={remote ? 'Could not open this asset' : 'This asset is not on this handheld'} hint={state === 'none' ? 'Connect to Wi-Fi to open it, or download its location in Locations.' : error ?? undefined} /><Button label="Try again" onPress={() => { void local.reload(); void refresh(); }} /></View>}
+      </ScreenFrame>
+    );
+  }
+
+  const L = local.data;
+  const checkedOut = (L?.checkedOut ?? asset.status === 'checked_out');
+  const hasTag = !!asset.current_epc;
+  const needs = (perm: string, label: string) => (perms.includes(perm) ? null : `You do not have permission to ${label}.`);
+  const actions: Array<{ id: string; label: string; icon: IconName; bg: string; fg: string; why: string | null; go: () => void }> = [
+    { id: 'locate', label: 'Locate', icon: 'pin', bg: '#E3F4F1', fg: '#0F766E', why: hasTag ? null : 'This asset has no tag to look for.', go: () => { if (requireScanner()) nav.navigate('SC-08', { assetId: asset.id }); } },
+    { id: 'replace', label: 'Replace tag', icon: 'tag', bg: '#EFE7FB', fg: '#6D28D9', why: needs('tag.bind_handheld', 'replace a tag') ?? (hasTag ? null : 'This asset has no tag to replace.'), go: () => { if (requireScanner()) nav.navigate('TA-06', { assetId: asset.id }); } },
+    { id: 'move', label: 'Move', icon: 'swap', bg: '#FDEBDD', fg: '#B45309', why: needs('transfer.scan_handheld', 'move assets'), go: () => nav.navigate('MV-01', { assetId: asset.id }) },
+    { id: 'checkout', label: checkedOut ? 'Check in' : 'Check out', icon: 'checkSquare', bg: '#FBF1D8', fg: '#8A6100', why: needs('checkout.manage', 'check assets out or in'), go: () => nav.navigate(checkedOut ? 'CO-02' : 'CO-01', { assetId: asset.id }) },
+    { id: 'issue', label: 'Report issue', icon: 'warn', bg: '#FDEEEE', fg: '#A61B1B', why: needs('asset.read', 'report an issue'), go: () => nav.navigate('I-09', { id: asset.id }) },
+  ];
+  const mny = (v: unknown) => { const n = toNumber(v); return n === null ? '—' : fmtMoney(n, asset.currency ?? s?.company.currency ?? null, false) ?? '—'; };
+  const rows: Array<[string, string]> = [
+    ['Make / model', [asset.manufacturer_name, asset.model_name].filter(Boolean).join(' · ') || '—'],
+    ['Serial', asset.serial_number ?? '—'],
+    ['Category', [L?.category, L?.sub].filter(Boolean).join(' › ') || '—'],
+    ['Status', L?.statusLabel ?? (asset.status ? eventLabel(asset.status) : '—')],
+    ['Condition', L?.conditionLabel ?? (asset.condition ? eventLabel(asset.condition) : '—')],
+    ['Bought', asset.purchase_date ? `${d(asset.purchase_date)}${asset.warranty_end ? ` · warranty to ${d(asset.warranty_end)}` : ''}` : (asset.warranty_end ? `Warranty to ${d(asset.warranty_end)}` : '—')],
+    ['Cost centre', [asset.cost_centre_code, asset.cost_centre_name].filter(Boolean).join(' · ') || '—'],
+    ['Vendor', asset.vendor_name ?? '—'],
+    ['PO / invoice', [asset.po_number, asset.invoice_number].filter(Boolean).join(' / ') || '—'],
+    ['Barcode', asset.barcode_value ?? '—'],
+    ...(asset.description ? ([['Description', asset.description]] as Array<[string, string]>) : []),
+    ...(canMoney && (asset.cost != null || asset.book_value != null) ? ([['Cost', mny(asset.cost)], ['Book value', mny(asset.book_value)]] as Array<[string, string]>) : []),
+    ...Object.entries(asset.custom ?? {}).filter(([, v]) => v !== null && v !== '').map(([k, v]) => [prettyKey(k), showValue(v)] as [string, string]),
+  ];
+  const Table = ({ data }: { data: Array<[string, string]> }) => (
+    <View style={{ borderRadius: 16, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, overflow: 'hidden' }}>
+      {data.map(([k, v], i) => (
+        <View key={`${k}${i}`} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 14, paddingHorizontal: 14, paddingVertical: 13, borderBottomWidth: i === data.length - 1 ? 0 : 1, borderBottomColor: c.line }}>
+          <AppText size={15} color={c.muted}>{k}</AppText><AppText size={15} weight={700} style={{ flexShrink: 1, textAlign: 'right' }}>{v}</AppText>
+        </View>
+      ))}
+    </View>
+  );
+  const needOnline = (what: string) => <EmptyState title={state === 'loading' ? 'Loading…' : `${what} needs a connection`} hint={state === 'loading' ? undefined : 'Open this asset once while online and it is kept here for next time.'} />;
+  const card = (children: React.ReactNode, key?: string) => <View key={key} style={{ padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, gap: 3 }}>{children}</View>;
+
+  return (
+    <ScreenFrame routeId="I-08" frame="inner" title={asset.name || 'Asset'} sub={[asset.asset_code, [L?.category, L?.sub].filter(Boolean).join(' › ')].filter(Boolean).join(' · ')}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 12, padding: 14, borderRadius: 18, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth }}>
+          <View style={{ width: 68, height: 68, borderRadius: 16, backgroundColor: '#E3F1FA', alignItems: 'center', justifyContent: 'center' }}><Icon name="box" size={32} color="#0284C7" /></View>
+          <View style={{ flex: 1, gap: 3 }}>
+            {found ? <View style={{ alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: badge?.tone === 'good' ? c.successTint : badge?.tone === 'bad' ? c.dangerTint : badge?.tone === 'warn' ? c.warningTint : c.line }}><AppText size={12} weight={800} color={badge?.tone === 'good' ? c.successText : badge?.tone === 'bad' ? c.dangerText : badge?.tone === 'warn' ? c.warningText : c.textSecondary}>{found}</AppText></View> : null}
+            <AppText head weight={800} size={16}>{(L?.places.slice(-3) ?? []).join(' · ') || asset.location_name || 'No location'}</AppText>
+            <AppText size={13} color={c.muted}>{[L?.custodian ? `Custodian ${L.custodian.name}` : 'Pool', L?.statusLabel, L?.conditionLabel].filter(Boolean).join(' · ')}</AppText>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {actions.map((a) => (
+            <Pressable key={a.id} accessibilityRole="button" accessibilityState={{ disabled: !!a.why }} accessibilityLabel={a.why ? `${a.label}. ${a.why}` : a.label} onPress={() => (a.why ? Alert.alert(a.label, a.why) : a.go())} style={{ flex: 1, minHeight: 78, borderRadius: 16, backgroundColor: a.bg, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 2, opacity: a.why ? 0.45 : 1 }}>
+              <Icon name={a.icon} size={22} color={a.fg} /><AppText size={12} weight={800} color={a.fg} style={{ textAlign: 'center' }} numberOfLines={2}>{a.label}</AppText>
+            </Pressable>
+          ))}
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: c.cardBorder }}>
+          {TABS.map((t) => (
+            <Pressable key={t.id} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} onPress={() => setTab(t.id)} style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: tab === t.id ? c.primary : 'transparent' }}>
+              <AppText size={15} weight={700} color={tab === t.id ? c.primary : c.muted}>{t.label}</AppText>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {tab === 'overview' ? <Table data={rows} /> : null}
+
+        {tab === 'tag' ? (
+          <View style={{ gap: 10 }}>
+            <Table data={[['Current tag (EPC)', asset.current_epc ?? 'No tag'], ['Tag state', asset.tag_state ? eventLabel(asset.tag_state) : '—'], ['Barcode', asset.barcode_value ?? '—'], ['QR', asset.qr_value ?? '—']]} />
+            {(detail?.tags ?? (L?.tags ?? []).map((t) => ({ id: t.id, epc: t.epc, state: t.state, method: null, bound_at: null, ended_at: null, end_reason: null, tag_type: null }))).map((t) => card(
+              <>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><AppText size={14} weight={800}>{t.epc}</AppText><AppText size={13} weight={800} color={t.state === 'active' ? c.successText : c.muted}>{eventLabel(t.state)}</AppText></View>
+                <AppText size={13} color={c.muted}>{[t.tag_type, t.method ? eventLabel(t.method) : null, t.bound_at ? `attached ${when(t.bound_at)}` : null, t.ended_at ? `ended ${when(t.ended_at)}` : null].filter(Boolean).join(' · ') || ' '}</AppText>
+              </>, t.id))}
+          </View>
+        ) : null}
+
+        {tab === 'custody' ? (
+          <View style={{ gap: 10 }}>
+            <Table data={[['Custodian', L?.custodian ? `${L.custodian.name}${L.custodian.code ? ` (${L.custodian.code})` : ''}` : 'Pool (no custodian)'], ['Checked out', checkedOut ? 'Yes' : 'No']]} />
+            {detail ? (detail.custody.length === 0 ? <EmptyState title="No check-outs yet" /> : detail.custody.map((k) => card(
+              <>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><AppText size={15} weight={800}>{k.employee}</AppText><AppText size={13} weight={800} color={k.checked_in_at ? c.muted : '#8A4B00'}>{k.checked_in_at ? 'Returned' : 'Out'}</AppText></View>
+                <AppText size={13} color={c.muted}>{k.checkout_code} · out {when(k.checked_out_at)}{k.due_at ? ` · due ${when(k.due_at)}` : ''}{k.checked_in_at ? ` · back ${when(k.checked_in_at)}` : ''}</AppText>
+              </>, k.id))) : needOnline('Check-out history')}
+          </View>
+        ) : null}
+
+        {tab === 'history' ? (
+          <View style={{ gap: 8 }}>
+            {detail ? (detail.history.length === 0 ? <EmptyState title="No history yet" /> : detail.history.map((h) => card(
+              <>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><AppText size={15} weight={800} style={{ flex: 1 }}>{eventLabel(h.event_type)}</AppText><AppText size={12} color={c.muted}>{when(h.occurred_at)}</AppText></View>
+                <AppText size={13} color={c.muted}>{h.actor ?? 'System'}</AppText>
+              </>, h.id))) : needOnline('History')}
+            {detail?.historyHasMore ? <AppText size={13} color={c.muted} style={{ textAlign: 'center' }}>Showing the latest {detail.history.length} events.</AppText> : null}
+            {asOf && state === 'saved' ? <AppText size={12} color={c.muted} style={{ textAlign: 'center' }}>Saved copy from {when(new Date(asOf).toISOString())}</AppText> : null}
+          </View>
+        ) : null}
+
+        {tab === 'audits' ? (
+          <View style={{ gap: 8 }}>
+            {detail ? (detail.audits.length === 0 ? <EmptyState title="Not in an audit yet" /> : detail.audits.map((a) => card(
+              <>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><AppText size={15} weight={800}>{when(a.started_at)}</AppText><AppText size={13} weight={800} color={a.result === 'found' ? c.successText : a.result === 'missing' ? c.dangerText : c.warningText}>{eventLabel(a.result)}</AppText></View>
+                <AppText size={13} color={c.muted}>{[a.location_name, a.session_code, a.by].filter(Boolean).join(' · ')}</AppText>
+              </>, a.id))) : needOnline('Audit history')}
+          </View>
+        ) : null}
+
+        {tab === 'files' ? <Files detail={detail} assetId={asset.id} fallback={needOnline('Photos and documents')} fmtDate={d} /> : null}
+        <View style={{ height: 8 }} />
+      </ScrollView>
+    </ScreenFrame>
+  );
+}
+
+function Files({ detail, assetId, fallback, fmtDate }: { detail: Detail | null; assetId: string; fallback: React.ReactNode; fmtDate: (v?: string | null) => string }) {
+  const { c } = useTheme();
+  const online = useShell((s) => s.online);
+  const [shown, setShown] = useState<{ uri: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!detail) return <>{fallback}</>;
+  const open = async (fileId: string, mime: string) => {
+    const dv = useDevice.getState();
+    if (!online || !dv.server || !dv.deviceId || !dv.token) { Alert.alert('You are offline', 'Connect to Wi-Fi to open this file.'); return; }
+    if (!mime.startsWith('image/')) { Alert.alert('Cannot show this file here', 'Documents open on the web. Photos open here.'); return; }
+    setBusy(fileId);
+    try {
+      const f = await handheldFile(`assets/${assetId}/files/${fileId}?branch=${dv.workingBranch?.id ?? ''}`, { server: dv.server, deviceId: dv.deviceId, token: dv.token });
+      setShown({ uri: `data:${f.mime};base64,${f.base64}` });
+    } catch (e) { Alert.alert('Could not open the file', e instanceof Error ? e.message : 'Try again.'); } finally { setBusy(null); }
+  };
+  const none = detail.photos.length === 0 && detail.documents.length === 0;
+  return (
+    <View style={{ gap: 8 }}>
+      {none ? <EmptyState title="No photos or documents" /> : null}
+      {[...detail.photos.map((p) => ({ id: p.id, fileId: p.file_id, title: p.caption || 'Photo', sub: p.is_primary ? 'Main photo' : 'Photo', mime: p.mime_type, ok: p.available })),
+        ...detail.documents.map((x) => ({ id: x.id, fileId: x.file_id, title: x.caption || x.original_name, sub: `${x.kind.replace(/_/g, ' ')}${x.valid_until ? ` · valid to ${fmtDate(x.valid_until)}` : ''}`, mime: x.mime_type, ok: x.available }))].map((f) => (
+        <Pressable key={f.id} accessibilityRole="button" disabled={!f.ok || busy === f.fileId} onPress={() => void open(f.fileId, f.mime)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, opacity: f.ok ? 1 : 0.5 }}>
+          <Icon name={f.mime.startsWith('image/') ? 'camera' : 'info'} size={22} color={c.primary} />
+          <View style={{ flex: 1 }}><AppText size={15} weight={700} numberOfLines={1}>{f.title}</AppText><AppText size={13} color={c.muted}>{f.ok ? f.sub : 'Being checked for viruses'}</AppText></View>
+          {busy === f.fileId ? <ActivityIndicator /> : <AppText size={14} weight={800} color={c.primary}>View</AppText>}
+        </Pressable>
+      ))}
+      <Modal visible={!!shown} transparent animationType="fade" onRequestClose={() => setShown(null)}>
+        <Pressable accessibilityLabel="Close photo" onPress={() => setShown(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', alignItems: 'center', justifyContent: 'center' }}>
+          {shown ? <Image source={{ uri: shown.uri }} style={{ width: '100%', height: '80%' }} resizeMode="contain" /> : null}
+          <AppText size={14} color="#FFFFFF" style={{ marginTop: 12 }}>Tap to close</AppText>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}

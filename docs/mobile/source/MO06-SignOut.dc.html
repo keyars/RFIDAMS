@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MO-06 Sign out and lock</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="MO01-More.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Lock or sign out</h1><span style="font-size: 13px; color: #4A5A78">Ravi Menon · CW-C72-014</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 10px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto">
+<div style="flex: none; padding: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 40px; height: 40px; border-radius: 12px; background: #EEF3FF; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F5EFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"></path></svg></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 800">Lock now</span><span style="font-size: 12px; color: #4A5A78">You stay signed in. Your PIN opens it again.</span></span></div>
+<a href="S08-AutoLock.dc.html" style="height: 46px; border-radius: 12px; background: #1F5EFF; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">Lock the handheld</a>
+<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap"><span style="font-size: 12px; font-weight: 700; color: #33415C; margin-right: 2px">Lock by itself after</span><sc-for list="{{auto}}" as="c" hint-placeholder-count="4"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div></div>
+<div style="flex: none; padding: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 40px; height: 40px; border-radius: 12px; background: #FDEEEE; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"></path></svg></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 800">Sign out</span><span style="font-size: 12px; color: #4A5A78">The next person signs in with their own account.</span></span></div>
+<sc-if value="{{blocked}}" hint-placeholder-val="{{true}}"><div role="alert" style="padding: 10px; border-radius: 12px; background: #FFF6E5; border: 1px solid #F5D9A6; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 800; color: #8A4B00">You can’t sign out yet</span><span style="font-size: 12px; color: #5C3B00">These must upload first, or they are lost:</span><sc-for list="{{waits}}" as="w" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; font-size: 12px; color: #33415C"><span>{{w.t}}</span><span style="font-weight: 800">{{w.n}}</span></div></sc-for>
+<sc-if value="{{syncing}}" hint-placeholder-val="{{false}}"><div role="progressbar" aria-valuenow="{{pct}}" aria-valuemin="0" aria-valuemax="100" style="height: 8px; border-radius: 999px; background: #FFFFFF; overflow: hidden"><div style="height: 100%; width: {{pct}}%; background: #4338CA"></div></div></sc-if>
+<div style="display: flex; gap: 8px"><button type="button" onClick="{{syncNow}}" style="flex: 1; height: 44px; border-radius: 12px; border: 0; background: #4338CA; color: #FFFFFF; font: 800 13px Inter, sans-serif">{{syncText}}</button><a href="SY01-SyncCenter.dc.html" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #0B1B3F; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800">Open Sync Center</a></div></div></sc-if>
+<sc-if value="{{clear}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; font-weight: 700; color: #126B34">✓ Everything is uploaded. You can sign out.</span></sc-if>
+<button type="button" onClick="{{askOut}}" aria-disabled="{{blockedStr}}" style="height: 46px; border-radius: 12px; border: 0; background: {{outBg}}; color: {{outFg}}; font: 800 14px Inter, sans-serif">Sign out</button></div>
+<sc-if value="{{sheet}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11,27,63,0.45); display: flex; align-items: flex-end; z-index: 5"><div role="dialog" aria-label="{{sheetTitle}}" style="width: 100%; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 10px"><span style="font-size: 17px; font-weight: 800">Sign out Ravi Menon?</span><span style="font-size: 13px; color: #33415C; line-height: 1.45">The scanner stops and this handheld goes back to the sign-in screen. Your open tasks stay assigned to you.</span>
+<div style="display: flex; gap: 8px"><button type="button" onClick="{{cancel}}" style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; font: 800 14px Inter, sans-serif; color: #0B1B3F">Stay</button><a href="S04-SignIn.dc.html" style="flex: 2; height: 48px; border-radius: 12px; background: #DC2626; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">Sign out</a></div></div></div></sc-if>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); var self = this; this.state = { auto: 1, syncing: false, pct: 0, done: false, sheet: false };
+    window.setInterval(function () { var s = self.state; if (!s.syncing) return; var p = Math.min(100, s.pct + 6); self.setState(p >= 100 ? { syncing: false, done: true, pct: 100 } : { pct: p }); }, 300); }
+  renderVals() {
+    var self = this, st = this.state;
+    function radio(list, sel, key, colour) { return list.map(function (o, k) { var on = sel === k; return { t: o[0], s: o[1] || '', on: on ? 'true' : 'false', bd: on ? colour : '#E3E8F0', bg: on ? '#FAFBFF' : '#FFFFFF', rb: on ? colour : '#A9B6CC', dot: on ? colour : 'transparent', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+    function chips(list, sel, key, colour, tint) { return list.map(function (c, k) { var on = sel === k; return { n: c, bg: on ? tint : '#FFFFFF', bd: on ? colour : '#D5DCE8', fg: on ? colour : '#33415C', pick: function () { var o2 = {}; o2[key] = k; self.setState(o2); } }; }); }
+
+    var left = 1 - st.pct / 100, blocked = !st.done;
+    function n(v) { return Math.ceil(v * left).toLocaleString('en-US'); }
+    return { auto: chips(['1 min', '2 min', '5 min', '10 min'], st.auto, 'auto', '#1F5EFF', '#EEF3FF'), blocked: blocked, clear: !blocked, blockedStr: blocked ? 'true' : 'false', syncing: st.syncing, pct: st.pct,
+      waits: [{ t: 'Audit · Room 304 (on hold)', n: st.done ? '✓' : '1 report' }, { t: 'Tag reads', n: n(1118) }, { t: 'Moves and check-ins', n: n(15) }],
+      syncText: st.syncing ? 'Uploading… ' + st.pct + '%' : 'Sync now',
+      syncNow: function () { if (!st.syncing) self.setState({ syncing: true }); },
+      outBg: blocked ? '#EEF1F6' : '#DC2626', outFg: blocked ? '#A9B6CC' : '#FFFFFF',
+      askOut: function () { if (!blocked) self.setState({ sheet: true }); }, sheet: st.sheet, sheetTitle: 'Sign out', cancel: function () { self.setState({ sheet: false }); } };
+  }
+}
+</script>
+</body>
+</html>

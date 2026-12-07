@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CA-03 Calendar: day agenda</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="T01-Tasks.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Calendar</h1><span style="font-size: 13px; color: #4A5A78">All your tasks by date</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; padding: 10px 16px 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+<div style="flex: none; display: flex; align-items: center; gap: 8px">
+<div role="radiogroup" aria-label="View" style="flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: 12px; background: #E3E8F0">
+<sc-for list="{{views}}" as="v" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{v.on}}" onClick="{{v.pick}}" style="height: 34px; border: 0; border-radius: 9px; background: {{v.bg}}; color: {{v.fg}}; font: 800 13px Inter, sans-serif">{{v.n}}</button></sc-for>
+</div>
+<button type="button" onClick="{{openFilter}}" aria-label="Filters" style="position: relative; width: 42px; height: 40px; border-radius: 10px; border: 1px solid #D5DCE8; background: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4"></path></svg><sc-if value="{{hasFilters}}" hint-placeholder-val="{{false}}"><span style="position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: #1F5EFF; color: #FFFFFF; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{filterN}}</span></sc-if></button>
+</div>
+<div style="flex: none; display: flex; align-items: center; gap: 8px">
+<button type="button" aria-label="Previous" onClick="{{prev}}" style="width: 34px; height: 34px; border-radius: 10px; border: 1px solid #D5DCE8; background: #FFFFFF; font: 800 16px Inter, sans-serif; color: #0B1B3F">‹</button>
+<span style="flex: 1; text-align: center; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 800">{{periodTitle}}</span>
+<button type="button" aria-label="Next" onClick="{{next}}" style="width: 34px; height: 34px; border-radius: 10px; border: 1px solid #D5DCE8; background: #FFFFFF; font: 800 16px Inter, sans-serif; color: #0B1B3F">›</button>
+<button type="button" onClick="{{goToday}}" style="height: 34px; padding: 0 10px; border-radius: 10px; border: 0; background: #EEF3FF; color: #1F4FD6; font: 800 12px Inter, sans-serif">Today</button>
+</div>
+<sc-if value="{{isMonth}}" hint-placeholder-val="{{true}}">
+<div style="flex: none; padding: 8px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center">
+<sc-for list="{{wd}}" as="w" hint-placeholder-count="7"><span style="font-size: 11px; font-weight: 800; color: #8E9BB8; padding-bottom: 2px">{{w.n}}</span></sc-for>
+<sc-for list="{{days}}" as="d" hint-placeholder-count="35"><button type="button" onClick="{{d.pick}}" aria-label="{{d.label}}" style="height: 40px; border: {{d.bd}}; border-radius: 10px; background: {{d.bg}}; color: {{d.fg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 800 13px Inter, sans-serif; opacity: {{d.op}}">{{d.n}}<span style="display: flex; gap: 2px; height: 5px"><sc-for list="{{d.dots}}" as="x" hint-placeholder-count="2"><span style="width: 5px; height: 5px; border-radius: 999px; background: {{x.c}}"></span></sc-for></span></button></sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 8px 4px 0; border-top: 1px solid #EEF1F6; margin-top: 6px">
+<sc-for list="{{legend}}" as="l" hint-placeholder-count="8"><span style="display: flex; align-items: center; gap: 4px; font-size: 11px; color: #33415C"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{l.c}}"></span>{{l.n}}</span></sc-for>
+</div>
+</div>
+<div style="flex: none; display: flex; justify-content: space-between; align-items: center"><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">{{dayTitle}}</span><button type="button" onClick="{{openDay}}" style="border: 0; background: transparent; font: 800 12px Inter, sans-serif; color: #1F5EFF">Day agenda ›</button></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{dayRows}}" as="r" hint-placeholder-count="3"><div style="flex: none; display: flex; gap: 8px"><span style="width: 44px; flex: none; padding-top: 8px; font-size: 12px; font-weight: 800; color: {{r.timeC}}">{{r.time}}</span>
+<div style="flex: 1; min-width: 0; padding: 8px 10px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-left: 4px solid {{r.c}}; display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 11px; font-weight: 800; color: {{r.dc}}">{{r.type}} · {{r.st}}</span><span style="font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}</span><span style="font-size: 11px; color: #4A5A78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.loc}}</span></span>
+<a href="{{r.href}}" style="height: 34px; padding: 0 10px; border-radius: 8px; background: {{r.btnBg}}; color: {{r.btnFg}}; border: {{r.btnBd}}; display: flex; align-items: center; font-size: 12px; font-weight: 800; white-space: nowrap">{{r.btn}}</a>
+</div></div></sc-for>
+<sc-if value="{{dayEmpty}}" hint-placeholder-val="{{false}}"><div style="padding: 14px; text-align: center; font-size: 13px; color: #4A5A78">Nothing on this day.</div></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{isWeek}}" hint-placeholder-val="{{false}}">
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{weekRows}}" as="w" hint-placeholder-count="7"><div style="flex: none; display: flex; gap: 8px; padding: 6px 8px; border-radius: 12px; background: {{w.bg}}; border: 1px solid {{w.bd}}">
+<button type="button" onClick="{{w.pick}}" style="width: 44px; flex: none; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: Inter, sans-serif; color: {{w.fg}}"><span style="font-size: 11px; font-weight: 800">{{w.wd}}</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">{{w.n}}</span></button>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; justify-content: center">
+<sc-for list="{{w.chips}}" as="x" hint-placeholder-count="2"><a href="{{x.href}}" style="flex: none; display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 7px; border-radius: 8px; background: {{x.tint}}; border-left: 3px solid {{x.c}}; color: #0B1B3F; font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span style="color: {{x.dc}}">{{x.time}}</span> {{x.t}}</a></sc-for>
+<sc-if value="{{w.empty}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; color: #A9B6CC">No tasks</span></sc-if>
+<sc-if value="{{w.more}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{w.pick}}" style="align-self: flex-start; border: 0; background: transparent; padding: 0; font: 800 11px Inter, sans-serif; color: #1F5EFF">{{w.moreText}}</button></sc-if>
+</div></div></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{isDay}}" hint-placeholder-val="{{false}}">
+<div style="flex: none; display: flex; gap: 6px"><sc-for list="{{strip}}" as="s" hint-placeholder-count="7"><button type="button" onClick="{{s.pick}}" style="flex: 1; min-width: 0; height: 46px; border-radius: 10px; border: {{s.bd}}; background: {{s.bg}}; color: {{s.fg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: Inter, sans-serif"><span style="font-size: 10px; font-weight: 800">{{s.wd}}</span><span style="font-size: 15px; font-weight: 800">{{s.n}}</span></button></sc-for></div>
+<div style="flex: none; display: flex; justify-content: space-between"><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">{{dayTitle}}</span><span style="font-size: 12px; color: #4A5A78">{{dayCount}}</span></div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{agenda}}" as="r" hint-placeholder-count="5"><sc-if value="{{r.isNow}}" hint-placeholder-val="{{false}}"><div style="flex: none; display: flex; align-items: center; gap: 6px"><span style="width: 44px; font-size: 11px; font-weight: 800; color: #DC2626">{{r.time}}</span><span style="flex: 1; height: 2px; background: #DC2626; position: relative"><span style="position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 999px; background: #DC2626"></span></span><span style="font-size: 11px; font-weight: 800; color: #DC2626">Now</span></div></sc-if><sc-if value="{{r.isTask}}" hint-placeholder-val="{{true}}"><div style="flex: none; display: flex; gap: 8px"><span style="width: 44px; flex: none; padding-top: 8px; font-size: 12px; font-weight: 800; color: {{r.timeC}}">{{r.time}}</span>
+<div style="flex: 1; min-width: 0; padding: 8px 10px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-left: 4px solid {{r.c}}; display: flex; align-items: center; gap: 8px">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 11px; font-weight: 800; color: {{r.dc}}">{{r.type}} · {{r.st}}</span><span style="font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}</span><span style="font-size: 11px; color: #4A5A78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.loc}}</span></span>
+<a href="{{r.href}}" style="height: 34px; padding: 0 10px; border-radius: 8px; background: {{r.btnBg}}; color: {{r.btnFg}}; border: {{r.btnBd}}; display: flex; align-items: center; font-size: 12px; font-weight: 800; white-space: nowrap">{{r.btn}}</a>
+</div></div></sc-if></sc-for>
+<sc-if value="{{dayEmpty}}" hint-placeholder-val="{{false}}"><div style="padding: 14px; text-align: center; font-size: 13px; color: #4A5A78">Nothing on this day.</div></sc-if>
+</div>
+</sc-if>
+</main>
+<sc-if value="{{sheet}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11, 27, 63, 0.5)"></div>
+<section role="dialog" aria-label="Calendar filters" style="position: absolute; left: 0; right: 0; bottom: 0; background: #FFFFFF; border-radius: 22px 22px 0 0; padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: center"><span style="width: 40px; height: 4px; border-radius: 999px; background: #D5DCE8"></span></div>
+<div style="display: flex; align-items: center"><h2 style="margin: 0; flex: 1; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">Filter calendar</h2><button type="button" aria-label="Close" onClick="{{closeFilter}}" style="width: 38px; height: 38px; border: 0; border-radius: 999px; background: #EEF1F6; color: #33415C; font-size: 15px">✕</button></div>
+<span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">TASK TYPE</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{fTypes}}" as="c" hint-placeholder-count="7"><button type="button" aria-pressed="{{c.on}}" onClick="{{c.pick}}" style="height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; display: flex; align-items: center; gap: 5px; font: 700 12px Inter, sans-serif"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{c.dot}}"></span>{{c.mark}}{{c.n}}</button></sc-for></div>
+<span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">LOCATION</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{fLocs}}" as="c" hint-placeholder-count="4"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div>
+<span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">STATUS</span>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{fStatus}}" as="c" hint-placeholder-count="4"><button type="button" aria-pressed="{{c.on}}" onClick="{{c.pick}}" style="height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 12px Inter, sans-serif">{{c.mark}}{{c.n}}</button></sc-for></div>
+<div style="display: flex; gap: 8px; margin-top: 4px"><button type="button" onClick="{{clearFilter}}" style="flex: 1; height: 50px; border-radius: 14px; border: 1px solid #D5DCE8; background: #FFFFFF; color: #0B1B3F; font: 800 14px Inter, sans-serif">Clear all</button><button type="button" onClick="{{closeFilter}}" style="flex: 1.5; height: 50px; border-radius: 14px; border: 0; background: #1F5EFF; color: #FFFFFF; font: 800 14px Inter, sans-serif">Show {{matchN}} tasks</button></div>
+</section></sc-if>
+<nav aria-label="Main" style="height: 76px; flex: none; background: #FFFFFF; border-top: 1px solid #E3E8F0; display: flex; align-items: center; justify-content: space-around; padding: 0 4px">
+<a href="D01-Dashboard.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></span>Dashboard</a>
+<a href="I01-Inventory.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10"></path></svg></span>Inventory</a>
+<a href="SC01-Scan.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #1F5EFF"><span style="width: 52px; height: 52px; margin-top: -22px; border-radius: 16px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg></span>Scan</a>
+<a href="T01-Tasks.dc.html" aria-current="page" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #1F5EFF"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: #EEF3FF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F5EFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg></span>Tasks</a>
+<a href="MO01-More.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></span>More</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { view: 'day', day: 3, week: 0, sheet: false, types: {}, loc: 0, status: {} }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var TY = {"audit": ["Audit", "#16A34A", "#E7F6EC", "#126B34"], "tag": ["Tagging", "#7C3AED", "#F3EEFE", "#6D28D9"], "find": ["Find", "#DC2626", "#FDEEEE", "#A61B1B"], "transfer": ["Transfer", "#EA580C", "#FEF1E9", "#B4440A"], "checkout": ["Check-out", "#CA8A04", "#FCF6E6", "#8A6303"], "move": ["Move", "#0D9488", "#E8F6F4", "#0B6E66"], "maintenance": ["Maintenance", "#475569", "#EFF2F6", "#33415C"]};
+    var TODAY = 3, NOW = '11:20';
+    // [day, time, type, title, location, status, href]  status: open | progress | overdue | done
+    var T = [
+      [0, '09:00', 'audit', 'Audit · Warehouse W1', 'Warehouse W1', 'overdue', 'T02-TaskDetail.dc.html'],
+      [1, '10:00', 'audit', 'Re-audit · Room 309', 'Floor 3 · Room 309', 'overdue', 'T02-TaskDetail.dc.html'],
+      [2, '15:00', 'tag', 'Tagged 64 assets', 'Floor 2 · Room 204', 'done', 'TA05-TagSummary.dc.html'],
+      [3, '08:30', 'audit', 'Audit · IT Store', 'Floor 3 · IT Store', 'progress', 'T02-TaskDetail.dc.html'],
+      [3, '10:00', 'checkout', 'Return due · iPhone 15', 'Omar Faris · IT Store', 'open', 'CO02-CheckIn.dc.html'],
+      [3, '11:00', 'transfer', 'Scan out · TR-121', 'To Abu Dhabi · IT Store', 'open', 'TR02-ScanOut.dc.html'],
+      [3, '14:00', 'audit', 'Audit · Room 304', 'Floor 3 · Room 304', 'open', 'T02-TaskDetail.dc.html'],
+      [3, '15:30', 'move', 'Move 5 assets', 'To Floor 3 · Room 304', 'open', 'MV01-Move.dc.html'],
+      [3, '16:00', 'find', 'Find 8 missing', 'Floor 3 · IT Store', 'open', 'F01-MissingNearMe.dc.html'],
+      [4, '09:00', 'tag', 'Tag 120 assets', 'Floor 3 · IT Store', 'open', 'TA01-TagScope.dc.html'],
+      [5, '10:00', 'maintenance', 'Service · APC UPS 1500', 'Floor 3 · Server Room', 'open', 'MT01-Maintenance.dc.html'],
+      [6, '12:00', 'transfer', 'Receive · TR-118', 'Floor 1 · Reception', 'open', 'TR03-ScanIn.dc.html'],
+      [7, '09:30', 'checkout', 'Check out · 2 laptops', 'Priya Nair · IT Store', 'open', 'CO01-CheckOut.dc.html'],
+      [8, '09:00', 'audit', 'Audit · Room 204', 'Floor 2 · Room 204', 'open', 'T02-TaskDetail.dc.html'],
+      [10, '09:00', 'audit', 'Audit · IT Store (weekly)', 'Floor 3 · IT Store', 'open', 'T02-TaskDetail.dc.html'],
+      [10, '14:00', 'checkout', 'Return due · Dell Latitude', 'Omar Faris · IT Store', 'open', 'CO02-CheckIn.dc.html'],
+      [15, '11:00', 'maintenance', 'Fire extinguisher check', 'Floor 3 · all rooms', 'open', 'MT01-Maintenance.dc.html'],
+      [17, '09:00', 'audit', 'Audit · Floor 2', 'Floor 2 · all rooms', 'open', 'T02-TaskDetail.dc.html'],
+      [22, '10:00', 'transfer', 'Scan out · TR-124', 'To Sharjah DC', 'open', 'TR02-ScanOut.dc.html'],
+      [28, '09:00', 'audit', 'Year-end full audit', 'Dubai HQ · all floors', 'open', 'T02-TaskDetail.dc.html']
+    ];
+    var typeKeys = ['audit', 'tag', 'find', 'transfer', 'checkout', 'move', 'maintenance'];
+    var LOCS = ['All locations', 'Floor 3 · IT Store', 'Floor 3 · Room 304', 'Warehouse W1'];
+    var STATUS = [['open', 'Not started'], ['progress', 'In progress'], ['overdue', 'Overdue'], ['done', 'Done']];
+    var anyType = Object.keys(st.types).some(function (k) { return st.types[k]; }), anyStatus = Object.keys(st.status).some(function (k) { return st.status[k]; });
+    function pass(x) { return (!anyType || st.types[x[2]]) && (st.loc === 0 || x[4].indexOf(LOCS[st.loc].split(' · ').pop()) >= 0) && (!anyStatus || st.status[x[5]]); }
+    var F = T.filter(pass);
+    var filterN = (anyType ? Object.keys(st.types).filter(function (k) { return st.types[k]; }).length : 0) + (st.loc ? 1 : 0) + (anyStatus ? Object.keys(st.status).filter(function (k) { return st.status[k]; }).length : 0);
+    var WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    function wdOf(d) { return WD[((d % 7) + 7) % 7]; } // Dec 2026: day 3 = Thu
+    function dateLabel(d) { return d < 1 ? (30 + d) + ' Nov' : d > 31 ? (d - 31) + ' Jan' : d + ' Dec'; }
+    var ST = { open: 'Not started', progress: 'In progress', overdue: 'Overdue', done: 'Done' };
+    function card(x) { var ty = TY[x[2]], late = x[5] === 'overdue', done = x[5] === 'done';
+      return { isTask: true, isNow: false, time: x[1], timeC: late ? '#A61B1B' : '#0B1B3F', t: x[3], loc: x[4], type: ty[0], st: ST[x[5]], c: late ? '#DC2626' : ty[1], dc: late ? '#A61B1B' : ty[3], href: x[6],
+        btn: done ? 'View' : x[5] === 'progress' ? 'Continue' : x[0] <= TODAY ? 'Start' : 'Open', btnBg: done || x[0] > TODAY ? '#FFFFFF' : late ? '#DC2626' : ty[1], btnFg: done || x[0] > TODAY ? '#0B1B3F' : '#FFFFFF', btnBd: done || x[0] > TODAY ? '1px solid #D5DCE8' : '0' }; }
+    function onDay(d) { return F.filter(function (x) { return x[0] === d; }).sort(function (a, b) { return a[1] < b[1] ? -1 : 1; }); }
+    // month grid: Mon 30 Nov .. Sun 3 Jan
+    var days = [];
+    for (var c = 0; c < 35; c++) { (function (d) {
+      var inM = d >= 1 && d <= 31, ts = onDay(d), late = ts.some(function (x) { return x[5] === 'overdue'; }), on = st.day === d, today = d === TODAY;
+      days.push({ n: d < 1 ? 30 + d : d > 31 ? d - 31 : d, label: dateLabel(d) + ', ' + ts.length + ' tasks' + (late ? ', overdue' : ''), op: inM ? '1' : '0.4',
+        bg: on ? '#1F5EFF' : late ? '#FDEEEE' : 'transparent', fg: on ? '#FFFFFF' : late ? '#A61B1B' : '#0B1B3F', bd: today && !on ? '2px solid #1F5EFF' : '0',
+        dots: ts.slice(0, 3).map(function (x) { return { c: on ? '#FFFFFF' : x[5] === 'overdue' ? '#DC2626' : TY[x[2]][1] }; }), pick: function () { self.setState({ day: d }); } });
+    })(c); }
+    var legend = typeKeys.map(function (k) { return { n: TY[k][0], c: TY[k][1] }; }).concat([{ n: 'Overdue', c: '#DC2626' }]);
+    // week
+    var ws = st.week * 7;
+    var weekRows = []; for (var i = 0; i < 7; i++) { (function (d) { var ts = onDay(d), on = d === TODAY;
+      weekRows.push({ wd: wdOf(d), n: d < 1 ? 30 + d : d > 31 ? d - 31 : d, bg: on ? '#EEF3FF' : '#FFFFFF', bd: on ? '#1F5EFF' : '#E3E8F0', fg: on ? '#1F4FD6' : '#0B1B3F',
+        chips: ts.slice(0, 3).map(function (x) { var ty = TY[x[2]], late = x[5] === 'overdue'; return { time: x[1], t: x[3], c: late ? '#DC2626' : ty[1], tint: late ? '#FDEEEE' : ty[2], dc: late ? '#A61B1B' : ty[3], href: x[6] }; }),
+        empty: ts.length === 0, more: ts.length > 3, moreText: '+' + (ts.length - 3) + ' more', pick: function () { self.setState({ view: 'day', day: d }); } }); })(ws + i); }
+    // day
+    var dayTasks = onDay(st.day), agenda = [];
+    dayTasks.forEach(function (x) { if (st.day === TODAY && agenda.every(function (a) { return !a.isNow; }) && x[1] > NOW) agenda.push({ isNow: true, isTask: false, time: NOW }); agenda.push(card(x)); });
+    var strip = []; for (var j = -3; j <= 3; j++) { (function (d) { var on = d === st.day; strip.push({ wd: wdOf(d).toUpperCase(), n: d < 1 ? 30 + d : d > 31 ? d - 31 : d, bg: on ? '#1F5EFF' : '#FFFFFF', fg: on ? '#FFFFFF' : '#0B1B3F', bd: on ? '0' : d === TODAY ? '2px solid #1F5EFF' : '1px solid #E3E8F0', pick: function () { self.setState({ day: d }); } }); })(st.day + j); }
+    var views = [['month', 'Month'], ['week', 'Week'], ['day', 'Day']].map(function (v) { var on = st.view === v[0]; return { n: v[1], on: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#1F5EFF' : '#4A5A78', pick: function () { self.setState({ view: v[0] }); } }; });
+    var period = st.view === 'month' ? 'December 2026' : st.view === 'week' ? dateLabel(ws) + ' – ' + dateLabel(ws + 6) : wdOf(st.day) + ' ' + dateLabel(st.day) + (st.day === TODAY ? ' · Today' : '');
+    function step(dir) { if (st.view === 'week') self.setState({ week: st.week + dir }); else if (st.view === 'day') self.setState({ day: st.day + dir }); }
+    function toggleMap(key, k) { var m = Object.assign({}, st[key]); m[k] = !m[k]; var o = {}; o[key] = m; self.setState(o); }
+    return {
+      views: views, isMonth: st.view === 'month', isWeek: st.view === 'week', isDay: st.view === 'day', periodTitle: period,
+      prev: function () { step(-1); }, next: function () { step(1); }, goToday: function () { self.setState({ day: TODAY, week: 0 }); },
+      wd: WD.map(function (w) { return { n: w }; }), days: days, legend: legend,
+      dayTitle: (wdOf(st.day) + ' ' + dateLabel(st.day)).toUpperCase() + (st.day === TODAY ? ' · TODAY' : ''), dayRows: dayTasks.map(card), dayEmpty: dayTasks.length === 0, dayCount: dayTasks.length + (dayTasks.length === 1 ? ' task' : ' tasks'),
+      openDay: function () { self.setState({ view: 'day' }); }, weekRows: weekRows, agenda: agenda, strip: strip,
+      openFilter: function () { self.setState({ sheet: true }); }, closeFilter: function () { self.setState({ sheet: false }); }, sheet: st.sheet,
+      hasFilters: filterN > 0, filterN: filterN, matchN: F.length,
+      fTypes: typeKeys.map(function (k) { var on = !!st.types[k], ty = TY[k]; return { n: ty[0], dot: ty[1], mark: on ? '✓ ' : '', on: on ? 'true' : 'false', bg: on ? ty[2] : '#FFFFFF', bd: on ? ty[1] : '#D5DCE8', fg: on ? ty[3] : '#33415C', pick: function () { toggleMap('types', k); } }; }),
+      fLocs: LOCS.map(function (l, k) { var on = st.loc === k; return { n: l, bg: on ? '#EEF3FF' : '#FFFFFF', bd: on ? '#1F5EFF' : '#D5DCE8', fg: on ? '#1F4FD6' : '#33415C', pick: function () { self.setState({ loc: k }); } }; }),
+      fStatus: STATUS.map(function (s) { var on = !!st.status[s[0]], red = s[0] === 'overdue'; return { n: s[1], mark: on ? '✓ ' : '', on: on ? 'true' : 'false', bg: on ? (red ? '#FDEEEE' : '#EEF3FF') : '#FFFFFF', bd: on ? (red ? '#DC2626' : '#1F5EFF') : '#D5DCE8', fg: on ? (red ? '#A61B1B' : '#1F4FD6') : '#33415C', pick: function () { toggleMap('status', s[0]); } }; }),
+      clearFilter: function () { self.setState({ types: {}, loc: 0, status: {} }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

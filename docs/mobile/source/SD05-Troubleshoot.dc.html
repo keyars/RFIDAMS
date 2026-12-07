@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SD-05 Troubleshoot</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column">
+
+<header style="height: 60px; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; border-bottom: 1px solid #E3E8F0; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Troubleshoot</h1>
+</header>
+
+<main style="flex: 1; min-height: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; overflow: hidden">
+<p style="margin: 0 0 4px; font-size: 14px; color: #4A5A78">Pick what's wrong. Each fix takes under a minute.</p>
+<sc-for list="{{items}}" as="it" hint-placeholder-count="6">
+<div style="background: #FFFFFF; border: 1px solid {{it.bd}}; border-radius: 14px; overflow: hidden">
+<button type="button" aria-expanded="{{it.open}}" onClick="{{it.toggle}}" style="width: 100%; min-height: 54px; border: 0; background: transparent; padding: 0 12px; display: flex; align-items: center; gap: 10px; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F">
+<span style="width: 32px; height: 32px; border-radius: 10px; background: {{it.tint}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="{{it.hex}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{it.d}}"></path></svg></span>
+<span style="flex: 1; font-size: 15px; font-weight: 700">{{it.name}}</span>
+<span style="font-size: 18px; color: #4A5A78">{{it.chev}}</span>
+</button>
+<sc-if value="{{it.isOpen}}" hint-placeholder-val="{{false}}">
+<div style="padding: 0 12px 12px 54px; display: flex; flex-direction: column; gap: 8px">
+<ol style="margin: 0; padding-left: 18px; font-size: 14px; color: #33415C; line-height: 1.45; display: flex; flex-direction: column; gap: 4px"><sc-for list="{{it.steps}}" as="st" hint-placeholder-count="3"><li>{{st}}</li></sc-for></ol>
+<a href="{{it.href}}" style="align-self: flex-start; height: 40px; padding: 0 14px; border-radius: 12px; background: #1F5EFF; color: #FFFFFF; display: flex; align-items: center; font-size: 14px; font-weight: 700">{{it.action}}</a>
+</div>
+</sc-if>
+</div>
+</sc-for>
+<span style="margin-top: auto; text-align: center; font-size: 13px; color: #4A5A78">Still stuck? Your admin can see this handheld's status in Devices.</span>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: 'none' }; }
+  renderVals() {
+    var self = this, cur = this.state.open;
+    var data = [
+      ['none', 'Scanner not connected', '#DC2626', '#FDEEEE', 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM4 4l16 16', ['Tap Reconnect in the scanner panel.', 'If that fails, run Reader check.', 'Still failing: restart the handheld and sign in again.'], 'Run reader check', 'SD03-ReaderCheck.dc.html'],
+      ['notags', 'No tags are read', '#CA8A04', '#FEF6E0', 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v5M12 16h.01', ['Check the mode is RFID, not Barcode.', 'Hold the handheld 10–50 cm from the tags.', 'Metal surfaces need on-metal tags.'], 'Open scanner', '#'],
+      ['toomany', 'Reads tags from the next room', '#4338CA', '#EEEDFB', 'M3 12h4l3-8 4 16 3-8h4', ['Lower RFID power in Scanner settings.', 'Point the handheld away from walls you share.'], 'Scanner settings', 'SD04-Settings.dc.html'],
+      ['battery', 'Battery runs out fast', '#DC2626', '#FDEEEE', 'M3 8h15v8H3zM21 11v2', ['Lower RFID power when shelves are close.', 'Swap to a charged battery; your work is saved.'], 'Scanner settings', 'SD04-Settings.dc.html'],
+      ['hot', 'Handheld is hot', '#EA580C', '#FEF1E9', 'M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z', ['Scanning pauses at 55 °C to protect the reader.', 'Rest it out of the sun for 5 minutes.'], 'Run reader check', 'SD03-ReaderCheck.dc.html'],
+      ['barcode', 'Barcode or QR won’t read', '#0284C7', '#EAF5FC', 'M4 6v12M8 6v12M11 6v12M15 6v12M19 6v12', ['Switch the mode to Barcode or QR.', 'Check the type is on in Scanner settings.', 'Clean the scan window.'], 'Scanner settings', 'SD04-Settings.dc.html']
+    ];
+    var items = data.map(function (x) {
+      var open = cur === x[0];
+      return { name: x[1], hex: x[2], tint: x[3], d: x[4], steps: x[5], action: x[6], href: x[7], isOpen: open, open: open ? 'true' : 'false', chev: open ? '−' : '+', bd: open ? '#1F5EFF' : '#E3E8F0', toggle: function () { self.setState({ open: open ? '' : x[0] }); } };
+    });
+    return { items: items };
+  }
+}
+</script>
+</body>
+</html>

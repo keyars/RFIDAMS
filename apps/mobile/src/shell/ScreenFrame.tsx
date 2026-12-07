@@ -1,0 +1,54 @@
+import type { ReactNode } from 'react';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import { useTheme } from '../theme/ThemeProvider';
+import { useReaderStatus } from '../reader/useReaderStatus';
+import { reader, requireScanner } from '../reader';
+import { useShell } from '../state/shellStore';
+import { pickBanner, type BannerModel } from './banners';
+import { AppHeader } from './AppHeader';
+import { BackHeader } from './BackHeader';
+import { BannerView } from './BannerView';
+import { BottomNav } from './BottomNav';
+import { ScannerStatusBar } from './ScannerStatusBar';
+import { byId, type Frame } from '../navigation/routes';
+
+type Props = { routeId: string; frame: Frame; title: string; sub?: string; children: ReactNode };
+
+/** The layers every signed-in screen sits in (section 5.1). Start screens (S-01..S-08) get none. */
+export function ScreenFrame({ routeId, frame, title, sub, children }: Props) {
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const nav = useNavigation<any>();
+  const status = useReaderStatus();
+  const shell = useShell();
+  const go = (id: string) => (byId.get(id)?.frame === 'tab' ? nav.navigate('Main', { screen: id }) : nav.navigate(id));
+  const banner = pickBanner(shell, status, reader.integrated);
+
+  const onBanner = (b: BannerModel) => {
+    if (b.action === 'reconnect') { if (requireScanner()) void reader.reconnect(); }
+    else if (b.action === 'retry' || b.action === 'sync') go('SY-01');
+    else if (b.action === 'install') go('MO-04');
+  };
+  const onBarAction = (s: string) => {
+    if (s === 'notConnected') { if (requireScanner()) void reader.reconnect(); }
+    else if (s === 'tooHot') go('SD-05');
+    else if (requireScanner()) go('SC-01');
+  };
+
+  if (frame === 'start') return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top }}>{children}</View>;
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <View style={{ height: insets.top, backgroundColor: c.card }} />
+      {frame === 'tab'
+        ? <AppHeader title={title} onSync={() => go('SY-01')} onBell={() => go('N-01')} onAvatar={() => go('MO-02')} onBranch={() => go('MO-02')} />
+        : <BackHeader title={title} sub={sub} onBack={() => (nav.canGoBack() ? nav.goBack() : go('D-01'))} />}
+      <ScannerStatusBar status={status} integrated={reader.integrated} onPanel={() => go('SD-02')} onAction={onBarAction} />
+      {banner ? <BannerView banner={banner} onAction={onBanner} /> : null}
+      <View style={{ flex: 1 }}>{children}</View>
+      {frame === 'tab' ? <BottomNav activeId={routeId} scannerReady={status.connected} onPick={go} /> : null}
+    </View>
+  );
+}
+

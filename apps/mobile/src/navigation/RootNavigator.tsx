@@ -1,0 +1,106 @@
+import { useEffect, useRef } from 'react';
+import { View } from 'react-native';
+import { D01Dashboard } from '../screens/dashboard/D01Dashboard';
+import { D02CardDetail } from '../screens/dashboard/D02CardDetail';
+import { D03Coverage } from '../screens/dashboard/D03Coverage';
+import { D04Missing } from '../screens/dashboard/D04Missing';
+import { D05Performance } from '../screens/dashboard/D05Performance';
+import { D06Customize } from '../screens/dashboard/D06Customize';
+import { useSyncSchedule } from '../sync/schedule';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { useDevice } from '../device/deviceStore';
+import { usePrefs } from '../state/prefsStore';
+import { effectiveAutoLockMinutes } from '../launch/autoLock';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { PlaceholderScreen } from '../screens/PlaceholderScreen';
+import { DevIndexScreen } from '../screens/DevIndexScreen';
+import { routes, tabs } from './routes';
+import { S01Splash } from '../screens/start/S01Splash';
+import { S02Enrol } from '../screens/start/S02Enrol';
+import { S03Approval } from '../screens/start/S03Approval';
+import { S04SignIn } from '../screens/start/S04SignIn';
+import { S05SetPin } from '../screens/start/S05SetPin';
+import { S06Branch } from '../screens/start/S06Branch';
+import { MoreScreen } from '../screens/more/MoreScreen';
+import { SignOutScreen } from '../screens/more/SignOutScreen';
+import { S07Blocked } from '../screens/start/S07Blocked';
+import { S08AutoLock } from '../screens/start/S08AutoLock';
+import { ErrorBoundary } from '../shell/ErrorBoundary';
+import { I01Inventory } from '../screens/inventory/I01Inventory';
+import { I02Locations } from '../screens/inventory/I02Locations';
+import { I03Location } from '../screens/inventory/I03Location';
+import { I04Categories } from '../screens/inventory/I04Categories';
+import { I05AssetList } from '../screens/inventory/I05AssetList';
+import { I06Search } from '../screens/inventory/I06Search';
+import { I08Asset } from '../screens/inventory/I08Asset';
+import { I09ReportIssue } from '../screens/inventory/I09ReportIssue';
+import { SC01Scan } from '../screens/scan/SC01Scan';
+import { SC02Location } from '../screens/scan/SC02Location';
+import { SC03Audit } from '../screens/scan/SC03Audit';
+import { SC10Report } from '../screens/scan/SC10Report';
+
+const built: Record<string, React.ComponentType> = { 'SC-01': SC01Scan, 'SC-02': SC02Location, 'SC-03': SC03Audit, 'SC-10': SC10Report, 'I-01': I01Inventory, 'I-02': I02Locations, 'I-03': I03Location, 'I-04': I04Categories, 'I-05': I05AssetList, 'I-06': I06Search, 'I-08': I08Asset, 'I-09': I09ReportIssue, 'D-01': D01Dashboard, 'D-02': D02CardDetail, 'D-03': D03Coverage, 'D-04': D04Missing, 'D-05': D05Performance, 'D-06': D06Customize, 'S-01': S01Splash, 'S-02': S02Enrol, 'S-03': S03Approval, 'S-04': S04SignIn, 'S-05': S05SetPin, 'S-06': S06Branch, 'MO-01': MoreScreen, 'MO-06': SignOutScreen, 'S-07': S07Blocked, 'S-08': S08AutoLock };
+
+const placeholders = new Map<string, React.ComponentType>();
+const guarded = new Map<string, React.ComponentType>();
+function screenFor(id: string): React.ComponentType {
+  if (built[id]) {
+    // Every built screen sits in an error boundary, so a bug shows "Try again" instead of a red error screen.
+    if (!guarded.has(id)) { const Screen = built[id]!; guarded.set(id, () => <ErrorBoundary label={id}><Screen /></ErrorBoundary>); }
+    return guarded.get(id)!;
+  }
+  if (!placeholders.has(id)) placeholders.set(id, () => <PlaceholderScreen routeId={id} />);
+  return placeholders.get(id)!;
+}
+
+const navRef = createNavigationContainerRef<any>();
+const NO_LOCK = new Set(['S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06', 'S-07', 'S-08']);
+
+/** Locks (S-08) after the idle time: the company's auto-lock, shortened by the person's own choice. */
+function useIdleLock() {
+  const last = useRef(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const d = useDevice.getState();
+      const route = navRef.isReady() ? navRef.getCurrentRoute()?.name : undefined;
+      if (!d.token || !d.user || !route || NO_LOCK.has(route)) return;
+      const minutes = effectiveAutoLockMinutes(d.settings?.autoLockMinutes, usePrefs.getState().autoLockMinutes);
+      if (minutes && Date.now() - last.current > minutes * 60_000) navRef.reset({ index: 0, routes: [{ name: 'S-08' }] });
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
+  return () => { last.current = Date.now(); };
+}
+
+const Stack = createNativeStackNavigator();
+const Tab = createBottomTabNavigator();
+
+/** Tabs draw their own bottom bar inside ScreenFrame, so the navigator's bar is hidden. */
+function Main() {
+  return (
+    <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
+      {tabs.map((t) => (
+        <Tab.Screen key={t.id} name={t.id} component={screenFor(t.id)} />
+      ))}
+    </Tab.Navigator>
+  );
+}
+
+export function RootNavigator() {
+  const touched = useIdleLock();
+  useSyncSchedule();
+  return (
+    <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { touched(); return false; }}>
+    <NavigationContainer ref={navRef}>
+      <Stack.Navigator initialRouteName="S-01" screenOptions={{ headerShown: false, animation: 'fade' }}>
+        <Stack.Screen name="Main" component={Main} options={{ gestureEnabled: false }} />
+        {routes.filter((r) => r.frame !== 'tab').map((r) => (
+          <Stack.Screen key={r.id} name={r.id} component={screenFor(r.id)} />
+        ))}
+        {__DEV__ ? <Stack.Screen name="DEV" component={DevIndexScreen} /> : null}
+      </Stack.Navigator>
+    </NavigationContainer>
+    </View>
+  );
+}

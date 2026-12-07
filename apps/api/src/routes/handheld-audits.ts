@@ -4,6 +4,7 @@ import { withTenantContext } from '../db.js';
 import { requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 import { requireHandheld } from '../middleware/handheld.js';
 import { HttpError, requireDevice } from './handheld-tags.js';
+import { chosenBranch } from './handheld-branches.js';
 import {
   AuditHttpError,
   expectedCountFor,
@@ -46,6 +47,8 @@ const startSchema = z.object({
   readMode: z.enum(['continuous', 'single']).optional().default('continuous'),
   locationChosenBy: z.enum(['list', 'search', 'location_tag_scan']).optional().default('list'),
   appVersion: z.string().max(40).optional(),
+  /** When the counter really began, for an audit uploaded later from a handheld that was offline. */
+  startedAt: z.string().datetime({ offset: true }).optional(),
 });
 
 const readsSchema = z.object({
@@ -72,6 +75,7 @@ const resolveSchema = z.object({
         action: z.enum(['confirmed_missing', 'linked_existing_asset', 'created_new_asset', 'marked_found', 'marked_misplaced', 'department_changed', 'flagged_to_return', 'reported', 'ignored']),
         linkedAssetId: z.string().uuid().optional(),
         actionLocationId: z.string().uuid().optional(),
+        note: z.string().trim().max(500).optional(),
       }),
     )
     .max(20000)
@@ -119,7 +123,7 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
                 AND (t.assigned_device_id IS NULL OR t.assigned_device_id = $4)
               ORDER BY t.due_date, l.path
               LIMIT 200`,
-            [addDays(today, 7), device.branch_id, auth.userId, device.id],
+            [addDays(today, 7), chosenBranch(request, auth, device.branch_id), auth.userId, device.id],
           )
         ).rows;
         return {
@@ -209,10 +213,10 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
                company_id, session_code, purpose, audit_task_id, location_id, location_path, location_chosen_by, started_by, device_id,
                rfid_power_dbm, read_mode, status, started_at, expected_count, client_session_id, app_version, created_by, updated_by
              )
-             SELECT $1, $2, 'audit', $3, l.id, l.path, $5, $6, $7, $8, $9, 'scanning', now(), $10, $11, $12, $6, $6
+             SELECT $1, $2, 'audit', $3, l.id, l.path, $5, $6, $7, $8, $9, 'scanning', LEAST(now(), COALESCE($13::timestamptz, now())), $10, $11, $12, $6, $6
                FROM app.locations l WHERE l.id = $4
              RETURNING id`,
-            [auth.companyId, code, d.taskId ?? null, locationId, d.locationChosenBy, auth.userId, device.id, d.powerDbm ?? null, d.readMode, expected, d.clientSessionId, d.appVersion ?? null],
+            [auth.companyId, code, d.taskId ?? null, locationId, d.locationChosenBy, auth.userId, device.id, d.powerDbm ?? null, d.readMode, expected, d.clientSessionId, d.appVersion ?? null, d.startedAt ?? null],
           )
         ).rows[0];
         if (d.taskId) {
@@ -305,7 +309,7 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
               `INSERT INTO app.audit_results (company_id, session_id, asset_id, epc, result, home_location_id, book_value, read_count, rssi_best, seen_at, created_by, updated_by)
                VALUES ($1, $2, $3, $4, $5::app.audit_result, $6, $7, $8, $9, $10, $11, $11)
                ON CONFLICT (session_id, asset_id) WHERE asset_id IS NOT NULL
-               DO UPDATE SET read_count = COALESCE(app.audit_results.read_count, 0) + EXCLUDED.read_count,
+               DO UPDATE SET read_count = GREATEST(COALESCE(app.audit_results.read_count, 0), EXCLUDED.read_count),
                              rssi_best = GREATEST(app.audit_results.rssi_best, EXCLUDED.rssi_best)`,
               [auth.companyId, id, asset.asset_id, r.epc, cls, cls === 'misplaced' ? asset.location_id : null, asset.book_value, r.readCount, r.rssi ?? null, r.seenAt, auth.userId],
             );
@@ -314,14 +318,14 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
               `INSERT INTO app.audit_results (company_id, session_id, epc, result, read_count, rssi_best, seen_at, created_by, updated_by)
                VALUES ($1, $2, $3, 'unknown', $4, $5, $6, $7, $7)
                ON CONFLICT (session_id, epc) WHERE asset_id IS NULL
-               DO UPDATE SET read_count = COALESCE(app.audit_results.read_count, 0) + EXCLUDED.read_count`,
+               DO UPDATE SET read_count = GREATEST(COALESCE(app.audit_results.read_count, 0), EXCLUDED.read_count)`,
               [auth.companyId, id, r.epc, r.readCount, r.rssi ?? null, r.seenAt, auth.userId],
             );
             await client.query(
               `INSERT INTO app.unknown_tags (company_id, epc, tid, first_seen_at, last_seen_at, last_location_id, seen_count, reported_by, created_by, updated_by)
                VALUES ($1, $2, $3, $4, $4, $5, 1, $6, $6, $6)
                ON CONFLICT (company_id, epc) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at, last_location_id = EXCLUDED.last_location_id,
-                                                           seen_count = app.unknown_tags.seen_count + 1`,
+                                                           seen_count = app.unknown_tags.seen_count + (CASE WHEN app.unknown_tags.last_seen_at = EXCLUDED.last_seen_at THEN 0 ELSE 1 END)`,
               [auth.companyId, r.epc, r.tid ?? null, r.seenAt, s.location_id, auth.userId],
             );
           }
@@ -374,6 +378,7 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
   // ---- Finish: missing = expected − found; final report; On hold ----
   app.post('/api/handheld/audit-sessions/:id/finish', { preHandler: pre }, async (request, reply) => {
     const auth = request.auth!;
+    const finishBody = z.object({ durationSeconds: z.number().int().min(0).max(86400 * 7).optional() }).safeParse(request.body ?? {});
     const { id } = request.params as { id: string };
     if (!UUID_RE.test(id)) return reply.status(400).send({ error: 'Invalid session.' });
     try {
@@ -394,9 +399,9 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
         await client.query(
           `UPDATE app.scan_sessions
               SET status = 'on_hold', finished_at = now(), report_generated_at = now(),
-                  duration_seconds = GREATEST(0, EXTRACT(EPOCH FROM (now() - started_at))::int)
+                  duration_seconds = COALESCE($2::int, GREATEST(0, EXTRACT(EPOCH FROM (now() - started_at))::int))
             WHERE id = $1`,
-          [id],
+          [id, finishBody.success ? finishBody.data.durationSeconds ?? null : null],
         );
         if (s.audit_task_id) {
           await client.query(`UPDATE app.audit_tasks SET status = 'on_hold' WHERE id = $1`, [s.audit_task_id]);
@@ -455,12 +460,23 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
             `UPDATE app.audit_results
                 SET action_taken = $3::app.audit_action, action_by = $4, action_at = now(),
                     linked_asset_id = $5, action_location_id = CASE WHEN $3 = 'department_changed' THEN COALESCE($6::uuid, $7::uuid) ELSE $6::uuid END,
-                    updated_by = $4
+                    action_note = $8, updated_by = $4
               WHERE session_id = $1 AND id = $2`,
-            [id, it.resultId, it.action, auth.userId, it.linkedAssetId ?? null, it.actionLocationId ?? null, s.location_id],
+            [id, it.resultId, it.action, auth.userId, it.linkedAssetId ?? null, it.actionLocationId ?? null, s.location_id, it.note ?? null],
           );
           updated += res.rowCount ?? 0;
         }
+        // An unknown tag the counter chose to ignore is closed on the unknown-tags list; one that was reported stays open with their note.
+        await client.query(
+          `UPDATE app.unknown_tags u SET status = 'ignored'
+            WHERE u.status = 'open' AND u.epc IN (SELECT r.epc FROM app.audit_results r WHERE r.session_id = $1 AND r.result = 'unknown' AND r.action_taken = 'ignored')`,
+          [id],
+        );
+        await client.query(
+          `UPDATE app.unknown_tags u SET note = COALESCE(r.action_note, u.note)
+             FROM app.audit_results r WHERE r.session_id = $1 AND r.result = 'unknown' AND r.action_taken = 'reported' AND r.action_note IS NOT NULL AND u.epc = r.epc`,
+          [id],
+        );
         const pending = (await client.query<{ n: number }>(`SELECT pending_action_count AS n FROM app.scan_sessions WHERE id = $1`, [id])).rows[0].n;
         return { updated, pendingDecisions: pending };
       });

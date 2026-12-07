@@ -142,15 +142,18 @@ async function signIn(request: FastifyRequest) {
       ]);
     const rules = await getSecurityRules(client);
     // Wrong tries before an administrator cleared them do not count
-    const recent = (
-      await client.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM app.login_attempts a
+    const counted = (
+      await client.query<{ n: number; wait: number | null }>(
+        `SELECT count(*)::int AS n,
+                GREATEST(0, ceil(extract(epoch FROM (min(a.attempted_at) + ($2 || ' minutes')::interval - now()))))::int AS wait
+           FROM app.login_attempts a
           WHERE a.identifier_hash = $1 AND NOT a.success AND a.client = 'handheld'
             AND a.attempted_at > GREATEST(now() - ($2 || ' minutes')::interval, COALESCE((SELECT attempts_cleared_at FROM app.users WHERE upper(login_id) = upper($3)), '-infinity'))`,
         [identifier, rules.lockoutMinutes, body.loginId],
       )
-    ).rows[0].n;
-    if (recent >= rules.lockoutAttempts) return { status: 429, error: `Too many wrong PINs. Wait ${rules.lockoutMinutes} minutes, or ask an administrator to unlock you.` };
+    ).rows[0];
+    const recent = counted.n;
+    if (recent >= rules.lockoutAttempts) return { status: 429, error: `Too many wrong PINs. Wait ${rules.lockoutMinutes} minutes, or ask an administrator to unlock you.`, extra: { retryAfterSeconds: counted.wait ?? rules.lockoutMinutes * 60, attempts: rules.lockoutAttempts } };
 
     const user = (
       await client.query<{ id: string; pin_hash: string | null; status: string; signs_in_on: string; must_change: boolean; locked: boolean }>(
@@ -160,7 +163,7 @@ async function signIn(request: FastifyRequest) {
         [body.loginId],
       )
     ).rows[0];
-    if (user?.locked) return { status: 423, error: 'This account is locked. Ask an administrator to unlock it.' };
+    if (user?.locked) return { status: 423, error: 'This account is locked. Ask an administrator to unlock it.', extra: { adminLocked: true } };
     const ok = user && (user.status === 'active' || user.status === 'locked') && user.signs_in_on !== 'web' && (await verifyPassword(user.pin_hash, body.pin));
     if (!ok) {
       await fail(user ? 'bad_pin' : 'bad_password');
@@ -168,7 +171,7 @@ async function signIn(request: FastifyRequest) {
     }
     return { userId: user.id, mustChange: user.must_change };
   });
-  if ('error' in out) throw new AuditHttpError(out.status!, out.error!);
+  if ('error' in out) throw new AuditHttpError(out.status!, out.error!, 'extra' in out ? out.extra : undefined);
 
   const user = await loadUserContext(device.companyId, out.userId);
   if (!user) throw new AuditHttpError(401, 'This account can no longer sign in.');

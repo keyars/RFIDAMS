@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { DeviceKey } from '../../../modules/device-key';
+import { KEY_ALIAS } from '../../api/protocol';
+import { ApiError, cleanServer } from '../../api/client';
+import { enrol } from '../../api/handheld';
+import { useDevice } from '../../device/deviceStore';
+import { deviceFacts } from '../../device/identity';
+import { requireScanner } from '../../reader';
+import { devDefaults } from '../../device/devDefaults';
+import { AppText } from '../../ui/AppText';
+import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
+import { Field } from '../../ui/Field';
+import { Icon } from '../../ui/Icon';
+import { useTheme } from '../../theme/ThemeProvider';
+import { StartFrame } from './StartFrame';
+
+/** S-02: enrol with the one-time code (typed, or from the QR through the handheld's scanner). */
+export function S02Enrol() {
+  const { c } = useTheme();
+  const nav = useNavigation<any>();
+  const saved = useDevice((s) => s.server);
+  const dev = devDefaults();
+  const [server, setServer] = useState(saved ?? dev.server ?? '');
+  const [code, setCode] = useState(dev.code ?? '');
+  const [serial, setSerial] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { void deviceFacts().then((f) => setSerial(f.serialNumber)); }, []);
+
+  const submit = async () => {
+    setBusy(true); setError(null);
+    try {
+      const url = cleanServer(server);
+      const facts = await deviceFacts();
+      const key = await DeviceKey.generate(KEY_ALIAS);
+      const reply = await enrol(url, { code: code.trim(), publicKey: key.publicKeyPem, ...facts });
+      await useDevice.getState().update({ server: url, deviceId: reply.deviceId, deviceName: reply.name, serial: facts.serialNumber, status: reply.status, requestedAt: new Date().toISOString() });
+      nav.reset({ index: 0, routes: [{ name: 'S-03' }] });
+    } catch (e) {
+      await DeviceKey.remove(KEY_ALIAS).catch(() => {});
+      setError(e instanceof ApiError || e instanceof Error ? e.message : 'Enrolment failed.');
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <StartFrame>
+      <AppText size={12} weight={700} color={c.primary}>STEP 1 OF 2</AppText>
+      <AppText head weight={800} size={26}>Set up this handheld</AppText>
+      <AppText size={15} color={c.muted}>Ask your admin for a one-time code from Devices › Enrolment in the web admin.</AppText>
+      <View style={{ minHeight: 120, borderRadius: 16, backgroundColor: '#0B1B3F', alignItems: 'center', justifyContent: 'center', padding: 16, gap: 10 }}>
+        <Icon name="scan" size={36} color="#FACC15" />
+        <AppText size={14} color="#FFFFFF" style={{ textAlign: 'center' }}>Point at the QR code and press the trigger</AppText>
+        <Button label="Scan QR code" kind="secondary" tall={false} onPress={() => { requireScanner(); }} />
+      </View>
+      <AppText size={14} color={c.muted} style={{ textAlign: 'center' }}>or type the details</AppText>
+      <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" placeholder="Address shown in the web admin" />
+      <Field big label="One-time code" value={code} onChangeText={(t) => setCode(t.toUpperCase())} autoCapitalize="characters" placeholder="ABC-123" />
+      <Card style={{ flexDirection: 'row', gap: 10 }}>
+        <Icon name="shield" size={20} color={c.primary} />
+        <AppText size={13} color={c.muted} style={{ flex: 1 }}>This handheld{serial ? ` (ID ${serial})` : ''} creates its own security key. The private key never leaves the device.</AppText>
+      </Card>
+      {error ? <AppText size={14} weight={600} color={c.dangerText}>{error}</AppText> : null}
+      <View style={{ flex: 1 }} />
+      <Button label="Continue" busy={busy} disabled={!server.trim() || !code.trim() || !serial} onPress={submit} />
+    </StartFrame>
+  );
+}

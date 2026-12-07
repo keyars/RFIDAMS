@@ -1,32 +1,28 @@
-# RFID Asset Management — Admin panel design pack
+# RFID Asset Management — Handheld app design and build pack
 
-This is the approved design of the React web admin, packed so Google Antigravity can build it exactly.
+The approved design of the Android handheld app (Chainway C72 / C66), packed so Google Antigravity can build it exactly. All 12 modules and 89 pages are design approved.
 
 ## What's inside
 ```
-README.md                         ← this file
-PROMPT-ANTIGRAVITY.md             ← the prompt to paste into Antigravity
-.agents/rules/30-admin-ui-design.md  ← standing rule: the admin UI must follow this design
-docs/design/
-  00-overview.md                  ← principles, product rules, build order
-  01-design-tokens.md             ← colours, type, spacing, radii, elevation, icons
-  02-components.md                ← every shared component with exact styles
-  03-layout-navigation-routes.md  ← shell, sidebar order, page map, routes, cross-links
-  04-interaction-patterns.md      ← windows, approvals, background jobs, exports, formats, states
-  05-screen-index.md              ← all 99 screenshots grouped by page
-  06-acceptance-checklist.md      ← what "done" means for each page
-  tokens/tokens.css, tokens.json  ← the design tokens as code
-  pages/01…20-*.md                ← one spec per page (purpose, layout, tabs, windows, rules, exact text)
-  screenshots/*.png               ← every page, tab, view and window
-  source/*.dc.html                ← the original design files (reference only)
+README.md                              ← this file
+PROMPT-ANTIGRAVITY.md                  ← the first prompt to paste into Antigravity
+.agents/rules/40-handheld-ui-design.md ← standing rule: the handheld app must follow this design
+docs/mobile/
+  MOBILE_APP.md                        ← the build pack: rules, stack, theme, shell, Chainway reader,
+                                         offline and sync, security, audit logic, every screen,
+                                         API summary, build order with prompts, device tests
+  tokens/tokens.json                   ← colours, type, sizes, radii, high-contrast values
+  screenshots/*.png                    ← every approved screen (88 pictures for 89 pages)
+  source/*.dc.html                     ← the original design files (reference only)
 ```
 
 ## How to add it to your project
-1. Unzip into the root of your repository. It adds `docs/design/` and `.agents/rules/30-admin-ui-design.md` next to the docs pack and rules from the starter zip. Nothing existing is replaced.
-2. Open Antigravity and paste the prompt from `PROMPT-ANTIGRAVITY.md`.
-3. Review each page against its screenshots as Antigravity commits it.
+1. Unzip into the root of the mobile repository. It adds `docs/mobile/` and `.agents/rules/40-handheld-ui-design.md`. Nothing existing is replaced.
+2. Make sure `DATABASE.md` is at `docs/DATABASE.md`.
+3. Paste the prompt from `PROMPT-ANTIGRAVITY.md`, approve the plan, then paste the phase prompts from `MOBILE_APP.md` section 12 one at a time.
+4. Test each phase on a real handheld before the next one.
 
-## Pages covered (20)
-Login · Two-step setup · Dashboard (+ Customize) · Asset register · Asset record · Add/edit asset · Import assets · Locations · Masters · Print tags (ZPL) · ZPL templates · Audits · Audit result · Missing · Operations · Reports · Devices · Users & Roles · Settings · Activity log.
+## Modules (89 pages)
+Start and security (8) · Global and navigation (4) · Scanner device (5) · Dashboard (6) · Inventory (9) · Scan (10) · Tasks and task flows (25) · Calendar (4) · Reports (7) · Sync and offline (4) · Notifications (1) · More and settings (6).
 
-Numbers and names in the screens are **sample data**. ZPL templates are **examples** until you supply the final format per tag.
+Screenshots show the first screen-height of each page. Long pages (for example the Dashboard) continue in the source file.

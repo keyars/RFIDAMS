@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SC-06 Several tags read</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SC01-Scan.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">4 tags read</h1><span style="font-size: 13px; color: #4A5A78">Pick the one you meant</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SC01-Scan.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+
+<main style="flex: 1; min-height: 0; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden">
+<div style="padding: 10px 12px; border-radius: 12px; background: #EEF3FF; color: #1F4FD6; font-size: 13px; line-height: 1.4">Nearest first. The strongest signal is usually the item in front of the reader.</div>
+<sc-for list="{{tags}}" as="t" hint-placeholder-count="4"><a href="{{t.href}}" style="display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: #FFFFFF; border: 2px solid {{t.bd}}; color: #0B1B3F">
+<span style="width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px"><span style="width: 44px; height: 6px; border-radius: 999px; background: #E3E8F0"><span style="display: block; width: {{t.pct}}; height: 6px; border-radius: 999px; background: {{t.col}}"></span></span><span style="font-size: 11px; font-weight: 800; color: {{t.col}}">{{t.near}}</span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 12px; font-weight: 700; color: {{t.kc}}">{{t.id}}</span><span style="font-size: 15px; font-weight: 700">{{t.name}}</span><span style="font-size: 12px; color: #4A5A78">{{t.sub}}</span></span>
+<span style="font-size: 18px; color: #8E9BB8">›</span>
+</a></sc-for>
+<div style="flex: 1"></div>
+<div style="padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3E8F0; display: flex; align-items: center; gap: 10px">
+<span style="flex: 1; font-size: 13px; color: #33415C; line-height: 1.35">Too many? Lower the power to read only what is close.</span>
+<button type="button" onClick="{{low}}" style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: {{lbg}}; color: {{lfg}}; font: 800 13px Inter, sans-serif">{{lowText}}</button>
+</div>
+<a href="SC01-Scan.dc.html" style="height: 52px; border-radius: 14px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">Move closer and read again</a>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { low: false }; }
+  renderVals() {
+    var self = this, low = this.state.low;
+    var T = [['AST-000412', 'Dell Latitude 7450', 'IT Store · Cabinet 1', -42, true], ['AST-000413', 'Dell Latitude 7450', 'IT Store · Cabinet 1', -47, true], ['Not in the register', 'Unknown tag', 'EPC E280 1160 6000 0207 9A1C', -55, false], ['AST-001174', 'Dell P2423 monitor', 'Room 204', -66, true]];
+    if (low) T = T.slice(0, 1);
+    var tags = T.map(function (t, i) { var p = Math.max(10, Math.round((t[3] + 80) / 40 * 100)); var col = t[3] > -50 ? '#16A34A' : t[3] > -60 ? '#CA8A04' : '#8E9BB8';
+      return { id: t[0], name: t[1], sub: t[2] + ' · ' + t[3] + ' dBm', pct: p + '%', col: col, near: i === 0 ? 'Nearest' : t[3] > -50 ? 'Near' : t[3] > -60 ? 'Mid' : 'Far', bd: i === 0 ? '#1F5EFF' : '#E3E8F0', kc: t[4] ? '#1F5EFF' : '#8A4B00', href: t[4] ? 'SC05-Lookup.dc.html' : 'SC07-Unknown.dc.html' }; });
+    return { tags: tags, low: function () { self.setState({ low: !low }); }, lowText: low ? 'Back to 20 dBm' : 'Read at 10 dBm', lbg: low ? '#0B1B3F' : '#EEF3FF', lfg: low ? '#FFFFFF' : '#1F4FD6' };
+  }
+}
+</script>
+</body>
+</html>
