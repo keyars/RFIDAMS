@@ -57,7 +57,9 @@ export class ChainwayReader implements ReaderDriver {
       events.addListener('rfid_read_batch', (b: Batch) => this.onBatch(b)),
       events.addListener('rfid_connection_status', (p: { connected?: boolean }) => this.patch({ connected: !!p?.connected, rfidReady: !!p?.connected })),
       events.addListener('rfid_scanning_status', (p: { scanning?: boolean; state?: string; readerMode?: string }) => {
-        if (!p?.scanning) this.reading = false;
+        // Native C72 emits { state: 'STARTING', scanning: false } right before { state: 'READING', scanning: true }.
+        // Do NOT clear `this.reading` during STARTING, or every incoming rfid_read_batch would be dropped!
+        if (!p?.scanning && p?.state !== 'STARTING') this.reading = false;
         if (p?.readerMode === 'RFID' || p?.readerMode === 'BARCODE_QR') this.readerMode = p.readerMode;
         this.patch({ readingTags: p?.scanning ? this.seen.size : undefined, overheated: p?.state === 'OVERHEATED' });
       }),
