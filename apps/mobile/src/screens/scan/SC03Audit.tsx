@@ -9,6 +9,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { useSync } from '../../sync/syncStore';
 import { openDb } from '../../data/db/open';
 import { reader, requireScanner } from '../../reader';
+import { useScannerPrefs } from '../../reader/settings';
 import { sqlLookup } from '../../scan/lookup';
 import { ScanController } from '../../scan/controller';
 import { beginAudit } from '../../scan/begin';
@@ -33,6 +34,7 @@ export function SC03Audit() {
   const nav = useNavigation<any>();
   const params = (useRoute().params ?? {}) as { sessionId?: string; locationId?: string; taskId?: string | null; chosenBy?: string; tab?: ResultKind };
   const settings = useSync((s) => s.settings);
+  const triggerMode = useScannerPrefs((s) => s.triggerMode);
   const [sid, setSid] = useState<string | null>(params.sessionId ?? null);
   const [startError, setStartError] = useState<string | null>(null);
   const { session, version, bump, reload, error, loading } = useAudit(sid);
@@ -78,7 +80,7 @@ export function SC03Audit() {
         onReading: (v) => { setReading(v); bump(); },
         onIdleComplete: () => setComplete(true),
         onProblem: (m) => setProblem(m),
-      }, { idleSeconds: idle });
+      }, { mode: triggerMode, idleSeconds: idle });
       if (cancelled) return;
       if (!(await ctl.attach())) { setProblem('The scanner is busy or not ready. Try Reconnect on the scanner bar.'); return; }
       ctrl.current = ctl;
@@ -98,15 +100,45 @@ export function SC03Audit() {
   const tabItems = useMemo(() => (session ? session.list(tab) : []), [session, tab, version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setShown(PAGE); }, [tab]);
 
-  // Name the rows on screen. Reading is quick, so changes are batched.
+  // Name the rows on screen live while scanning: throttled (every 200ms) instead of debounced,
+  // because incoming 100ms RFID batches would otherwise keep resetting a debounce timer indefinitely.
+  const latestItemsRef = useRef(tabItems);
+  latestItemsRef.current = tabItems;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const rowBusyRef = useRef(false);
+  const rowDirtyRef = useRef(false);
+  const lastRowAtRef = useRef(0);
+
   useEffect(() => {
     if (!session) return;
-    let off = false;
-    const t = setTimeout(async () => {
-      try { const v = await describeItems(await openDb(), tabItems.slice(0, shown)); if (!off) setRows(v); } catch { if (!off) setRows([]); }
-    }, 150);
-    return () => { off = true; clearTimeout(t); };
-  }, [session, tabItems, shown]);
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const run = async () => {
+      if (!alive || rowBusyRef.current) { rowDirtyRef.current = true; return; }
+      const wait = 200 - (Date.now() - lastRowAtRef.current);
+      if (wait > 0 && lastRowAtRef.current > 0) {
+        if (!timer) timer = setTimeout(() => { timer = null; void run(); }, wait);
+        return;
+      }
+      rowBusyRef.current = true;
+      rowDirtyRef.current = false;
+      lastRowAtRef.current = Date.now();
+      try {
+        const v = await describeItems(await openDb(), latestItemsRef.current.slice(0, shownRef.current));
+        if (alive) setRows(v);
+      } catch {
+        if (alive) setRows([]);
+      } finally {
+        rowBusyRef.current = false;
+        if (alive && rowDirtyRef.current) {
+          timer = setTimeout(() => { timer = null; void run(); }, 200);
+        }
+      }
+    };
+    void run();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [session, tab, version, shown]);
 
   const decide: Decide = useCallback(async (key, action, extra) => {
     if (!session) return 'The audit is not open.';
@@ -184,7 +216,7 @@ export function SC03Audit() {
                 return (
                   <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${KIND_TAB[k]}, ${state === 'ready' ? 'none yet' : tabCount[k]}${tabPending[k] ? `, ${tabPending[k]} need action` : ''}`} onPress={() => setTab(k)}
                     style={{ flex: 1, minHeight: 56, borderRadius: 12, backgroundColor: on ? col.tint : c.card, borderWidth: on ? 2 : 1, borderColor: on ? col.fg : c.cardBorder, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 }}>
-                    <AppText head weight={800} size={18} color={on ? col.text : c.text}>{state === 'ready' ? '—' : int(tabCount[k])}</AppText>
+                    <AppText head weight={800} size={18} color={on ? col.text : c.text}>{int(tabCount[k])}</AppText>
                     <AppText size={11} weight={800} color={on ? col.text : c.textSecondary} numberOfLines={1} adjustsFontSizeToFit>{KIND_TAB[k]}</AppText>
                     {tabPending[k] > 0 ? <View style={{ position: 'absolute', top: -6, right: -2, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, backgroundColor: '#DC2626', alignItems: 'center', justifyContent: 'center' }}><AppText size={11} weight={800} color="#FFFFFF">{tabPending[k] > 999 ? '999+' : tabPending[k]}</AppText></View> : null}
                   </Pressable>

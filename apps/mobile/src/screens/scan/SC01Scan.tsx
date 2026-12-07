@@ -4,6 +4,9 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useCallback } from 'react';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
+import { BottomSheet } from '../../ui/BottomSheet';
+import { Button } from '../../ui/Button';
+import { Chip } from '../../ui/Chip';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useSync } from '../../sync/syncStore';
@@ -31,6 +34,7 @@ export function SC01Scan() {
   const places = usePlaces();
   const busy = useOfflineBusy((x) => x.busy);
   const [finding, setFinding] = useState(false);
+  const [qrMatch, setQrMatch] = useState<Place | null>(null);
 
   useFocusEffect(useCallback(() => { void places.reload(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []));
 
@@ -38,23 +42,20 @@ export function SC01Scan() {
   // The purpose the person may use: keep their choice, else the first one allowed.
   const purpose: Purpose = can(choice.purpose) ? choice.purpose : can('audit') ? 'audit' : can('assign') ? 'assign' : choice.purpose;
 
-  // The three rows: the chosen place first (when it came from SC-02), then task places, then recent, then branch locations.
+  // Show all active locations: chosen place first, then task places, then recent, then all remaining branch locations.
   const list: Place[] = useMemo(() => {
     const out: Place[] = [];
     const add = (p: Place | null | undefined) => { if (p && !out.some((x) => x.id === p.id)) out.push(p); };
     if (choice.locationId) add(places.place(choice.locationId));
     places.tasks.forEach(add); places.recent.forEach(add);
-    if (out.length < 3 && places.tree.length > 0) {
+    if (places.tree.length > 0) {
       const flat: typeof places.tree = [];
       const walk = (nodes: typeof places.tree) => { for (const n of nodes) { flat.push(n); if (n.children.length) walk(n.children); } };
       walk(places.tree);
-      flat.sort((a, b) => Number(b.downloaded || b.keptByTask) - Number(a.downloaded || a.keptByTask) || b.assets - a.assets);
-      for (const n of flat) {
-        if (out.length >= 3) break;
-        add(places.place(n.id));
-      }
+      flat.sort((a, b) => Number(b.downloaded || b.keptByTask) - Number(a.downloaded || a.keptByTask) || b.assets - a.assets || a.name.localeCompare(b.name));
+      for (const n of flat) add(places.place(n.id));
     }
-    return out.slice(0, 3);
+    return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choice.locationId, places.tasks, places.recent, places.tree]);
   const selected = list.find((p) => p.id === choice.locationId) ?? list[0] ?? null;
@@ -63,21 +64,25 @@ export function SC01Scan() {
 
   const pick = (p: Place) => choice.set({ locationId: p.id, taskId: p.taskId, chosenBy: 'list' });
 
-  const next = () => {
-    if (!selected) return;
+  const proceedWith = (target: Place, chosenBy = choice.chosenBy) => {
     if (!requireScanner()) return;
-    if (!selected.onPhone) {
-      Alert.alert('Download this place first', `${selected.name} is not on this handheld yet, so it cannot be ${purpose === 'audit' ? 'audited' : 'tagged'} offline. Download its ${int(selected.assets)} assets now?`, [
+    if (!target.onPhone) {
+      Alert.alert('Download this place first', `${target.name} is not on this handheld yet, so it cannot be ${purpose === 'audit' ? 'audited' : 'tagged'} offline. Download its ${int(target.assets)} assets now?`, [
         { text: 'Not now', style: 'cancel' },
-        { text: 'Download', onPress: async () => { const r = await setLocationOffline(selected.id, 'add'); if (!r.ok) Alert.alert('Could not download', r.error); else void places.reload(); } },
+        { text: 'Download', onPress: async () => { const r = await setLocationOffline(target.id, 'add'); if (!r.ok) Alert.alert('Could not download', r.error); else void places.reload(); } },
       ]);
       return;
     }
     if (purpose === 'assign') {
-      nav.navigate('TA-01', { locationId: selected.id, locationLabel: selected.name });
+      nav.navigate('TA-01', { locationId: target.id, locationLabel: target.name });
       return;
     }
-    nav.navigate('SC-03', { locationId: selected.id, taskId: selected.taskId, chosenBy: choice.chosenBy });
+    nav.navigate('SC-03', { locationId: target.id, taskId: target.taskId, chosenBy });
+  };
+
+  const next = () => {
+    if (!selected) return;
+    proceedWith(selected);
   };
 
   const byTag = async () => {
@@ -87,7 +92,7 @@ export function SC01Scan() {
       const r = await scanLocationQr(reader, await openDb());
       if ('locationId' in r) {
         const p = places.place(r.locationId);
-        if (p) choice.set({ locationId: p.id, taskId: p.taskId, chosenBy: 'location_tag_scan' });
+        if (p) setQrMatch(p);
         else Alert.alert('Place not on this handheld', 'That location QR belongs to a place this handheld has not downloaded.');
       } else if (r.error === 'not_found') {
         Alert.alert('Location not found', `QR code "${r.raw ?? ''}" did not match any location in this branch.`);
@@ -146,6 +151,42 @@ export function SC01Scan() {
           <ToolButton icon="pin" label="Find asset" color={c.successText} onPress={() => tool('SC-08')} />
         </View>
       </ScrollView>
+
+      <BottomSheet visible={!!qrMatch} onClose={() => setQrMatch(null)} label="Confirm scanned location">
+        {qrMatch ? (
+          <View style={{ gap: 12, paddingBottom: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                <View style={{ width: 42, height: 42, borderRadius: 12, backgroundColor: c.successTint, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="pin" size={22} color={c.successText} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <AppText size={12} weight={800} color={c.successText}>LOCATION QR MATCHED</AppText>
+                  <AppText size={18} weight={800} head numberOfLines={2}>{qrMatch.name}</AppText>
+                </View>
+              </View>
+              <Chip label={qrMatch.onPhone ? 'Ready offline' : 'Download'} tone={qrMatch.onPhone ? 'success' : 'warning'} />
+            </View>
+            <AppText size={14} color={c.muted}>
+              {[qrMatch.sub, `${int(qrMatch.assets)} assets expected`].filter(Boolean).join(' · ')}
+            </AppText>
+            <AppText size={14} color={c.textSecondary}>
+              Is this your current location to {purpose === 'audit' ? 'start the audit' : 'assign tags'}?
+            </AppText>
+            <Button
+              label={purpose === 'audit' ? 'Confirm & start audit' : 'Confirm & assign tags'}
+              color={c.success}
+              onPress={() => {
+                const target = qrMatch;
+                setQrMatch(null);
+                choice.set({ locationId: target.id, taskId: target.taskId, chosenBy: 'location_tag_scan' });
+                proceedWith(target, 'location_tag_scan');
+              }}
+            />
+            <Button label="Dismiss" kind="secondary" tall={false} onPress={() => setQrMatch(null)} />
+          </View>
+        ) : null}
+      </BottomSheet>
     </ScreenFrame>
   );
 }
