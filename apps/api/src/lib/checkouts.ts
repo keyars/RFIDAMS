@@ -3,7 +3,7 @@ import { addDays, AuditHttpError, nextNumber, todayIso, type ActorContext } from
 import { saveFile } from './files.js';
 import { elevated, recordSightings } from './missing-engine.js';
 import { getOperationsSettings, history, logOps, moveAsset, notify, assertNoAuditFreeze, requireAvailable, roleUsers } from './operations-engine.js';
-import { resolveEpcs } from './transfers.js';
+import { resolveTargets } from './transfers.js';
 
 /**
  * Check-outs to employees and leaver clearance. A check-out is open while checked_in_at is empty;
@@ -44,6 +44,7 @@ export interface CheckOutInput {
   device: { id: string; branch_id: string };
   badge: string;
   epcs: string[];
+  assetIds?: string[];
   dueDate?: string | null;
   signature?: Buffer | null;
   note?: string | null;
@@ -63,8 +64,8 @@ export async function checkOut(client: PoolClient, actor: ActorContext, input: C
   if (dueDate < today) throw new AuditHttpError(400, 'The due date cannot be in the past.');
   if (!input.signature) throw new AuditHttpError(400, 'The employee must sign for the assets.');
 
-  const found = await resolveEpcs(client, input.epcs);
-  if (found.unknown.length > 0) throw new AuditHttpError(409, `${found.unknown.length} tag(s) are not in the register.`);
+  const found = await resolveTargets(client, input.epcs, input.assetIds);
+  if (found.unknown.length > 0) throw new AuditHttpError(409, `${found.unknown.length} item(s) are not in the register.`);
   const assets = await requireAvailable(client, found.assets.map((a) => a.id));
   const elsewhere = assets.filter((a) => a.branch_id !== input.device.branch_id);
   if (elsewhere.length > 0) throw new AuditHttpError(409, `${elsewhere.slice(0, 5).map((a) => a.asset_code).join(', ')} registered in another branch.`);
@@ -144,18 +145,19 @@ async function closeCheckout(
 export interface CheckInInput {
   device: { id: string; branch_id: string };
   epcs: string[];
+  assetIds?: string[];
   damagedEpcs?: string[];
+  damagedAssetIds?: string[];
   toLocationId?: string | null;
   at: Date;
 }
 
 export async function checkIn(client: PoolClient, actor: ActorContext, input: CheckInInput) {
-  const found = await resolveEpcs(client, input.epcs);
+  const found = await resolveTargets(client, input.epcs, input.assetIds);
   // First notice the reads: a missing asset handed back is recovered before it is returned
   await recordSightings(client, actor, { device: input.device, locationId: input.toLocationId ?? null, source: 'move', reads: input.epcs.map((epc) => ({ epc, seenAt: input.at.toISOString() })), recover: true });
-  const damaged = new Set(input.damagedEpcs ?? []);
+  const damaged = new Set([...(input.damagedEpcs ?? []).flatMap((e) => found.assets.filter((a) => a.epc === e).map((a) => a.id)), ...(input.damagedAssetIds ?? [])]);
   const open = await openCheckouts(client, 'asset', found.assets.map((a) => a.id));
-  const byAsset = new Map(found.assets.map((a) => [a.id, a]));
   if (input.toLocationId) {
     const loc = (await elevated(client, () => client.query<{ branch_id: string }>(`SELECT branch_id FROM app.locations WHERE id = $1 AND is_active = true`, [input.toLocationId]))).rows[0];
     if (!loc) throw new AuditHttpError(400, 'Location not found.');
@@ -166,7 +168,7 @@ export async function checkIn(client: PoolClient, actor: ActorContext, input: Ch
   const flagged: string[] = [];
   for (const c of open) {
     if (c.branch_id !== input.device.branch_id) throw new AuditHttpError(409, `Return ${c.asset_code} to a handheld in its own branch.`);
-    const isDamaged = damaged.has(byAsset.get(c.asset_id)!.epc);
+    const isDamaged = damaged.has(c.asset_id);
     await closeCheckout(client, actor, c, { method: 'scan', condition: isDamaged ? 'damaged' : null, deviceId: input.device.id, at: input.at });
     if (input.toLocationId) await moveAsset(client, actor, { assetId: c.asset_id, toLocationId: input.toLocationId, source: 'checkin', refId: c.id, deviceId: input.device.id, at: input.at });
     if (isDamaged) flagged.push(c.asset_code);

@@ -191,6 +191,22 @@ export async function resolveEpcs(client: PoolClient, epcs: string[]) {
   return { assets: rows, unknown: epcs.filter((e) => !known.has(e)) };
 }
 
+/** Tags and/or asset ids (for assets that carry only a barcode). Unknown ids count as unknown too. */
+export async function resolveTargets(client: PoolClient, epcs: string[] = [], assetIds: string[] = []) {
+  const byTag = await resolveEpcs(client, epcs);
+  const ids = assetIds.filter((id) => !byTag.assets.some((a) => a.id === id));
+  const rows = ids.length === 0 ? [] : (
+    await elevated(client, () =>
+      client.query<{ epc: string; id: string; asset_code: string; name: string; branch_id: string; location_id: string; status: string }>(
+        `SELECT NULL::text AS epc, a.id, a.asset_code, a.name, a.branch_id, a.location_id, a.status FROM app.assets a WHERE a.id = ANY($1::uuid[]) AND a.is_active = true`,
+        [ids],
+      ),
+    )
+  ).rows;
+  const unknownIds = ids.filter((id) => !rows.some((r) => r.id === id));
+  return { assets: [...byTag.assets, ...rows], unknown: [...byTag.unknown, ...unknownIds] };
+}
+
 export interface ScanInput {
   device: { id: string; branch_id: string };
   epcs: string[];

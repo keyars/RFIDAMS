@@ -6,6 +6,7 @@ import type { AuthSessionContext } from '../middleware/auth.js';
 import { requireHandheld } from '../middleware/handheld.js';
 import { settingsFor } from '../lib/devices.js';
 import { loadCompany, view } from '../lib/settings.js';
+import { getOperationsSettings } from '../lib/operations-engine.js';
 import { HttpError, requireDevice } from './handheld-tags.js';
 import { chosenBranch } from './handheld-branches.js';
 import { ISSUE_TYPES, MAX_ISSUE_NOTE, MAX_ISSUE_PHOTOS } from '../lib/issue-types.js';
@@ -135,6 +136,7 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
         const company = view(await loadCompany(client));
         const { settings, version } = await settingsFor(client, device.id);
         const branch = (await client.query<{ id: string; code: string; name: string; time_zone: string | null }>(`SELECT id, code, name, time_zone FROM app.branches WHERE id = $1`, [branchId])).rows[0];
+        const ops = await getOperationsSettings(client);
         const today = (await client.query<{ d: string }>(`SELECT (now() AT TIME ZONE $1)::date::text AS d`, [branch?.time_zone ?? company.company.timeZone])).rows[0].d;
         return {
           serverTime: new Date().toISOString(),
@@ -150,6 +152,8 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
             missingAgeBandsDays: MISSING_AGE_BANDS_DAYS,
             // Minutes between background syncs while online. Owned by the server so it can be changed without a new app.
             syncIntervalMinutes: SYNC_INTERVAL_MINUTES,
+            // Days a check-out lasts when no date is chosen (company setting)
+            defaultCheckoutDays: ops.defaultCheckoutDays,
           },
           branch: branch ? { id: branch.id, code: branch.code, name: branch.name } : null,
           today,

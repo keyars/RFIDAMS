@@ -3,7 +3,7 @@ import { create } from 'zustand';
 /** What the company settings say, as sent by the server (never typed in the app). */
 export type SyncSettings = {
   company: { name: string; currency: string; timeZone: string; dateFormat: string; fiscalYearStartMonth: number; language: string };
-  rules: { pinLength: number; offlineLimitHours: number; badgeSignIn: boolean; auditDefaultFrequencyDays: number; auditAutoCompleteIdleSeconds: number; misplacedAction: string; missingAgeBandsDays: number[]; syncIntervalMinutes: number };
+  rules: { defaultCheckoutDays?: number; pinLength: number; offlineLimitHours: number; badgeSignIn: boolean; auditDefaultFrequencyDays: number; auditAutoCompleteIdleSeconds: number; misplacedAction: string; missingAgeBandsDays: number[]; syncIntervalMinutes: number };
   branch: { id: string; code: string; name: string } | null;
   today: string;
   canSeeMoney: boolean;

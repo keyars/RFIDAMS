@@ -39,8 +39,13 @@ import { SC01Scan } from '../screens/scan/SC01Scan';
 import { SC02Location } from '../screens/scan/SC02Location';
 import { SC03Audit } from '../screens/scan/SC03Audit';
 import { SC10Report } from '../screens/scan/SC10Report';
+import { MV01Move } from '../screens/ops/MV01Move';
+import { CO01CheckOut } from '../screens/ops/CO01CheckOut';
+import { CO02CheckIn } from '../screens/ops/CO02CheckIn';
+import { TA06ReplaceTag } from '../screens/ops/TA06ReplaceTag';
+import { SC08Finder } from '../screens/ops/SC08Finder';
 
-const built: Record<string, React.ComponentType> = { 'SC-01': SC01Scan, 'SC-02': SC02Location, 'SC-03': SC03Audit, 'SC-10': SC10Report, 'I-01': I01Inventory, 'I-02': I02Locations, 'I-03': I03Location, 'I-04': I04Categories, 'I-05': I05AssetList, 'I-06': I06Search, 'I-08': I08Asset, 'I-09': I09ReportIssue, 'D-01': D01Dashboard, 'D-02': D02CardDetail, 'D-03': D03Coverage, 'D-04': D04Missing, 'D-05': D05Performance, 'D-06': D06Customize, 'S-01': S01Splash, 'S-02': S02Enrol, 'S-03': S03Approval, 'S-04': S04SignIn, 'S-05': S05SetPin, 'S-06': S06Branch, 'MO-01': MoreScreen, 'MO-06': SignOutScreen, 'S-07': S07Blocked, 'S-08': S08AutoLock };
+const built: Record<string, React.ComponentType> = { 'SC-01': SC01Scan, 'SC-02': SC02Location, 'SC-03': SC03Audit, 'SC-10': SC10Report, 'MV-01': MV01Move, 'CO-01': CO01CheckOut, 'CO-02': CO02CheckIn, 'TA-06': TA06ReplaceTag, 'SC-08': SC08Finder, 'I-01': I01Inventory, 'I-02': I02Locations, 'I-03': I03Location, 'I-04': I04Categories, 'I-05': I05AssetList, 'I-06': I06Search, 'I-08': I08Asset, 'I-09': I09ReportIssue, 'D-01': D01Dashboard, 'D-02': D02CardDetail, 'D-03': D03Coverage, 'D-04': D04Missing, 'D-05': D05Performance, 'D-06': D06Customize, 'S-01': S01Splash, 'S-02': S02Enrol, 'S-03': S03Approval, 'S-04': S04SignIn, 'S-05': S05SetPin, 'S-06': S06Branch, 'MO-01': MoreScreen, 'MO-06': SignOutScreen, 'S-07': S07Blocked, 'S-08': S08AutoLock };
 
 const placeholders = new Map<string, React.ComponentType>();
 const guarded = new Map<string, React.ComponentType>();

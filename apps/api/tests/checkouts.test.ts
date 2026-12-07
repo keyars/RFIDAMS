@@ -164,4 +164,26 @@ describe('RFIDAMS Check-outs and clearance API', () => {
     expect((await t.assetRow(a.id)).location_id).toBe(other.roomId);
     expect((await t.hh(dxb.deviceId, '/api/handheld/moves', { epcs: [a.epc], toLocationId: other.roomId })).json().moved).toBe(0);
   }, 60_000);
+  it('moves, checks out and checks in an asset that has no tag, by its id', async () => {
+    const other = await t.site('DXB');
+    const emp = await t.employee(dxb.branchId);
+    const made = await t.post('/api/assets', { name: 'Untagged asset', categoryId: t.categoryId, branchId: dxb.branchId, locationId: dxb.roomId, quantity: 1, cost: 10, status: 'in_use' });
+    expect(made.statusCode).toBe(201);
+    const id = made.json().created[0].id as string;
+    t.assetIds.push(id);
+    // nothing chosen is refused
+    expect((await t.hh(dxb.deviceId, '/api/handheld/moves', { toLocationId: other.roomId })).statusCode).toBe(400);
+    expect((await t.hh(dxb.deviceId, '/api/handheld/moves', { assetIds: [id], toLocationId: other.roomId })).json().moved).toBe(1);
+    expect((await t.assetRow(id)).location_id).toBe(other.roomId);
+    expect((await t.hh(dxb.deviceId, '/api/handheld/moves', { assetIds: [randomUUID()], toLocationId: other.roomId })).json().unknown).toHaveLength(1);
+
+    const clientRef = randomUUID();
+    const out = await t.hh(dxb.deviceId, '/api/handheld/checkouts', { badge: emp.badge, assetIds: [id], signature: PNG, clientRef });
+    expect(out.statusCode).toBe(201);
+    expect((await t.hh(dxb.deviceId, '/api/handheld/checkouts', { badge: emp.badge, assetIds: [id], signature: PNG, clientRef })).json().repeated).toBe(true);
+    expect(await t.assetRow(id)).toMatchObject({ status: 'checked_out', custodian_employee_id: emp.id });
+    const back = await t.hh(dxb.deviceId, '/api/handheld/checkins', { assetIds: [id], damagedAssetIds: [id] });
+    expect(back.json().returned).toHaveLength(1);
+    expect((await t.assetRow(id)).condition).toBe('damaged');
+  }, 60_000);
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, View } from 'react-native';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { Button } from '../../ui/Button';
@@ -77,6 +77,10 @@ export function I08Asset() {
     await addRecentAsset(db, id, Date.now()).catch(() => {});
     return { asset: a, places: await placeNames(db, a.location_path), category: cat?.name ?? null, sub: sub?.name ?? null, custodian: emp ? { name: emp.full_name ?? '—', code: emp.employee_code } : null, tags, statusLabel: await lab('asset_status', a.status), conditionLabel: await lab('condition', a.condition), checkedOut: a.status === 'checked_out' };
   }, [id]);
+
+  // Coming back from Move, Check out, Check in or Replace tag: show what they changed
+  const reloadLocal = local.reload;
+  useFocusEffect(useCallback(() => { void reloadLocal(); }, [reloadLocal]));
 
   const asset: AssetData | null = local.data?.asset ?? detail?.asset ?? null;
   const fmt = s?.company.dateFormat ?? 'DD MMM YYYY';

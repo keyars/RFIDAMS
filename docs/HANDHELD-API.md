@@ -175,3 +175,10 @@ All need the `asset.read` permission, a signed request and the handheld token. `
 ## Server setting
 
 `HANDHELD_SERVER_URL` is the address put into the enrolment QR. It defaults to `WEB_ORIGIN`. Set it to an HTTPS address the handhelds can reach.
+
+
+## Moves, check-outs and check-ins by asset id (added with the mobile Inventory actions)
+
+`POST /api/handheld/moves`, `POST /api/handheld/checkouts` and `POST /api/handheld/checkins` accept `assetIds` (uuid array) as well as `epcs`, so an asset with only a barcode can be moved, checked out or checked in. At least one of the two lists must be non-empty. `POST /checkins` also accepts `damagedAssetIds`. Unknown ids are reported like unknown tags (`unknown` on moves, 409 on check-outs).
+
+`GET /api/handheld/sync/settings` now includes `rules.defaultCheckoutDays` (the company's usual check-out length).

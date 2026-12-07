@@ -4,6 +4,7 @@ import type { Db } from '../data/db/types';
 import { useDevice } from '../device/deviceStore';
 import { create } from 'zustand';
 import { newId } from '../util/id';
+import { restore, type Snapshot } from '../ops/store';
 import { AuditSession } from '../scan/audit';
 import { NeedsDecisions, uploadAudit, type Progress } from '../scan/upload';
 
@@ -14,6 +15,10 @@ import { NeedsDecisions, uploadAudit, type Progress } from '../scan/upload';
  */
 export type IssuePayload = { assetId: string; assetCode: string; type: string; note: string | null; photos: Array<{ name: string; base64: string }>; fileIds?: string[] };
 export type ScanPayload = { sessionId: string; progress: Progress; power?: number | null; readMode?: string | null; chosenBy?: string };
+/** A plain call to the server (move, check-out, check-in, tag replace, sighting) with the undo for what the phone showed straight away. */
+export type OpPayload = { label: string; path: string; body: unknown; snap: Snapshot | null };
+export const OP_KINDS = ['asset_move', 'checkout', 'checkin', 'tag_replace', 'sighting'] as const;
+export type OpKind = (typeof OP_KINDS)[number];
 export type OutboxRow = { id: string; kind: string; entity_id: string | null; payload: string; created_at: number; attempts: number; status: string; last_error: string | null };
 
 /** How many items are waiting, for the sync dot and Sync centre. */
@@ -27,7 +32,7 @@ export async function refreshCounts(db: Db) {
   useOutbox.getState().set(n('waiting') + n('sending'), n('failed'));
 }
 
-export async function enqueue(db: Db, row: { id?: string; kind: 'issue_report' | 'scan_session'; entityId: string; payload: IssuePayload | ScanPayload }): Promise<string> {
+export async function enqueue(db: Db, row: { id?: string; kind: 'issue_report' | 'scan_session' | OpKind; entityId: string; payload: IssuePayload | ScanPayload | OpPayload }): Promise<string> {
   const id = row.id ?? newId();
   await db.run('INSERT OR REPLACE INTO outbox (id, kind, entity_id, payload, created_at, attempts, status) VALUES (?, ?, ?, ?, ?, 0, ?)', [id, row.kind, row.entityId, JSON.stringify(row.payload), Date.now(), 'waiting']);
   await refreshCounts(db);
@@ -73,10 +78,18 @@ export function flushOutbox(): Promise<void> {
             throw e;
           }
         }
+        if ((OP_KINDS as readonly string[]).includes(row.kind)) {
+          const p = JSON.parse(row.payload) as OpPayload;
+          await call('POST', p.path, p.body);
+        }
         await db.run('DELETE FROM outbox WHERE id = ?', [row.id]);
       } catch (e) {
         const message = e instanceof Error ? e.message : 'Could not send.';
-        if (final(e)) await db.run("UPDATE outbox SET status = 'failed', last_error = ? WHERE id = ?", [message, row.id]);
+        if (final(e)) {
+          await db.run("UPDATE outbox SET status = 'failed', last_error = ? WHERE id = ?", [message, row.id]);
+          // The server said no: put the phone back as it was, so it never shows something that did not happen
+          if ((OP_KINDS as readonly string[]).includes(row.kind)) { try { const p = JSON.parse(row.payload) as OpPayload; if (p.snap) await restore(db, p.snap); } catch { /* keep the failed row for the person to read */ } }
+        }
         else { await db.run("UPDATE outbox SET status = 'waiting', last_error = ? WHERE id = ?", [message, row.id]); await refreshCounts(db); break; }
       }
     }

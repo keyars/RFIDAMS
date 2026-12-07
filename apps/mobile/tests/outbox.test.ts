@@ -111,4 +111,32 @@ describe('outbox', () => {
     expect(state.calls).toHaveLength(1);
     expect(await rows(db)).toHaveLength(0);
   });
+
+  it('sends an action in order, and on a final refusal puts the phone back as it was', async () => {
+    await db.run("INSERT INTO locations (id, path, name, data) VALUES ('IT', 'it', 'IT', '{}'), ('R4', 'r4', 'R4', '{}')");
+    await db.run("INSERT INTO assets (id, asset_code, name, location_id, status, data) VALUES ('A1', 'AST-1', 'x', 'IT', 'in_use', '{\"location_id\":\"IT\"}')");
+    const { submitMove } = await import('../src/ops/submit');
+    state.script = [() => { throw new ApiError(409, 'AST-1 is locked by a transfer.'); }];
+    await submitMove(db, { assetIds: ['A1'], toLocationId: 'R4', placeName: 'R4' });
+    const where = async () => (await db.all<{ location_id: string }>("SELECT location_id FROM assets WHERE id = 'A1'"))[0]!.location_id;
+    await flushOutbox();
+    expect(state.calls.map((c) => c.path.split('?')[0])).toContain('moves');
+    expect(await where()).toBe('IT');
+    const r = await rows(db);
+    expect(r[0]).toMatchObject({ status: 'failed', last_error: 'AST-1 is locked by a transfer.' });
+  });
+
+  it('keeps an action and its local change when the connection drops', async () => {
+    await db.run("INSERT INTO locations (id, path, name, data) VALUES ('IT', 'it', 'IT', '{}'), ('R4', 'r4', 'R4', '{}')");
+    await db.run("INSERT INTO assets (id, asset_code, name, location_id, status, data) VALUES ('A1', 'AST-1', 'x', 'IT', 'in_use', '{}')");
+    const { submitMove } = await import('../src/ops/submit');
+    state.script = [() => { throw new ApiError(0, 'offline'); }];
+    await submitMove(db, { assetIds: ['A1'], toLocationId: 'R4', placeName: 'R4' });
+    await flushOutbox();
+    expect((await rows(db))[0]).toMatchObject({ status: 'waiting' });
+    expect((await db.all<{ location_id: string }>("SELECT location_id FROM assets WHERE id = 'A1'"))[0]!.location_id).toBe('R4');
+    state.script = [() => ({ moved: 1, unknown: [] })];
+    await flushOutbox();
+    expect(await rows(db)).toHaveLength(0);
+  });
 });

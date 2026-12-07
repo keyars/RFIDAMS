@@ -6,7 +6,7 @@ import { checkIn, checkOut, clearanceItems, findEmployee } from '../lib/checkout
 import { assertNoAuditFreeze, assertNotLocked, logOps, moveAsset, requireLookup } from '../lib/operations-engine.js';
 import { actorOf, idParam, parse, tenant } from '../lib/operations-http.js';
 import { elevated, recordSightings } from '../lib/missing-engine.js';
-import { createTransfer, dispatchTransfer, receiveTransfer, resolveEpcs } from '../lib/transfers.js';
+import { createTransfer, dispatchTransfer, receiveTransfer, resolveEpcs, resolveTargets } from '../lib/transfers.js';
 import { requirePermission } from '../middleware/auth.js';
 import { requireHandheld } from '../middleware/handheld.js';
 import { requireDevice } from './handheld-tags.js';
@@ -18,6 +18,10 @@ import { requireDevice } from './handheld-tags.js';
 
 const epc = z.string().trim().transform((s) => s.toUpperCase());
 const epcs = z.array(epc).min(1, 'Scan at least one tag.').max(2000);
+const someEpcs = z.array(epc).max(2000).optional().default([]);
+const ids = z.array(z.string().uuid()).max(2000).optional().default([]);
+const needSome = (v: { epcs: unknown[]; assetIds: unknown[] }) => v.epcs.length + v.assetIds.length > 0;
+const needMsg = { message: 'Choose at least one asset.' };
 const scannedAt = z.string().datetime({ offset: true }).optional();
 /** Handheld clocks can run ahead; never record a time in the future. */
 export const scanTime = (v?: string) => new Date(Math.min(v ? Date.parse(v) : Date.now(), Date.now()));
@@ -33,15 +37,16 @@ const requestSchema = z.object({
 
 const checkoutSchema = z.object({
   badge: z.string().trim().min(1, 'Scan the employee badge.').max(120),
-  epcs: z.array(epc).min(1, 'Scan at least one tag.').max(100),
+  epcs: z.array(epc).max(100).optional().default([]),
+  assetIds: z.array(z.string().uuid()).max(100).optional().default([]),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   signature: z.string().min(1, 'The employee must sign for the assets.').max(2_000_000),
   note: z.string().trim().max(500).optional(),
   clientRef: z.string().uuid(),
   scannedAt,
-});
-const checkinSchema = z.object({ epcs, damagedEpcs: z.array(epc).max(2000).optional(), toLocationId: z.string().uuid().optional(), scannedAt });
-const moveSchema = z.object({ epcs, toLocationId: z.string().uuid('Choose the new location.'), reasonCode: z.string().max(60).optional(), scannedAt });
+}).refine(needSome, needMsg);
+const checkinSchema = z.object({ epcs: someEpcs, assetIds: ids, damagedEpcs: z.array(epc).max(2000).optional(), damagedAssetIds: ids, toLocationId: z.string().uuid().optional(), scannedAt }).refine(needSome, needMsg);
+const moveSchema = z.object({ epcs: someEpcs, assetIds: ids, toLocationId: z.string().uuid('Choose the new location.'), reasonCode: z.string().max(60).optional(), scannedAt }).refine(needSome, needMsg);
 
 export async function registerHandheldOperationRoutes(app: FastifyInstance) {
   const scan = [requireHandheld, requirePermission('transfer.scan_handheld')];
@@ -150,7 +155,7 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     const out = await withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
       return checkOut(client, actorOf(auth, request.ip), {
-        device, badge: body.badge, epcs: body.epcs, dueDate: body.dueDate, signature: Buffer.from(body.signature.replace(/^data:[^,]+,/, ''), 'base64'),
+        device, badge: body.badge, epcs: body.epcs, assetIds: body.assetIds, dueDate: body.dueDate, signature: Buffer.from(body.signature.replace(/^data:[^,]+,/, ''), 'base64'),
         note: body.note, clientRef: body.clientRef, at: scanTime(body.scannedAt),
       });
     });
@@ -162,7 +167,7 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     const body = parse(checkinSchema, request.body);
     return withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
-      return checkIn(client, actorOf(auth, request.ip), { device, epcs: body.epcs, damagedEpcs: body.damagedEpcs, toLocationId: body.toLocationId, at: scanTime(body.scannedAt) });
+      return checkIn(client, actorOf(auth, request.ip), { device, epcs: body.epcs, assetIds: body.assetIds, damagedEpcs: body.damagedEpcs, damagedAssetIds: body.damagedAssetIds, toLocationId: body.toLocationId, at: scanTime(body.scannedAt) });
     });
   });
 
@@ -177,7 +182,7 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
       if (body.reasonCode) await requireLookup(client, 'move_reason', body.reasonCode, 'Unknown move reason.');
       const loc = (await client.query<{ branch_id: string; name: string }>(`SELECT branch_id, name FROM app.locations WHERE id = $1 AND is_active = true`, [body.toLocationId])).rows[0];
       if (!loc || loc.branch_id !== device.branch_id) throw new AuditHttpError(400, 'Choose a location in this branch.');
-      const found = await resolveEpcs(client, body.epcs);
+      const found = await resolveTargets(client, body.epcs, body.assetIds);
       const wrong = found.assets.filter((a) => a.branch_id !== device.branch_id);
       if (wrong.length > 0) throw new AuditHttpError(409, `${wrong.slice(0, 5).map((a) => a.asset_code).join(', ')} registered in another branch. Use a transfer.`);
       const ids = found.assets.filter((a) => a.status !== 'disposed').map((a) => a.id);
