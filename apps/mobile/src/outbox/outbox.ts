@@ -18,7 +18,7 @@ export type IssuePayload = { assetId: string; assetCode: string; type: string; n
 export type ScanPayload = { sessionId: string; progress: Progress; power?: number | null; readMode?: string | null; chosenBy?: string };
 /** A plain call to the server (move, check-out, check-in, tag replace, sighting) with the undo for what the phone showed straight away. */
 export type OpPayload = { label: string; path: string; body: unknown; snap: Snapshot | null };
-export const OP_KINDS = ['asset_move', 'checkout', 'checkin', 'tag_replace', 'sighting', 'find_recover', 'find_not_found', 'transfer_dispatch', 'transfer_receive'] as const;
+export const OP_KINDS = ['asset_move', 'checkout', 'checkin', 'tag_replace', 'sighting', 'find_recover', 'find_not_found', 'transfer_dispatch', 'transfer_receive', 'unknown_tag'] as const;
 export type OpKind = (typeof OP_KINDS)[number];
 export const TAG_KINDS = ['tag_job_create', 'tag_bind', 'tag_skip', 'tag_problem', 'tag_reset', 'tag_move', 'tag_finish'] as const;
 export type TagOutboxKind = (typeof TAG_KINDS)[number];
@@ -32,15 +32,24 @@ export type TagOutboxPayload = {
 };
 export type OutboxRow = { id: string; kind: string; entity_id: string | null; payload: string; created_at: number; attempts: number; status: string; last_error: string | null };
 
-/** How many items are waiting, for the sync dot and Sync centre. */
-export const useOutbox = create<{ waiting: number; failed: number; set: (w: number, f: number) => void }>((set) => ({ waiting: 0, failed: 0, set: (waiting, failed) => set({ waiting, failed }) }));
+/** How many items are waiting, failed, or in conflict, for the sync dot and Sync centre. */
+export const useOutbox = create<{ waiting: number; failed: number; conflicts: number; set: (w: number, f: number, c?: number) => void }>((set) => ({
+  waiting: 0,
+  failed: 0,
+  conflicts: 0,
+  set: (waiting, failed, conflicts = 0) => set({ waiting, failed, conflicts }),
+}));
 
 export { newId };
 
 export async function refreshCounts(db: Db) {
   const r = (await db.all<{ status: string; n: number }>('SELECT status, count(*) AS n FROM outbox GROUP BY status'));
   const n = (s: string) => Number(r.find((x) => x.status === s)?.n ?? 0);
-  useOutbox.getState().set(n('waiting') + n('sending'), n('failed'));
+  let conflicts = 0;
+  try {
+    conflicts = Number((await db.all<{ n: number }>("SELECT count(*) AS n FROM sync_conflicts WHERE status = 'open'"))[0]?.n ?? 0);
+  } catch { /* older db in unit tests */ }
+  useOutbox.getState().set(n('waiting') + n('sending'), n('failed'), conflicts);
 }
 
 export async function enqueue(
@@ -124,6 +133,22 @@ export function flushOutbox(): Promise<void> {
         const message = e instanceof Error ? e.message : 'Could not send.';
         if (final(e)) {
           await db.run("UPDATE outbox SET status = 'failed', last_error = ? WHERE id = ?", [message, row.id]);
+          // Capture 409 Conflicts for SY-03 so the user can choose Keep mine / Keep server / Send to admin
+          if (e instanceof ApiError && e.status === 409) {
+            try {
+              const parsed = JSON.parse(row.payload) as Record<string, unknown>;
+              const label = typeof parsed.label === 'string' && parsed.label ? parsed.label : `${row.kind.replace(/_/g, ' ')}`;
+              const entityType = row.kind.startsWith('transfer_') ? 'transfer' : row.kind === 'scan_session' ? 'audit' : 'asset';
+              await db.run(
+                `INSERT OR REPLACE INTO sync_conflicts (id, outbox_id, kind, entity_type, entity_id, label, mine_json, server_reason, server_json, status, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+                [
+                  `cf-${row.id}`, row.id, row.kind, entityType, row.entity_id ?? row.id, label,
+                  row.payload, message, JSON.stringify(e.extra ?? {}), Date.now(),
+                ],
+              );
+            } catch { /* ignore if table unavailable */ }
+          }
           // The server said no: put the phone back as it was, so it never shows something that did not happen
           if ((OP_KINDS as readonly string[]).includes(row.kind)) { try { const p = JSON.parse(row.payload) as OpPayload; if (p.snap) await restore(db, p.snap); } catch { /* keep the failed row for the person to read */ } }
           if ((TAG_KINDS as readonly string[]).includes(row.kind)) {

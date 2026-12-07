@@ -39,3 +39,23 @@ export function barState(r: ReaderStatus): BarState {
   if (r.batteryPct !== null && r.batteryPct < LOW_BATTERY_PCT) return 'batteryLow';
   return 'connected';
 }
+
+const OFFLINE_WARN_HOURS_LEFT = 4;
+
+/**
+ * Computes the G-03 offline-limit banner payload when the handheld is within 4 hours
+ * of the company's offline window. Returns null when safely within the window or not yet synced.
+ */
+export function computeOfflineLimit(
+  lastContactAt: number | null,
+  limitHours: number | null | undefined,
+  now = Date.now(),
+): { hoursLeft: number; syncBefore: string } | null {
+  if (!lastContactAt || !limitHours || limitHours <= 0) return null;
+  const deadline = lastContactAt + limitHours * 3_600_000;
+  const remainingHours = (deadline - now) / 3_600_000;
+  if (remainingHours > OFFLINE_WARN_HOURS_LEFT) return null;
+  const hoursLeft = Math.max(0, Math.ceil(remainingHours));
+  const syncBefore = new Date(deadline).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return { hoursLeft, syncBefore };
+}

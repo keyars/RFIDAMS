@@ -38,7 +38,7 @@ export async function setLocationOffline(locationId: string, action: 'add' | 're
       // Start the asset download over so rows older than the saved position are included; rows are replaced in place.
       await db.run("DELETE FROM sync_cursors WHERE stream IN ('assets', 'asset-tags') AND branch_id = ?", [branch]);
       for (let i = 0; i < 120 && useSync.getState().assetsRunning; i++) await wait(500);
-      await syncAssets(branch);
+      await syncAssets(branch, { force: true });
     }
     return { ok: true, changed: res.changed };
   } catch (e) {

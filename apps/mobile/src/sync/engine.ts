@@ -1,7 +1,9 @@
 import { handheldCall, ApiError } from '../api/client';
+import NetInfo from '@react-native-community/netinfo';
 import { openDb } from '../data/db/open';
 import type { Db } from '../data/db/types';
 import { useDevice } from '../device/deviceStore';
+import { usePrefs } from '../state/prefsStore';
 import { useShell } from '../state/shellStore';
 import { clockOffset, getMeta, pullCursorStream, pullReplaceStream, purgeForBranch, setMeta, type Fetcher } from './pull';
 import { STEPS, type Step } from './steps';
@@ -65,7 +67,7 @@ async function runStep(db: Db, fetch: Fetcher, step: Step, branchId: string, onR
 let running: Promise<void> | null = null;
 
 /** Download everything for the chosen branch. Safe to call again: it carries on from the saved cursors. */
-export function syncBranch(branchId: string, opts: { withAssets?: boolean } = {}): Promise<void> {
+export function syncBranch(branchId: string, opts: { withAssets?: boolean; force?: boolean } = {}): Promise<void> {
   if (running) return running;
   running = (async () => {
     const st = useSync.getState();
@@ -84,7 +86,7 @@ export function syncBranch(branchId: string, opts: { withAssets?: boolean } = {}
       await useDevice.getState().update({ lastContactAt: Date.now() });
       useShell.getState().patch({ online: true, syncFailed: null });
       useSync.getState().patch({ status: 'idle', done: n, step: null, ready: true, lastSyncedAt: Date.now() });
-      if (opts.withAssets !== false) void syncAssets(branchId);
+      if (opts.withAssets !== false) void syncAssets(branchId, { force: opts.force });
     } catch (e) {
       if (__DEV__) console.warn('[sync] failed at', useSync.getState().step, '-', e instanceof Error ? e.message : e);
       const net = e instanceof ApiError && e.network;
@@ -101,8 +103,14 @@ export function syncBranch(branchId: string, opts: { withAssets?: boolean } = {}
 
 let assetsRunning = false;
 /** The slow part, after the dashboard is open: assets and tags of the person's task locations. */
-export async function syncAssets(branchId: string): Promise<void> {
+export async function syncAssets(branchId: string, opts: { force?: boolean } = {}): Promise<void> {
   if (assetsRunning) return;
+  if (!opts.force && usePrefs.getState().wifiOnly) {
+    try {
+      const net = await NetInfo.fetch();
+      if (net.type !== 'wifi') return;
+    } catch { /* proceed if NetInfo unavailable */ }
+  }
   assetsRunning = true;
   useSync.getState().patch({ assetsRunning: true });
   try {

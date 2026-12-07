@@ -8,13 +8,34 @@ import { fontAssets } from '../theme/fonts';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { RootNavigator } from '../navigation/RootNavigator';
 import { deviceKeyAvailable } from '../../modules/device-key';
+import { openDb } from '../data/db/open';
+import { reader } from '../reader';
+import { loadScannerPrefs } from '../reader/settings';
+import { loadAppPrefs } from '../state/prefsPersist';
 import { useShell } from '../state/shellStore';
+import { loadWifiOnly } from '../sync/center';
 
 export default function App() {
   const [fontsLoaded] = useFonts(fontAssets);
 
   // The only live source in P1: the real network state. Sync, release and user data arrive in later phases.
   useEffect(() => NetInfo.addEventListener((s) => useShell.getState().patch({ online: s.isConnected !== false })), []);
+
+  // Load saved sync & scanner preferences from SQLite and auto-connect the built-in Chainway RFID reader.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const db = await openDb();
+        const [, scannerPrefs] = await Promise.all([loadWifiOnly(db), loadScannerPrefs(db), loadAppPrefs(db)]);
+        if (reader.integrated) {
+          await reader.reconnect().catch(() => {});
+          if (reader.status().connected) await reader.setPower(scannerPrefs.powerDbm).catch(() => {});
+        }
+      } catch {
+        if (reader.integrated) void reader.reconnect().catch(() => {});
+      }
+    })();
+  }, []);
 
   if (!deviceKeyAvailable) {
     return (

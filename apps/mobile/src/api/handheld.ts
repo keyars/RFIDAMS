@@ -2,7 +2,7 @@ import { handheldCall } from './client';
 
 export type EnrolReply = { deviceId: string; name: string; status: string };
 export type EnrolStatus = { name: string; branch: string | null; status: 'pending_approval' | 'active' | 'disabled' | 'wiped' | string };
-export type DeviceSettings = { version: number; rfidPowerDbm: number; gen2Session: string; scanMode: string; autoLockMinutes: number; allowedBranchIds: string[]; offlineLimitHours: number };
+export type DeviceSettings = { version: number; rfidPowerDbm: number; gen2Session: string; scanMode: string; autoLockMinutes: number; allowedBranchIds: string[]; offlineLimitHours: number; weakReadDbm?: number };
 export type SignInReply = {
   token: string; expiresInSeconds: number; user: { name: string; role: string; permissions: string[] }; pinMustChange: boolean; settings: DeviceSettings;
 };

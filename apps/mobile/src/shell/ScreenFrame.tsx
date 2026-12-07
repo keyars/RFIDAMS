@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeProvider';
@@ -22,18 +22,40 @@ export function ScreenFrame({ routeId, frame, title, sub, children }: Props) {
   const insets = useSafeAreaInsets();
   const nav = useNavigation<any>();
   const status = useReaderStatus();
-  const shell = useShell();
-  const go = (id: string) => (byId.get(id)?.frame === 'tab' ? nav.navigate('Main', { screen: id }) : nav.navigate(id));
-  const banner = pickBanner(shell, status, reader.integrated);
+  const online = useShell((s) => s.online);
+  const syncFailed = useShell((s) => s.syncFailed);
+  const offlineLimit = useShell((s) => s.offlineLimit);
+  const update = useShell((s) => s.update);
+  const go = (id: string) => {
+    const targetFrame = byId.get(id)?.frame;
+    if (targetFrame === 'tab') {
+      if (frame === 'tab') nav.navigate(id);
+      else nav.navigate('Main', { screen: id });
+    } else {
+      nav.navigate(id);
+    }
+  };
+  const banner = pickBanner({ online, syncFailed, offlineLimit, update }, status, reader.integrated);
 
   const onBanner = (b: BannerModel) => {
-    if (b.action === 'reconnect') { if (requireScanner()) void reader.reconnect(); }
-    else if (b.action === 'retry' || b.action === 'sync') go('SY-01');
+    if (b.action === 'reconnect') {
+      if (requireScanner()) {
+        void reader.reconnect().catch((e) => {
+          Alert.alert('Could not reconnect scanner', e instanceof Error ? e.message : 'Open Troubleshoot scanner to check the reader.');
+        });
+      }
+    } else if (b.action === 'retry' || b.action === 'sync') go('SY-01');
     else if (b.action === 'install') go('MO-04');
   };
   const onBarAction = (s: string) => {
-    if (s === 'notConnected') { if (requireScanner()) void reader.reconnect(); }
-    else if (s === 'tooHot') go('SD-05');
+    if (s === 'reading') { void reader.stopInventory().catch(() => {}); }
+    else if (s === 'notConnected') {
+      if (requireScanner()) {
+        void reader.reconnect().catch((e) => {
+          Alert.alert('Could not reconnect scanner', e instanceof Error ? e.message : 'Open Troubleshoot scanner to check the reader.');
+        });
+      }
+    } else if (s === 'tooHot') go('SD-05');
     else if (requireScanner()) go('SC-01');
   };
 
@@ -42,7 +64,7 @@ export function ScreenFrame({ routeId, frame, title, sub, children }: Props) {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ height: insets.top, backgroundColor: c.card }} />
       {frame === 'tab'
-        ? <AppHeader title={title} onSync={() => go('SY-01')} onBell={() => go('N-01')} onAvatar={() => go('MO-02')} onBranch={() => go('MO-02')} />
+        ? <AppHeader title={title} onSync={() => go('SY-01')} onBell={() => go('N-01')} onAvatar={() => go('MO-02')} onBranch={() => go('S-06')} />
         : <BackHeader title={title} sub={sub} onBack={() => (nav.canGoBack() ? nav.goBack() : go('D-01'))} />}
       <ScannerStatusBar status={status} integrated={reader.integrated} onPanel={() => go('SD-02')} onAction={onBarAction} />
       {banner ? <BannerView banner={banner} onAction={onBanner} /> : null}

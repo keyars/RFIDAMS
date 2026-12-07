@@ -46,9 +46,9 @@ export function D05Performance() {
         </View>
         {!data ? <EmptyState title={loading ? 'Loading…' : error ?? 'No data yet'} /> : (
           <>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, justifyContent: 'space-between' }}>
               {tiles.map((t) => (
-                <View key={t.label} style={{ width: '48.5%', padding: 14, borderRadius: 16, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, gap: 4 }}>
+                <View key={t.label} style={{ width: '48%', padding: 14, borderRadius: 16, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, gap: 4 }}>
                   <AppText size={13} color={c.muted}>{t.label}</AppText>
                   <AppText head weight={800} size={24} color={t.green ? '#126B34' : c.text}>{t.big}</AppText>
                   <AppText size={12} color={c.muted}>{t.sub}</AppText>

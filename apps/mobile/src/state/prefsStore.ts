@@ -7,12 +7,15 @@ type Prefs = {
   highContrast: boolean;
   /** The person's own auto-lock choice in minutes (MO-06). Never longer than the company's setting. */
   autoLockMinutes: number | null;
-  set: (patch: Partial<Pick<Prefs, 'textSize' | 'highContrast' | 'autoLockMinutes'>>) => void;
+  /** SY-01: when on, automatic background sync & asset downloads wait for Wi-Fi. */
+  wifiOnly: boolean;
+  set: (patch: Partial<Pick<Prefs, 'textSize' | 'highContrast' | 'autoLockMinutes' | 'wifiOnly'>>) => void;
 };
 
 export const usePrefs = create<Prefs>((set) => ({
   textSize: 'standard',
   highContrast: false,
   autoLockMinutes: null,
+  wifiOnly: false,
   set: (patch) => set(patch),
 }));

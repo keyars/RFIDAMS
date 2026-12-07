@@ -4,6 +4,7 @@ import { AppText } from '../ui/AppText';
 import { useTheme } from '../theme/ThemeProvider';
 import { tokens } from '../theme/tokens';
 import { useShell } from '../state/shellStore';
+import { useOutbox } from '../outbox/outbox';
 
 type Props = { title: string; onSync: () => void; onBell: () => void; onAvatar: () => void; onBranch?: () => void };
 
@@ -11,7 +12,15 @@ type Props = { title: string; onSync: () => void; onBell: () => void; onAvatar: 
 export function AppHeader({ title, onSync, onBell, onAvatar, onBranch }: Props) {
   const { c } = useTheme();
   const { branchName, waitingCount, syncFailed, online, unreadCount, userInitials } = useShell();
-  const sync = syncFailed ? { label: 'Sync failed', dot: c.danger } : waitingCount > 0 ? { label: `${waitingCount.toLocaleString()} waiting`, dot: c.faint } : online ? { label: 'Synced', dot: c.success } : { label: 'Offline', dot: c.faint };
+  const { failed, conflicts } = useOutbox();
+  const hasSyncAlert = !!syncFailed || failed > 0 || conflicts > 0;
+  const sync = hasSyncAlert
+    ? { label: conflicts > 0 ? `${conflicts} conflict${conflicts === 1 ? '' : 's'}` : 'Sync needs attention', dot: c.danger }
+    : waitingCount > 0
+      ? { label: `${waitingCount.toLocaleString()} waiting`, dot: c.warning }
+      : online
+        ? { label: 'Synced', dot: c.success }
+        : { label: 'Offline', dot: c.faint };
   const btn = { width: 44, height: 44, borderRadius: 12, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', borderWidth: c.cardBorderWidth === 1 ? 0 : c.cardBorderWidth, borderColor: c.cardBorder } as const;
   const stroke = c.text;
   return (

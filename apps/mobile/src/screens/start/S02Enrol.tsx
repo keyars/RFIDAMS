@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { NativeModules, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { DeviceKey } from '../../../modules/device-key';
 import { KEY_ALIAS } from '../../api/protocol';
@@ -7,7 +7,7 @@ import { ApiError, cleanServer } from '../../api/client';
 import { enrol } from '../../api/handheld';
 import { useDevice } from '../../device/deviceStore';
 import { deviceFacts } from '../../device/identity';
-import { requireScanner } from '../../reader';
+import { reader, requireScanner } from '../../reader';
 import { devDefaults } from '../../device/devDefaults';
 import { AppText } from '../../ui/AppText';
 import { Button } from '../../ui/Button';
@@ -27,8 +27,69 @@ export function S02Enrol() {
   const [code, setCode] = useState(dev.code ?? '');
   const [serial, setSerial] = useState('');
   const [busy, setBusy] = useState(false);
+  const [scanningQr, setScanningQr] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const offsRef = useRef<Array<() => void>>([]);
   useEffect(() => { void deviceFacts().then((f) => setSerial(f.serialNumber)); }, []);
+
+  const stopQr = useCallback(async () => {
+    offsRef.current.forEach((f) => f());
+    offsRef.current = [];
+    setScanningQr(false);
+    try { await NativeModules.RfidHalModule?.stopInventory?.(); } catch { /* ignore */ }
+    try { await NativeModules.RfidHalModule?.setReaderMode?.('RFID'); } catch { /* ignore */ }
+    await reader.release('enrol-qr').catch(() => {});
+  }, []);
+
+  useEffect(() => () => { void stopQr(); }, [stopQr]);
+
+  const applyQrPayload = useCallback((raw: string) => {
+    const text = raw.trim();
+    if (!text) return false;
+    try {
+      const obj = JSON.parse(text) as { server?: string; url?: string; code?: string };
+      if (obj && typeof obj === 'object' && (obj.server || obj.url || obj.code)) {
+        if (obj.server || obj.url) setServer(String(obj.server ?? obj.url));
+        if (obj.code) setCode(String(obj.code).toUpperCase());
+        setError(null);
+        return true;
+      }
+    } catch { /* not JSON */ }
+    try {
+      if (text.includes('://')) {
+        const u = new URL(text);
+        const s = u.searchParams.get('server') ?? u.searchParams.get('url');
+        const cParam = u.searchParams.get('code');
+        if (s) setServer(s);
+        if (cParam) setCode(cParam.toUpperCase());
+        if (s || cParam) { setError(null); return true; }
+      }
+    } catch { /* not URL */ }
+    setCode(text.toUpperCase());
+    setError(null);
+    return true;
+  }, []);
+
+  const scanQr = useCallback(async () => {
+    if (!requireScanner() || scanningQr) return;
+    setError(null);
+    setScanningQr(true);
+    try {
+      await reader.reconnect();
+      const ok = await reader.claim('enrol-qr');
+      if (!ok) { setError('Scanner is busy. Try again.'); setScanningQr(false); return; }
+      const scanned = await reader.scanBarcode?.(6000);
+      if (scanned && applyQrPayload(scanned)) {
+        setError(null);
+      } else {
+        setError('No QR code scanned. Point the red laser at the QR code and tap Scan QR code again.');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not start QR scanner.');
+    } finally {
+      await stopQr();
+    }
+  }, [scanningQr, applyQrPayload, stopQr]);
 
   const submit = async () => {
     setBusy(true); setError(null);
@@ -53,7 +114,7 @@ export function S02Enrol() {
       <View style={{ minHeight: 120, borderRadius: 16, backgroundColor: '#0B1B3F', alignItems: 'center', justifyContent: 'center', padding: 16, gap: 10 }}>
         <Icon name="scan" size={36} color="#FACC15" />
         <AppText size={14} color="#FFFFFF" style={{ textAlign: 'center' }}>Point at the QR code and press the trigger</AppText>
-        <Button label="Scan QR code" kind="secondary" tall={false} onPress={() => { requireScanner(); }} />
+        <Button label={scanningQr ? 'Scanning QR…' : 'Scan QR code'} kind="secondary" tall={false} onPress={() => void (scanningQr ? stopQr() : scanQr())} />
       </View>
       <AppText size={14} color={c.muted} style={{ textAlign: 'center' }}>or type the details</AppText>
       <Field label="Server address" value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" placeholder="Address shown in the web admin" />

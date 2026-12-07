@@ -41,6 +41,7 @@ export function D01Dashboard() {
   const [kept, setKept] = useState<KeptAudit[]>([]);
   const [activeTagRun, setActiveTagRun] = useState<TagRunRow | null>(null);
   const branchId = useDevice((x) => x.workingBranch?.id ?? '');
+  const branchName = useDevice((x) => x.workingBranch?.name ?? '');
   useFocusEffect(
     useCallback(() => {
       let off = false;
@@ -55,8 +56,8 @@ export function D01Dashboard() {
   );
   const data = useDashboard(period);
   const perms = useSync((s) => s.settings?.permissions ?? []);
-  const sync = useSync();
-  const d = useDevice();
+  const syncStatus = useSync((s) => s.status);
+  const syncError = useSync((s) => s.error);
   const now = Date.now();
   const s = data.settings;
 
@@ -77,7 +78,7 @@ export function D01Dashboard() {
     return (
       <ScreenFrame routeId="D-01" frame="tab" title="Dashboard">
         <View style={{ flex: 1, padding: 16 }}>
-          <EmptyState title={sync.status === 'failed' ? 'The dashboard could not load' : 'Getting your dashboard ready'} hint={sync.error ?? 'The first download needs a connection.'} />
+          <EmptyState title={syncStatus === 'failed' ? 'The dashboard could not load' : 'Getting your dashboard ready'} hint={syncError ?? 'The first download needs a connection.'} />
         </View>
       </ScreenFrame>
     );
@@ -118,7 +119,7 @@ export function D01Dashboard() {
           <H2 size={18}>{PERIODS.find((p) => p.id === period)!.title}</H2>
           <AppText size={13} color={c.muted}>Tap a card for details</AppText>
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, justifyContent: 'space-between' }}>
           {model.cards.filter((x) => x.id !== 'waiting').map((card) => <DataCard key={card.id} card={card} onPress={() => (['audited', 'coverage', 'accuracy'].includes(card.id) ? go('D-03') : go('D-02', { card: card.id, period }))} />)}
         </View>
         <WaitingRow card={cardById.waiting} onPress={() => go('SY-01')} />
@@ -223,7 +224,7 @@ export function D01Dashboard() {
           </View>
         ) : null}
         {data.layout.filter((w) => w.visible).map((w) => widgets[w.key]).filter(Boolean)}
-        <AppText size={12} color={c.faint} style={{ textAlign: 'center' }}>{d.workingBranch?.name} · {int(data.facts.assetCount)} assets on this handheld</AppText>
+        <AppText size={12} color={c.faint} style={{ textAlign: 'center' }}>{branchName} · {int(data.facts.assetCount)} assets on this handheld</AppText>
       </ScrollView>
     </ScreenFrame>
   );

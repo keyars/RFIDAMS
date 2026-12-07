@@ -220,3 +220,10 @@ Web: `GET /api/tags/tagging-jobs`, `GET /api/tags/tagging-jobs/:id` (with pagina
 - `GET /api/handheld/transfers?branch=` — returns transfers for the working branch (`direction`: `out` for approved outgoing, `in` for `in_transit` / `partially_received` incoming, `done` for recent received/cancelled) with enriched item details (`assetId`, `barcode`, `locationName`, `categoryName`, `result`).
 - `GET /api/handheld/transfers/:id?branch=` — returns one transfer and its items for `TR-02` / `TR-03`.
 - `POST /api/handheld/transfers/:id/dispatch` & `POST /api/handheld/transfers/:id/receive` — accept `epcs` and/or `assetIds` (and `damagedEpcs` / `damagedAssetIds` on receive), respect `?branch=`, allow completing remaining items on `partially_received` transfers, and are idempotent on `clientOpId`.
+
+## 15. M9 Sync center
+
+- `GET /api/handheld/sync/packages?branch=` — returns all offline locations currently kept on the handheld for the working branch (`packages: [{ locationId, name, path, reason: 'task'|'manual', assetCount, downloadedAt }]`), merging assigned task locations with manually downloaded `app.offline_packages` rows.
+- `POST /api/handheld/sync/conflicts?branch=` — records a handheld conflict decision (`{ clientConflictId, entityType, entityId, kind, clientPayload, serverReason, resolution: 'keep_mine'|'keep_server'|'send_to_admin', note? }`) idempotently on `clientConflictId`, persisting to `app.sync_batches`, `app.sync_conflicts` (`client_wins` / `server_wins` / `manual`), and `app.activity_log`.
+- `GET /api/handheld/sync/conflicts?branch=` — lists conflict resolutions recorded by this handheld over the last 30 days.
+- `POST /api/handheld/notifications/read?branch=` — marks `{ ids: uuid[] }` or `{ all: true }` notifications as read for the signed-in user (`app.notifications.read_at = now()`).

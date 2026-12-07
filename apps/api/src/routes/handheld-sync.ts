@@ -260,6 +260,57 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
     }
   });
 
+  app.get('/api/handheld/sync/packages', { preHandler: pre }, async (request, reply) => {
+    try {
+      return await withCtx(request, async ({ client, auth, device, branchId }) => {
+        const rows = (
+          await client.query<{
+            location_id: string; name: string; path: string; reason: string; asset_count: number; downloaded_at: Date | null;
+          }>(
+            `WITH wanted AS (
+               SELECT l.id AS location_id, 'task'::text AS reason, NULL::timestamptz AS downloaded_at
+                 FROM app.audit_tasks t JOIN app.locations l ON l.id = t.location_id
+                WHERE l.branch_id = $1 AND t.status IN ('not_started', 'in_progress', 'on_hold', 're_audit')
+                  AND (t.assigned_user_id IS NULL OR t.assigned_user_id = $2)
+                  AND (t.assigned_device_id IS NULL OR t.assigned_device_id = $3)
+               UNION
+               SELECT p.location_id, p.reason::text, p.downloaded_at
+                 FROM app.offline_packages p JOIN app.locations l ON l.id = p.location_id
+                WHERE p.device_id = $3 AND l.branch_id = $1
+             ),
+             dedup AS (
+               SELECT location_id,
+                      CASE WHEN bool_or(reason = 'task') THEN 'task' ELSE 'manual' END AS reason,
+                      max(downloaded_at) AS downloaded_at
+                 FROM wanted GROUP BY location_id
+             )
+             SELECT d.location_id, l.name, l.path::text AS path, d.reason,
+                    (SELECT count(*)::int FROM app.assets a WHERE a.location_id = d.location_id AND a.is_active AND a.status <> 'disposed') AS asset_count,
+                    d.downloaded_at
+               FROM dedup d JOIN app.locations l ON l.id = d.location_id
+              WHERE l.is_active
+              ORDER BY d.reason ASC, l.path ASC
+              LIMIT 500`,
+            [branchId, auth.userId, device.id],
+          )
+        ).rows;
+        return {
+          serverTime: new Date().toISOString(),
+          packages: rows.map((r) => ({
+            locationId: r.location_id,
+            name: r.name,
+            path: r.path,
+            reason: r.reason as 'task' | 'manual',
+            assetCount: r.asset_count,
+            downloadedAt: r.downloaded_at ? r.downloaded_at.toISOString() : null,
+          })),
+        };
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
   const packageSchema = z.object({ locationId: z.string().uuid(), action: z.enum(['add', 'remove']) });
   app.post('/api/handheld/sync/packages', { preHandler: pre }, async (request, reply) => {
     try {
@@ -448,6 +499,127 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
           )
         ).rows;
         return { replace: true, serverTime: new Date().toISOString(), rows, unread: rows.filter((r: { read_at: unknown }) => r.read_at === null).length };
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  // ---- sync conflicts: report / record resolution from SY-03 -------------------------------------------------
+  const conflictSchema = z.object({
+    clientConflictId: z.string().uuid(),
+    entityType: z.string().trim().min(1).max(60),
+    entityId: z.string().uuid(),
+    kind: z.string().trim().min(1).max(60),
+    clientPayload: z.record(z.unknown()).default({}),
+    serverReason: z.string().trim().max(500).default(''),
+    resolution: z.enum(['keep_mine', 'keep_server', 'send_to_admin']),
+    note: z.string().trim().max(300).optional(),
+  });
+
+  app.post('/api/handheld/sync/conflicts', { preHandler: pre }, async (request, reply) => {
+    try {
+      const b = conflictSchema.parse(request.body ?? {});
+      return await withCtx(request, async ({ client, auth, device, branchId }) => {
+        const existing = (
+          await client.query<{ id: string; resolution: string }>(
+            `SELECT c.id, c.resolution::text
+               FROM app.sync_conflicts c JOIN app.sync_batches sb ON sb.id = c.batch_id
+              WHERE sb.client_batch_id = $1 LIMIT 1`,
+            [b.clientConflictId],
+          )
+        ).rows[0];
+        if (existing) return { ok: true, id: existing.id, resolution: existing.resolution, repeated: true };
+
+        const resMap = { keep_mine: 'client_wins', keep_server: 'server_wins', send_to_admin: 'manual' } as const;
+        const dbRes = resMap[b.resolution];
+        const batchStatus = dbRes === 'client_wins' ? 'applied' : dbRes === 'server_wins' ? 'rejected' : 'partially_applied';
+        const batchId = (
+          await client.query<{ id: string }>(
+            `INSERT INTO app.sync_batches (company_id, device_id, user_id, client_batch_id, direction, item_count, applied_count, rejected_count, status, client_created_at, created_by, updated_by)
+             VALUES ($1, $2, $3, $4, 'up', 1, $5, $6, $7::app.sync_batch_status, now(), $3, $3) RETURNING id`,
+            [auth.companyId, device.id, auth.userId, b.clientConflictId, dbRes === 'client_wins' ? 1 : 0, dbRes === 'client_wins' ? 0 : 1, batchStatus],
+          )
+        ).rows[0]!.id;
+        const conflictId = (
+          await client.query<{ id: string }>(
+            `INSERT INTO app.sync_conflicts (company_id, batch_id, entity_type, entity_id, client_payload, resolution, resolved_by, created_by, updated_by)
+             VALUES ($1, $2, $3, $4, $5::jsonb, $6::app.conflict_resolution, $7, $7, $7) RETURNING id`,
+            [
+              auth.companyId, batchId, b.entityType, b.entityId,
+              JSON.stringify({ kind: b.kind, payload: b.clientPayload, serverReason: b.serverReason, note: b.note ?? null }),
+              dbRes, auth.userId,
+            ],
+          )
+        ).rows[0]!.id;
+        await client.query(
+          `INSERT INTO app.activity_log (company_id, actor_user_id, actor_device_id, category, module, action, entity_type, entity_id, branch_id, summary)
+           VALUES ($1, $2, $3, 'device', 'devices', 'sync.conflict_resolved', $4, $5, $6, $7)`,
+          [
+            auth.companyId, auth.userId, device.id, b.entityType, b.entityId, branchId,
+            `Sync conflict on ${b.entityType} (${b.kind}) via ${device.name}: ${b.resolution.replace(/_/g, ' ')}${b.note ? ` — ${b.note}` : ''}`,
+          ],
+        );
+        return { ok: true, id: conflictId, resolution: dbRes, repeated: false };
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  app.get('/api/handheld/sync/conflicts', { preHandler: pre }, async (request, reply) => {
+    try {
+      return await withCtx(request, async ({ client, device }) => {
+        const rows = (
+          await client.query<{
+            id: string; entity_type: string; entity_id: string; client_payload: Record<string, unknown>; resolution: string; created_at: Date;
+          }>(
+            `SELECT c.id, c.entity_type, c.entity_id, c.client_payload, c.resolution::text, c.created_at
+               FROM app.sync_conflicts c JOIN app.sync_batches sb ON sb.id = c.batch_id
+              WHERE sb.device_id = $1 AND c.created_at > now() - interval '30 days'
+              ORDER BY c.created_at DESC LIMIT 100`,
+            [device.id],
+          )
+        ).rows;
+        return {
+          conflicts: rows.map((r) => ({
+            id: r.id,
+            entityType: r.entity_type,
+            entityId: r.entity_id,
+            clientPayload: r.client_payload,
+            resolution: r.resolution,
+            createdAt: r.created_at.toISOString(),
+          })),
+        };
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  // ---- notifications: mark single or all read from N-01 -----------------------------------------------------
+  const notifReadSchema = z.object({
+    ids: z.array(z.string().uuid()).max(100).optional(),
+    all: z.boolean().optional(),
+  });
+
+  app.post('/api/handheld/notifications/read', { preHandler: pre }, async (request, reply) => {
+    try {
+      const b = notifReadSchema.parse(request.body ?? {});
+      if (!b.all && (!b.ids || b.ids.length === 0)) {
+        return reply.status(400).send({ error: 'Provide ids or all: true.' });
+      }
+      return await withCtx(request, async ({ client, auth }) => {
+        const res = b.all
+          ? await client.query(
+              'UPDATE app.notifications SET read_at = now(), updated_by = $1 WHERE user_id = $1 AND read_at IS NULL',
+              [auth.userId],
+            )
+          : await client.query(
+              'UPDATE app.notifications SET read_at = now(), updated_by = $1 WHERE user_id = $1 AND read_at IS NULL AND id = ANY($2::uuid[])',
+              [auth.userId, b.ids],
+            );
+        return { ok: true, updated: res.rowCount ?? 0 };
       });
     } catch (err) {
       return fail(reply, err);

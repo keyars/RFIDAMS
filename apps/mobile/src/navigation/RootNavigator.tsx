@@ -7,6 +7,7 @@ import { D04Missing } from '../screens/dashboard/D04Missing';
 import { D05Performance } from '../screens/dashboard/D05Performance';
 import { D06Customize } from '../screens/dashboard/D06Customize';
 import { useSyncSchedule } from '../sync/schedule';
+import { useShellLive } from '../shell/useShellLive';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { useDevice } from '../device/deviceStore';
 import { usePrefs } from '../state/prefsStore';
@@ -23,7 +24,12 @@ import { S04SignIn } from '../screens/start/S04SignIn';
 import { S05SetPin } from '../screens/start/S05SetPin';
 import { S06Branch } from '../screens/start/S06Branch';
 import { MoreScreen } from '../screens/more/MoreScreen';
+import { MO02Profile } from '../screens/more/MO02Profile';
+import { MO03AppSettings } from '../screens/more/MO03AppSettings';
+import { MO04About } from '../screens/more/MO04About';
+import { MO05Help } from '../screens/more/MO05Help';
 import { SignOutScreen } from '../screens/more/SignOutScreen';
+import { N01Notifications } from '../screens/notifications/N01Notifications';
 import { S07Blocked } from '../screens/start/S07Blocked';
 import { S08AutoLock } from '../screens/start/S08AutoLock';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
@@ -38,15 +44,20 @@ import { I09ReportIssue } from '../screens/inventory/I09ReportIssue';
 import { SC01Scan } from '../screens/scan/SC01Scan';
 import { SC02Location } from '../screens/scan/SC02Location';
 import { SC03Audit } from '../screens/scan/SC03Audit';
+import { SC05LookUp } from '../screens/scan/SC05LookUp';
+import { SC06SeveralTags } from '../screens/scan/SC06SeveralTags';
+import { SC07UnknownTag } from '../screens/scan/SC07UnknownTag';
 import { SC10Report } from '../screens/scan/SC10Report';
 import { MV01Move } from '../screens/ops/MV01Move';
 import { CO01CheckOut } from '../screens/ops/CO01CheckOut';
 import { CO02CheckIn } from '../screens/ops/CO02CheckIn';
 import { TA06ReplaceTag } from '../screens/ops/TA06ReplaceTag';
 import { SC08Finder } from '../screens/ops/SC08Finder';
+import { MT01Maintenance } from '../screens/ops/MT01Maintenance';
 import { T01Tasks } from '../screens/tasks/T01Tasks';
 import { T02Task } from '../screens/tasks/T02Task';
 import { A03AuditItem } from '../screens/tasks/A03AuditItem';
+import { A04Misplaced } from '../screens/tasks/A04Misplaced';
 import { A07MyAudits } from '../screens/tasks/A07MyAudits';
 import { TA01TagScope } from '../screens/tagging/TA01TagScope';
 import { TA02TagMethod } from '../screens/tagging/TA02TagMethod';
@@ -58,8 +69,27 @@ import { F03FoundResult } from '../screens/find/F03FoundResult';
 import { TR01Transfers } from '../screens/transfers/TR01Transfers';
 import { TR02ScanOut } from '../screens/transfers/TR02ScanOut';
 import { TR03ScanIn } from '../screens/transfers/TR03ScanIn';
+import { SY01SyncCenter } from '../screens/sync/SY01SyncCenter';
+import { SY02UploadQueue } from '../screens/sync/SY02UploadQueue';
+import { SY03Conflicts } from '../screens/sync/SY03Conflicts';
+import { SY04OfflineData } from '../screens/sync/SY04OfflineData';
+import { SD02ScannerPanel } from '../screens/scanner/SD02ScannerPanel';
+import { SD03ReaderCheck } from '../screens/scanner/SD03ReaderCheck';
+import { SD04ScannerSettings } from '../screens/scanner/SD04ScannerSettings';
+import { SD05Troubleshoot } from '../screens/scanner/SD05Troubleshoot';
+import { CA01Calendar } from '../screens/calendar/CA01Calendar';
+import { CA02Week } from '../screens/calendar/CA02Week';
+import { CA03Day } from '../screens/calendar/CA03Day';
+import { CA04CalendarFilters } from '../screens/calendar/CA04CalendarFilters';
+import { R01Reports } from '../screens/reports/R01Reports';
+import { R02AuditHistory } from '../screens/reports/R02AuditHistory';
+import { R03SessionResult } from '../screens/reports/R03SessionResult';
+import { R04Coverage } from '../screens/reports/R04Coverage';
+import { R05MissingByAge } from '../screens/reports/R05MissingByAge';
+import { R06Tagging } from '../screens/reports/R06Tagging';
+import { R07Productivity } from '../screens/reports/R07Productivity';
 
-const built: Record<string, React.ComponentType> = { 'T-01': T01Tasks, 'T-02': T02Task, 'A-03': A03AuditItem, 'A-07': A07MyAudits, 'SC-01': SC01Scan, 'SC-02': SC02Location, 'SC-03': SC03Audit, 'SC-04': SC04AssignScan, 'SC-10': SC10Report, 'TA-01': TA01TagScope, 'TA-02': TA02TagMethod, 'TA-03': SC04AssignScan, 'TA-04': TA04TagProblem, 'TA-05': TA05TagSummary, 'F-01': F01MissingNearMe, 'F-02': SC08Finder, 'F-03': F03FoundResult, 'TR-01': TR01Transfers, 'TR-02': TR02ScanOut, 'TR-03': TR03ScanIn, 'MV-01': MV01Move, 'CO-01': CO01CheckOut, 'CO-02': CO02CheckIn, 'TA-06': TA06ReplaceTag, 'SC-08': SC08Finder, 'I-01': I01Inventory, 'I-02': I02Locations, 'I-03': I03Location, 'I-04': I04Categories, 'I-05': I05AssetList, 'I-06': I06Search, 'I-08': I08Asset, 'I-09': I09ReportIssue, 'D-01': D01Dashboard, 'D-02': D02CardDetail, 'D-03': D03Coverage, 'D-04': D04Missing, 'D-05': D05Performance, 'D-06': D06Customize, 'S-01': S01Splash, 'S-02': S02Enrol, 'S-03': S03Approval, 'S-04': S04SignIn, 'S-05': S05SetPin, 'S-06': S06Branch, 'MO-01': MoreScreen, 'MO-06': SignOutScreen, 'S-07': S07Blocked, 'S-08': S08AutoLock };
+const built: Record<string, React.ComponentType> = { 'R-01': R01Reports, 'R-02': R02AuditHistory, 'R-03': R03SessionResult, 'R-04': R04Coverage, 'R-05': R05MissingByAge, 'R-06': R06Tagging, 'R-07': R07Productivity, 'CA-01': CA01Calendar, 'CA-02': CA02Week, 'CA-03': CA03Day, 'CA-04': CA04CalendarFilters, 'SD-02': SD02ScannerPanel, 'SD-03': SD03ReaderCheck, 'SD-04': SD04ScannerSettings, 'SD-05': SD05Troubleshoot, 'T-01': T01Tasks, 'T-02': T02Task, 'A-01': SC01Scan, 'A-02': SC03Audit, 'A-03': A03AuditItem, 'A-04': A04Misplaced, 'A-05': F01MissingNearMe, 'A-06': SC10Report, 'A-07': A07MyAudits, 'MT-01': MT01Maintenance, 'SC-01': SC01Scan, 'SC-02': SC02Location, 'SC-03': SC03Audit, 'SC-04': SC04AssignScan, 'SC-05': SC05LookUp, 'SC-06': SC06SeveralTags, 'SC-07': SC07UnknownTag, 'SC-10': SC10Report, 'TA-01': TA01TagScope, 'TA-02': TA02TagMethod, 'TA-03': SC04AssignScan, 'TA-04': TA04TagProblem, 'TA-05': TA05TagSummary, 'F-01': F01MissingNearMe, 'F-02': SC08Finder, 'F-03': F03FoundResult, 'TR-01': TR01Transfers, 'TR-02': TR02ScanOut, 'TR-03': TR03ScanIn, 'SY-01': SY01SyncCenter, 'SY-02': SY02UploadQueue, 'SY-03': SY03Conflicts, 'SY-04': SY04OfflineData, 'MV-01': MV01Move, 'CO-01': CO01CheckOut, 'CO-02': CO02CheckIn, 'TA-06': TA06ReplaceTag, 'SC-08': SC08Finder, 'I-01': I01Inventory, 'I-02': I02Locations, 'I-03': I03Location, 'I-04': I04Categories, 'I-05': I05AssetList, 'I-06': I06Search, 'I-07': I05AssetList, 'I-08': I08Asset, 'I-09': I09ReportIssue, 'D-01': D01Dashboard, 'D-02': D02CardDetail, 'D-03': D03Coverage, 'D-04': D04Missing, 'D-05': D05Performance, 'D-06': D06Customize, 'S-01': S01Splash, 'S-02': S02Enrol, 'S-03': S03Approval, 'S-04': S04SignIn, 'S-05': S05SetPin, 'S-06': S06Branch, 'MO-01': MoreScreen, 'MO-02': MO02Profile, 'MO-03': MO03AppSettings, 'MO-04': MO04About, 'MO-05': MO05Help, 'MO-06': SignOutScreen, 'N-01': N01Notifications, 'S-07': S07Blocked, 'S-08': S08AutoLock };
 
 const placeholders = new Map<string, React.ComponentType>();
 const guarded = new Map<string, React.ComponentType>();
@@ -98,7 +128,7 @@ const Tab = createBottomTabNavigator();
 /** Tabs draw their own bottom bar inside ScreenFrame, so the navigator's bar is hidden. */
 function Main() {
   return (
-    <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' } }}>
+    <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' }, animation: 'none' }} detachInactiveScreens>
       {tabs.map((t) => (
         <Tab.Screen key={t.id} name={t.id} component={screenFor(t.id)} />
       ))}
@@ -109,10 +139,11 @@ function Main() {
 export function RootNavigator() {
   const touched = useIdleLock();
   useSyncSchedule();
+  useShellLive();
   return (
     <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { touched(); return false; }}>
     <NavigationContainer ref={navRef}>
-      <Stack.Navigator initialRouteName="S-01" screenOptions={{ headerShown: false, animation: 'fade' }}>
+      <Stack.Navigator initialRouteName="S-01" screenOptions={{ headerShown: false, animation: 'none' }}>
         <Stack.Screen name="Main" component={Main} options={{ gestureEnabled: false }} />
         {routes.filter((r) => r.frame !== 'tab').map((r) => (
           <Stack.Screen key={r.id} name={r.id} component={screenFor(r.id)} />

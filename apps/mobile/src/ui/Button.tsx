@@ -12,7 +12,7 @@ export function Button({ label, onPress, kind = 'primary', disabled, busy, tall 
   const fg = soft ? (off ? c.muted : soft[1]!) : kind === 'primary' ? (off ? c.muted : '#FFFFFF') : kind === 'danger' ? '#FFFFFF' : c.text;
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off }} disabled={off} onPress={onPress}
-      style={{ minHeight: tall ? 56 : 48, borderRadius: 14, backgroundColor: bg, borderWidth: kind === 'secondary' ? 2 : 0, borderColor: c.inputBorder, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }}>
+      style={({ pressed }) => ({ minHeight: tall ? 56 : 48, borderRadius: 14, backgroundColor: bg, borderWidth: kind === 'secondary' ? 2 : 0, borderColor: c.inputBorder, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, opacity: pressed && !off ? 0.72 : 1 })}>
       {busy ? <ActivityIndicator color={fg} /> : null}
       <AppText size={17} weight={700} color={fg}>{label}</AppText>
     </Pressable>

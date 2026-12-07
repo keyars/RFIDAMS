@@ -98,7 +98,7 @@ describe('Chainway driver', () => {
 
   it('stops listening when disposed', () => {
     const f = fake(); const r = new ChainwayReader(f.native, f.events);
-    expect(f.listeners()).toBe(5);
+    expect(f.listeners()).toBe(7);
     r.dispose();
     expect(f.listeners()).toBe(0);
   });
@@ -178,7 +178,7 @@ describe('scan controller: trigger, tags and sound events', () => {
     await c.detach();
     expect(session.counts().found).toBe(2); // saved before release
     expect(f.calls.slice(-2)).toEqual(['stop', 'revoke audit:S']);
-    expect(f.listeners()).toBe(5); // driver keeps its native listeners; the controller's own are gone
+    expect(f.listeners()).toBe(7); // driver keeps its native listeners; the controller's own are gone
     f.emit('hardware_gun_trigger', { action: 'DOWN' }); await tick();
     expect(c.isReading).toBe(false);
   });

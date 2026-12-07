@@ -36,7 +36,7 @@ export function DataCard({ card, onPress }: { card: CardModel; onPress: () => vo
   const { c } = useTheme();
   const look = CARD_LOOK[card.id];
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={{ width: '48.5%', minHeight: 104, padding: 12, borderRadius: 16, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, gap: 6 }}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ width: '48%', minHeight: 104, padding: 12, borderRadius: 16, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, gap: 6 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <AppText size={13} weight={600} color={c.muted} style={{ flexShrink: 1 }}>{card.label}</AppText>
         <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: look.tint, alignItems: 'center', justifyContent: 'center' }}>
@@ -177,9 +177,9 @@ export function ListRows({ rows, onPress }: { rows: ListRow[]; onPress: (r: List
 export type Quick = { id: string; name: string; hex: string; tint: string; text: string; icon: string };
 export function QuickGrid({ items, onPress }: { items: Quick[]; onPress: (q: Quick) => void }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 10, justifyContent: 'space-between' }}>
       {items.map((q) => (
-        <Pressable key={q.id} accessibilityRole="button" onPress={() => onPress(q)} style={{ width: '48.5%', height: 64, paddingHorizontal: 12, borderRadius: 16, backgroundColor: q.tint, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable key={q.id} accessibilityRole="button" onPress={() => onPress(q)} style={{ width: '48%', height: 64, paddingHorizontal: 12, borderRadius: 16, backgroundColor: q.tint, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: q.hex, alignItems: 'center', justifyContent: 'center' }}>
             <Svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><Path d={q.icon} /></Svg>
           </View>

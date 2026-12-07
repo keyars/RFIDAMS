@@ -89,6 +89,11 @@ export const MIGRATIONS: string[][] = [
     'CREATE TABLE IF NOT EXISTS find_notes (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, location_id TEXT, kind TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL)',
     'CREATE INDEX IF NOT EXISTS ix_find_notes_asset ON find_notes (asset_id, created_at)',
   ],
+  // M9 Sync: conflicts surfaced on SY-03 when the server answers 409 for an offline upload.
+  [
+    "CREATE TABLE IF NOT EXISTS sync_conflicts (id TEXT PRIMARY KEY NOT NULL, outbox_id TEXT, kind TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, label TEXT NOT NULL, mine_json TEXT NOT NULL, server_reason TEXT NOT NULL, server_json TEXT, status TEXT NOT NULL DEFAULT 'open', resolution TEXT, created_at INTEGER NOT NULL, resolved_at INTEGER)",
+    'CREATE INDEX IF NOT EXISTS ix_sync_conflicts_status ON sync_conflicts (status, created_at)',
+  ],
 ];
 
 /** Tables whose rows come from a server stream, and the columns copied out of each server row (snake_case, as sent). */
