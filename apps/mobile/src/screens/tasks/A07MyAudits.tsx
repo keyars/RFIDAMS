@@ -8,6 +8,8 @@ import { EmptyState } from '../../ui/EmptyState';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useSync } from '../../sync/syncStore';
 import { syncBranch } from '../../sync/engine';
+import { openDb } from '../../data/db/open';
+import { deleteUnfinishedAudit } from '../../scan/sessions';
 import { flushOutbox } from '../../outbox/outbox';
 import { requireScanner } from '../../reader';
 import { useLocal } from '../../inventory/hooks';
@@ -61,6 +63,24 @@ export function A07MyAudits() {
     } finally { setRefreshing(false); }
   };
 
+  const confirmDelete = (a: MyAudit) => {
+    if (!a.localId) return;
+    Alert.alert(
+      'Delete unfinished audit?',
+      `Permanently delete the unfinished audit for ${a.place}? All unsent scans for this session will be removed.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void openDb().then((db) => deleteUnfinishedAudit(db, a.localId!)).then(() => list.reload());
+          },
+        },
+      ],
+    );
+  };
+
   const card = ({ item: a }: { item: MyAudit }) => {
     const l = look(a);
     return (
@@ -77,10 +97,25 @@ export function A07MyAudits() {
               <AppText size={14} color={c.dangerText}>{a.reviewer ? <AppText size={14} weight={800} color={c.dangerText}>{a.reviewer}: </AppText> : null}{a.comment}</AppText>
             </View>
           ) : null}
-          {a.status === 'on_hold' && a.localId ? <View style={{ alignSelf: 'flex-start' }}><Button label="Open report" color="#CA8A04" tall={false} onPress={() => openLocal(a)} /></View> : null}
+          {a.status === 'on_hold' && a.localId ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}><Button label="Open report" color="#CA8A04" tall={false} onPress={() => openLocal(a)} /></View>
+              <View style={{ flex: 1 }}><Button label="Delete" kind="dangerSoft" tall={false} onPress={() => confirmDelete(a)} /></View>
+            </View>
+          ) : null}
           {a.status === 'on_hold' && !a.localId ? <AppText size={12} color={c.muted}>The report is on {a.deviceName ?? 'another handheld'}.</AppText> : null}
-          {a.status === 'in_progress' && a.localId ? <View style={{ alignSelf: 'flex-start' }}><Button label="Continue audit" color="#16A34A" tall={false} onPress={() => { if (requireScanner()) openLocal(a); }} /></View> : null}
-          {(a.status === 'sending' || a.status === 'failed') && a.localId ? <View style={{ alignSelf: 'flex-start' }}><Button label="Open" kind="secondary" tall={false} onPress={() => openLocal(a)} /></View> : null}
+          {a.status === 'in_progress' && a.localId ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}><Button label="Continue audit" color="#16A34A" tall={false} onPress={() => { if (requireScanner()) openLocal(a); }} /></View>
+              <View style={{ flex: 1 }}><Button label="Delete" kind="dangerSoft" tall={false} onPress={() => confirmDelete(a)} /></View>
+            </View>
+          ) : null}
+          {(a.status === 'sending' || a.status === 'failed') && a.localId ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}><Button label="Open" kind="secondary" tall={false} onPress={() => openLocal(a)} /></View>
+              <View style={{ flex: 1 }}><Button label="Delete" kind="dangerSoft" tall={false} onPress={() => confirmDelete(a)} /></View>
+            </View>
+          ) : null}
           {a.status === 'rejected' && a.canReAudit && a.taskId ? <View style={{ alignSelf: 'flex-start' }}><Button label="Start re-audit" kind="danger" tall={false} onPress={() => reAudit(a)} /></View> : null}
         </View>
       </View>

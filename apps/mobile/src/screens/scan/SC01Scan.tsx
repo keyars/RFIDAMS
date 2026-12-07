@@ -13,8 +13,7 @@ import { int } from '../../dashboard/format';
 import { useScanChoice, type Purpose } from '../../scan/choice';
 import type { Place } from '../../scan/places';
 import { openDb } from '../../data/db/open';
-import { sqlLookup } from '../../scan/lookup';
-import { scanLocationTag } from '../../scan/locationTag';
+import { scanLocationQr } from '../../scan/locationTag';
 import { PlaceRadio, SectionTitle, ToolButton } from './parts';
 import { usePlaces } from './usePlaces';
 
@@ -39,12 +38,22 @@ export function SC01Scan() {
   // The purpose the person may use: keep their choice, else the first one allowed.
   const purpose: Purpose = can(choice.purpose) ? choice.purpose : can('audit') ? 'audit' : can('assign') ? 'assign' : choice.purpose;
 
-  // The three rows: the chosen place first (when it came from SC-02), then task places, then recent.
+  // The three rows: the chosen place first (when it came from SC-02), then task places, then recent, then branch locations.
   const list: Place[] = useMemo(() => {
     const out: Place[] = [];
     const add = (p: Place | null | undefined) => { if (p && !out.some((x) => x.id === p.id)) out.push(p); };
     if (choice.locationId) add(places.place(choice.locationId));
     places.tasks.forEach(add); places.recent.forEach(add);
+    if (out.length < 3 && places.tree.length > 0) {
+      const flat: typeof places.tree = [];
+      const walk = (nodes: typeof places.tree) => { for (const n of nodes) { flat.push(n); if (n.children.length) walk(n.children); } };
+      walk(places.tree);
+      flat.sort((a, b) => Number(b.downloaded || b.keptByTask) - Number(a.downloaded || a.keptByTask) || b.assets - a.assets);
+      for (const n of flat) {
+        if (out.length >= 3) break;
+        add(places.place(n.id));
+      }
+    }
     return out.slice(0, 3);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choice.locationId, places.tasks, places.recent, places.tree]);
@@ -75,13 +84,19 @@ export function SC01Scan() {
     if (!requireScanner() || finding) return;
     setFinding(true);
     try {
-      const r = await scanLocationTag(reader, await sqlLookup(await openDb()));
+      const r = await scanLocationQr(reader, await openDb());
       if ('locationId' in r) {
         const p = places.place(r.locationId);
         if (p) choice.set({ locationId: p.id, taskId: p.taskId, chosenBy: 'location_tag_scan' });
-        else Alert.alert('Place not on this handheld', 'That location tag belongs to a place this handheld has not downloaded.');
+        else Alert.alert('Place not on this handheld', 'That location QR belongs to a place this handheld has not downloaded.');
+      } else if (r.error === 'not_found') {
+        Alert.alert('Location not found', `QR code "${r.raw ?? ''}" did not match any location in this branch.`);
+      } else {
+        Alert.alert(
+          r.error === 'timeout' ? 'No QR code scanned' : r.error === 'busy' ? 'Scanner is busy' : 'Could not scan QR',
+          r.error === 'timeout' ? 'Aim the red laser at the location QR code and try again.' : 'Try again in a moment.',
+        );
       }
-      else Alert.alert(r.error === 'timeout' ? 'No location tag read' : r.error === 'busy' ? 'Scanner is busy' : 'Could not read', r.error === 'timeout' ? 'Pull the trigger near the location tag and try again.' : 'Try again in a moment.');
     } finally { setFinding(false); }
   };
 
@@ -117,7 +132,7 @@ export function SC01Scan() {
         ) : null}
         <Pressable accessibilityRole="button" onPress={byTag} disabled={finding} style={{ minHeight: 52, borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: c.inputBorder, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           {finding ? <ActivityIndicator color={c.successText} /> : <Icon name="scan" size={18} color={c.successText} />}
-          <AppText size={15} weight={800} color={c.successText}>{finding ? 'Pull the trigger at the location tag…' : 'Or scan the location tag'}</AppText>
+          <AppText size={15} weight={800} color={c.successText}>{finding ? 'Aim laser at location QR code…' : 'Or scan location QR code'}</AppText>
         </Pressable>
 
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: !selected || noRights || !!(selected && busy[selected.id]) }} disabled={!selected || noRights} onPress={next}

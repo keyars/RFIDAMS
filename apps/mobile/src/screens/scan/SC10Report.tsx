@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import { deleteUnfinishedAudit } from '../../scan/sessions';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { Icon } from '../../ui/Icon';
@@ -139,6 +140,27 @@ export function SC10Report() {
             <TextInput value={noteText} onChangeText={(t) => setNote(t.slice(0, 1000))} onEndEditing={() => void session.setNote(noteText)} placeholder="Note for the reviewer (optional)…" placeholderTextColor={c.faint} multiline maxLength={1000} accessibilityLabel="Note for the reviewer" style={{ minHeight: 88, borderRadius: 14, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card, padding: 14, fontSize: 16, color: c.text, textAlignVertical: 'top' }} />
             {noteText.length >= 900 ? <AppText size={13} color={c.muted} style={{ textAlign: 'right' }}>{noteText.length} / 1000</AppText> : null}
             <Pressable accessibilityRole="button" onPress={() => void back()} style={{ minHeight: 44, justifyContent: 'center' }}><AppText weight={800} color={c.primary}>‹ Back to the audit (keep scanning or change decisions)</AppText></Pressable>
+            <Button
+              label="Delete unfinished audit"
+              kind="dangerSoft"
+              tall={false}
+              onPress={() => {
+                Alert.alert(
+                  'Delete unfinished audit?',
+                  `Permanently delete this unfinished audit for ${session.locationName}? All unsaved scans for this session will be removed.`,
+                  [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Delete audit',
+                      style: 'destructive',
+                      onPress: () => {
+                        void openDb().then((db) => deleteUnfinishedAudit(db, session.id)).then(() => go('D-01'));
+                      },
+                    },
+                  ],
+                );
+              }}
+            />
           </>
         ) : (
           <View style={{ gap: 10 }}>

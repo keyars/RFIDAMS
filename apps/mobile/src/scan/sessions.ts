@@ -1,4 +1,7 @@
+import { handheldCall } from '../api/client';
 import type { Db } from '../data/db/types';
+import { useDevice } from '../device/deviceStore';
+import { refreshCounts } from '../outbox/outbox';
 
 /** An audit kept on this handheld that is not finished with: shown under "My audits" and blocking sign-out. */
 export type KeptAudit = { id: string; locationName: string; status: 'scanning' | 'paused' | 'on_hold' | 'queued' | 'failed'; startedAt: number; pending: number; reason: string };
@@ -21,4 +24,31 @@ export async function keptAudits(db: Db): Promise<KeptAudit[]> {
 /** True while an audit exists that the person must finish or send before signing out or switching branch. */
 export async function blockingAudit(db: Db): Promise<KeptAudit | null> {
   return (await keptAudits(db))[0] ?? null;
+}
+
+/**
+ * Deletes an unfinished local audit session (and any queued outbox upload for it).
+ * If a server session was already created, best-effort abandons it on the server too.
+ */
+export async function deleteUnfinishedAudit(db: Db, sessionId: string): Promise<void> {
+  const row = (await db.all<{ server_id: string | null }>(
+    'SELECT server_id FROM scan_sessions WHERE id = ?',
+    [sessionId],
+  ))[0];
+  const d = useDevice.getState();
+  if (row?.server_id && d.server && d.deviceId && d.token) {
+    const q = d.workingBranch?.id ? `?branch=${encodeURIComponent(d.workingBranch.id)}` : '';
+    await handheldCall('POST', `audit-sessions/${row.server_id}/abandon${q}`, {
+      server: d.server,
+      deviceId: d.deviceId,
+      token: d.token,
+      body: {},
+    }).catch(() => {});
+  }
+  await db.transaction(async (tx) => {
+    await tx.run("DELETE FROM outbox WHERE kind = 'scan_session' AND entity_id = ?", [sessionId]);
+    await tx.run('DELETE FROM scan_reads WHERE session_id = ?', [sessionId]);
+    await tx.run('DELETE FROM scan_sessions WHERE id = ?', [sessionId]);
+  });
+  await refreshCounts(db);
 }
