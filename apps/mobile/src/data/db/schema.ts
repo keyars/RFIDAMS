@@ -81,6 +81,14 @@ export const MIGRATIONS: string[][] = [
     "CREATE TABLE IF NOT EXISTS tag_run_items (run_id TEXT NOT NULL, asset_id TEXT NOT NULL, sequence INTEGER NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, place TEXT, path TEXT, barcode TEXT, qr TEXT, planned_epc TEXT, print_batch_item_id TEXT, needed_tag_type_id TEXT, needed_tag_type_name TEXT, needed_tag_type_prefixes TEXT, state TEXT NOT NULL DEFAULT 'pending', epc TEXT, problem_kind TEXT, reason TEXT, note TEXT, updated_at INTEGER, sent INTEGER NOT NULL DEFAULT 0, outbox_id TEXT, PRIMARY KEY (run_id, asset_id))",
     'CREATE INDEX IF NOT EXISTS ix_tag_run_items_run ON tag_run_items (run_id, state, sequence)',
   ],
+  // M6 Find missing & Transfers: cached transfer details, persistent transfer scans, and local find-search notes.
+  [
+    'CREATE TABLE IF NOT EXISTS transfer_cache (transfer_id TEXT PRIMARY KEY NOT NULL, branch_id TEXT NOT NULL, direction TEXT NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL, items_json TEXT NOT NULL, fetched_at INTEGER NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS ix_transfer_cache_branch ON transfer_cache (branch_id, direction)',
+    'CREATE TABLE IF NOT EXISTS transfer_scans (transfer_id TEXT NOT NULL, mode TEXT NOT NULL, asset_id TEXT NOT NULL, epc TEXT, kind TEXT NOT NULL, damaged INTEGER NOT NULL DEFAULT 0, scanned_at INTEGER NOT NULL, PRIMARY KEY (transfer_id, mode, asset_id))',
+    'CREATE TABLE IF NOT EXISTS find_notes (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, location_id TEXT, kind TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS ix_find_notes_asset ON find_notes (asset_id, created_at)',
+  ],
 ];
 
 /** Tables whose rows come from a server stream, and the columns copied out of each server row (snake_case, as sent). */

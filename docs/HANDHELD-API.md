@@ -212,3 +212,11 @@ Migration `0059_tagging_runs.sql` freezes each tagging job's asset list in `app.
 - `POST /api/handheld/tags/move { epc, toAssetId, reason, jobId?, clientOpId? }` — moves an active tag off another in-scope asset onto `toAssetId` (re-opening completed jobs that held the old asset).
 
 Web: `GET /api/tags/tagging-jobs`, `GET /api/tags/tagging-jobs/:id` (with paginated per-asset list and assignable branch users/devices), `PATCH /api/tags/tagging-jobs/:id` (assign user/device, due date), `POST /api/tags/tagging-jobs/:id/cancel`, and `PATCH /api/tags/tag-types/:id/prefixes`.
+
+## 14. M6 Find missing & Transfers
+
+- `POST /api/handheld/missing/:assetId/recover { recoveryMethod: 'signal_finder'|'barcode'|'visual', locationId?, moveToLocation?, condition?: 'good'|'damaged', note?, rssi?, clientOpId? }` — recovers an open missing case, optionally moves the asset to `locationId`, flags `damaged` condition, records a sighting, and is idempotent on `clientOpId`.
+- `POST /api/handheld/missing/:assetId/not-found { locationId?, note, clientOpId? }` — records a `"not found here"` search attempt in `asset_history` and `activity_log` without closing the missing case; idempotent on `clientOpId`.
+- `GET /api/handheld/transfers?branch=` — returns transfers for the working branch (`direction`: `out` for approved outgoing, `in` for `in_transit` / `partially_received` incoming, `done` for recent received/cancelled) with enriched item details (`assetId`, `barcode`, `locationName`, `categoryName`, `result`).
+- `GET /api/handheld/transfers/:id?branch=` — returns one transfer and its items for `TR-02` / `TR-03`.
+- `POST /api/handheld/transfers/:id/dispatch` & `POST /api/handheld/transfers/:id/receive` — accept `epcs` and/or `assetIds` (and `damagedEpcs` / `damagedAssetIds` on receive), respect `?branch=`, allow completing remaining items on `partially_received` transfers, and are idempotent on `clientOpId`.

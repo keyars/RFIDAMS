@@ -18,7 +18,7 @@ export type IssuePayload = { assetId: string; assetCode: string; type: string; n
 export type ScanPayload = { sessionId: string; progress: Progress; power?: number | null; readMode?: string | null; chosenBy?: string };
 /** A plain call to the server (move, check-out, check-in, tag replace, sighting) with the undo for what the phone showed straight away. */
 export type OpPayload = { label: string; path: string; body: unknown; snap: Snapshot | null };
-export const OP_KINDS = ['asset_move', 'checkout', 'checkin', 'tag_replace', 'sighting'] as const;
+export const OP_KINDS = ['asset_move', 'checkout', 'checkin', 'tag_replace', 'sighting', 'find_recover', 'find_not_found', 'transfer_dispatch', 'transfer_receive'] as const;
 export type OpKind = (typeof OP_KINDS)[number];
 export const TAG_KINDS = ['tag_job_create', 'tag_bind', 'tag_skip', 'tag_problem', 'tag_reset', 'tag_move', 'tag_finish'] as const;
 export type TagOutboxKind = (typeof TAG_KINDS)[number];
@@ -103,7 +103,10 @@ export function flushOutbox(): Promise<void> {
         }
         if ((OP_KINDS as readonly string[]).includes(row.kind)) {
           const p = JSON.parse(row.payload) as OpPayload;
-          await call('POST', p.path, p.body);
+          const body = p.body && typeof p.body === 'object' && !Array.isArray(p.body)
+            ? { ...(p.body as Record<string, unknown>), clientOpId: (p.body as Record<string, unknown>).clientOpId ?? row.id }
+            : p.body;
+          await call('POST', p.path, body);
         }
         if ((TAG_KINDS as readonly string[]).includes(row.kind)) {
           const p = JSON.parse(row.payload) as TagOutboxPayload;

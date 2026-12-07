@@ -6,6 +6,7 @@ import { checkIn, checkOut, clearanceItems, findEmployee } from '../lib/checkout
 import { assertNoAuditFreeze, assertNotLocked, logOps, moveAsset, requireLookup } from '../lib/operations-engine.js';
 import { actorOf, idParam, parse, tenant } from '../lib/operations-http.js';
 import { elevated, recordSightings } from '../lib/missing-engine.js';
+import { onceOp } from '../lib/tagging.js';
 import { createTransfer, dispatchTransfer, receiveTransfer, resolveEpcs, resolveTargets } from '../lib/transfers.js';
 import { requirePermission } from '../middleware/auth.js';
 import { requireHandheld } from '../middleware/handheld.js';
@@ -26,8 +27,23 @@ const scannedAt = z.string().datetime({ offset: true }).optional();
 /** Handheld clocks can run ahead; never record a time in the future. */
 export const scanTime = (v?: string) => new Date(Math.min(v ? Date.parse(v) : Date.now(), Date.now()));
 
-const dispatchSchema = z.object({ epcs, carrierNote: z.string().trim().max(200).optional(), scannedAt });
-const receiveSchema = z.object({ epcs, toLocationId: z.string().uuid('Choose where the assets arrived.'), damagedEpcs: z.array(epc).max(2000).optional(), scannedAt });
+const dispatchSchema = z.object({
+  epcs: someEpcs,
+  assetIds: ids,
+  carrierNote: z.string().trim().max(200).optional(),
+  clientOpId: z.string().uuid().optional(),
+  scannedAt,
+}).refine(needSome, { message: 'Scan at least one asset.' });
+
+const receiveSchema = z.object({
+  epcs: someEpcs,
+  assetIds: ids,
+  toLocationId: z.string().uuid('Choose where the assets arrived.'),
+  damagedEpcs: z.array(epc).max(2000).optional(),
+  damagedAssetIds: ids,
+  clientOpId: z.string().uuid().optional(),
+  scannedAt,
+}).refine(needSome, { message: 'Scan at least one asset.' });
 const requestSchema = z.object({
   toBranchId: z.string().uuid(),
   reasonCode: z.string().min(1).max(60),
@@ -52,39 +68,126 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
   const scan = [requireHandheld, requirePermission('transfer.scan_handheld')];
   const ask = [requireHandheld, requirePermission('transfer.request')];
 
+  const pickBranch = (auth: { scopeAll: boolean; branchIds: string[] }, deviceBranchId: string, q: unknown): string => {
+    const b = (q as { branch?: string } | undefined)?.branch;
+    if (b && z.string().uuid().safeParse(b).success) {
+      if (!auth.scopeAll && !auth.branchIds.includes(b)) throw new AuditHttpError(403, 'Branch is outside your scope.');
+      return b;
+    }
+    return deviceBranchId;
+  };
+
   app.get('/api/handheld/transfers', { preHandler: scan }, async (request) => {
     const auth = request.auth!;
     return withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
+      const branchId = pickBranch(auth, device.branch_id, request.query);
       const rows = (
-        await client.query<{ id: string; transfer_code: string; from_name: string; to_name: string; status: string; selection_mode: string; item_count: number; direction: string; to_branch_id: string }>(
-          `SELECT t.id, t.transfer_code, bf.name AS from_name, bt.name AS to_name, t.status::text, t.selection_mode, t.item_count, t.to_branch_id,
-                  CASE WHEN t.status = 'approved' THEN 'out' ELSE 'in' END AS direction
+        await client.query<{
+          id: string; transfer_code: string; from_name: string; to_name: string; from_branch_id: string; to_branch_id: string;
+          to_location_id: string | null; status: string; selection_mode: string; item_count: number; needed_by: string | null;
+          carrier_note: string | null; direction: string; updated_at: Date;
+        }>(
+          `SELECT t.id, t.transfer_code, bf.name AS from_name, bt.name AS to_name, t.from_branch_id, t.to_branch_id,
+                  t.to_location_id, t.status::text, t.selection_mode, t.item_count, t.needed_by::text, t.carrier_note, t.updated_at,
+                  CASE
+                    WHEN t.status = 'approved' AND t.from_branch_id = $1 THEN 'out'
+                    WHEN t.status IN ('in_transit', 'partially_received') AND t.to_branch_id = $1 THEN 'in'
+                    ELSE 'done'
+                  END AS direction
              FROM app.transfers t
              JOIN app.branches bf ON bf.id = t.from_branch_id
              JOIN app.branches bt ON bt.id = t.to_branch_id
-            WHERE (t.status = 'approved' AND t.from_branch_id = $1) OR (t.status = 'in_transit' AND t.to_branch_id = $1)
-            ORDER BY t.created_at LIMIT 100`,
-          [device.branch_id],
+            WHERE (t.status = 'approved' AND t.from_branch_id = $1)
+               OR (t.status IN ('in_transit', 'partially_received') AND t.to_branch_id = $1)
+               OR (t.status IN ('received', 'cancelled') AND (t.from_branch_id = $1 OR t.to_branch_id = $1) AND t.updated_at > now() - interval '14 days')
+            ORDER BY CASE WHEN t.status IN ('approved', 'in_transit', 'partially_received') THEN 0 ELSE 1 END, t.needed_by NULLS LAST, t.created_at DESC
+            LIMIT 100`,
+          [branchId],
         )
       ).rows;
-      const items = (
+      const idsList = rows.map((r) => r.id);
+      const items = idsList.length === 0 ? [] : (
         await elevated(client, () =>
-          client.query<{ transfer_id: string; asset_code: string; name: string; epc: string | null }>(
-            `SELECT i.transfer_id, a.asset_code, a.name, g.epc
-               FROM app.transfer_items i JOIN app.assets a ON a.id = i.asset_id
+          client.query<{
+            transfer_id: string; asset_id: string; asset_code: string; name: string; epc: string | null; barcode_value: string | null;
+            location_name: string | null; category_name: string | null; is_open: boolean; dispatched: boolean; received: boolean; result: string | null;
+          }>(
+            `SELECT i.transfer_id, a.id AS asset_id, a.asset_code, a.name, g.epc, a.barcode_value,
+                    l.name AS location_name, c.name AS category_name, i.is_open, i.dispatched, i.received, i.result::text
+               FROM app.transfer_items i
+               JOIN app.assets a ON a.id = i.asset_id
                LEFT JOIN app.asset_tags g ON g.asset_id = a.id AND g.state = 'active'
-              WHERE i.transfer_id = ANY($1::uuid[]) AND i.is_open ORDER BY a.asset_code`,
-            [rows.map((r) => r.id)],
+               LEFT JOIN app.locations l ON l.id = a.location_id
+               LEFT JOIN app.categories c ON c.id = a.category_id
+              WHERE i.transfer_id = ANY($1::uuid[])
+              ORDER BY a.asset_code`,
+            [idsList],
           ),
         )
       ).rows;
       return {
         transfers: rows.map((r) => ({
-          id: r.id, code: r.transfer_code, from: r.from_name, to: r.to_name, toBranchId: r.to_branch_id, status: r.status, direction: r.direction,
-          selectionMode: r.selection_mode, assetCount: r.item_count,
-          items: items.filter((i) => i.transfer_id === r.id).map((i) => ({ code: i.asset_code, name: i.name, epc: i.epc })),
+          id: r.id, code: r.transfer_code, from: r.from_name, to: r.to_name, fromBranchId: r.from_branch_id, toBranchId: r.to_branch_id,
+          toLocationId: r.to_location_id, status: r.status, direction: r.direction, selectionMode: r.selection_mode,
+          assetCount: r.item_count, neededBy: r.needed_by, carrierNote: r.carrier_note,
+          items: items
+            .filter((i) => i.transfer_id === r.id && (r.direction === 'done' || i.is_open))
+            .map((i) => ({
+              assetId: i.asset_id, code: i.asset_code, name: i.name, epc: i.epc, barcode: i.barcode_value,
+              locationName: i.location_name, categoryName: i.category_name, dispatched: i.dispatched, received: i.received, result: i.result,
+            })),
         })),
+      };
+    });
+  });
+
+  app.get('/api/handheld/transfers/:id', { preHandler: scan }, async (request) => {
+    const auth = request.auth!;
+    const id = idParam(request.params);
+    return withTenantContext(tenant(auth), async (client) => {
+      const device = await requireDevice(client, auth, request);
+      const branchId = pickBranch(auth, device.branch_id, request.query);
+      const r = (
+        await client.query<{
+          id: string; transfer_code: string; from_name: string; to_name: string; from_branch_id: string; to_branch_id: string;
+          to_location_id: string | null; status: string; selection_mode: string; item_count: number; needed_by: string | null; carrier_note: string | null;
+        }>(
+          `SELECT t.id, t.transfer_code, bf.name AS from_name, bt.name AS to_name, t.from_branch_id, t.to_branch_id,
+                  t.to_location_id, t.status::text, t.selection_mode, t.item_count, t.needed_by::text, t.carrier_note
+             FROM app.transfers t JOIN app.branches bf ON bf.id = t.from_branch_id JOIN app.branches bt ON bt.id = t.to_branch_id
+            WHERE t.id = $1 AND (t.from_branch_id = $2 OR t.to_branch_id = $2)`,
+          [id, branchId],
+        )
+      ).rows[0];
+      if (!r) throw new AuditHttpError(404, 'Transfer not found in your working branch.');
+      const items = (
+        await elevated(client, () =>
+          client.query<{
+            asset_id: string; asset_code: string; name: string; epc: string | null; barcode_value: string | null;
+            location_name: string | null; category_name: string | null; is_open: boolean; dispatched: boolean; received: boolean; result: string | null;
+          }>(
+            `SELECT a.id AS asset_id, a.asset_code, a.name, g.epc, a.barcode_value, l.name AS location_name, c.name AS category_name,
+                    i.is_open, i.dispatched, i.received, i.result::text
+               FROM app.transfer_items i JOIN app.assets a ON a.id = i.asset_id
+               LEFT JOIN app.asset_tags g ON g.asset_id = a.id AND g.state = 'active'
+               LEFT JOIN app.locations l ON l.id = a.location_id LEFT JOIN app.categories c ON c.id = a.category_id
+              WHERE i.transfer_id = $1 ORDER BY a.asset_code`,
+            [id],
+          ),
+        )
+      ).rows;
+      const direction = r.status === 'approved' && r.from_branch_id === branchId ? 'out' : ['in_transit', 'partially_received'].includes(r.status) && r.to_branch_id === branchId ? 'in' : 'done';
+      return {
+        transfer: {
+          id: r.id, code: r.transfer_code, from: r.from_name, to: r.to_name, fromBranchId: r.from_branch_id, toBranchId: r.to_branch_id,
+          toLocationId: r.to_location_id, status: r.status, direction, selectionMode: r.selection_mode, assetCount: r.item_count,
+          neededBy: r.needed_by, carrierNote: r.carrier_note,
+          items: items.filter((i) => direction === 'done' || i.is_open).map((i) => ({
+            assetId: i.asset_id, code: i.asset_code, name: i.name, epc: i.epc, barcode: i.barcode_value,
+            locationName: i.location_name, categoryName: i.category_name, dispatched: i.dispatched, received: i.received, result: i.result,
+          })),
+        },
       };
     });
   });
@@ -94,6 +197,7 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     const body = parse(requestSchema, request.body);
     const out = await withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
+      const branchId = pickBranch(auth, device.branch_id, request.query);
       let assetIds: string[] = [];
       if (body.epcs.length > 0) {
         const found = await resolveEpcs(client, body.epcs);
@@ -101,7 +205,7 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
         assetIds = found.assets.map((a) => a.id);
       }
       return createTransfer(client, actorOf(auth, request.ip), {
-        fromBranchId: device.branch_id,
+        fromBranchId: branchId,
         toBranchId: body.toBranchId,
         reasonCode: body.reasonCode,
         selectionMode: assetIds.length > 0 ? 'register' : 'on_handheld',
@@ -119,7 +223,12 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     const body = parse(dispatchSchema, request.body);
     return withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
-      return dispatchTransfer(client, actorOf(auth, request.ip), id, { device, epcs: body.epcs, carrierNote: body.carrierNote, at: scanTime(body.scannedAt) });
+      const workingBranchId = pickBranch(auth, device.branch_id, request.query);
+      return onceOp(client, auth.companyId, body.clientOpId, 'transfer_dispatch', () =>
+        dispatchTransfer(client, actorOf(auth, request.ip), id, {
+          device, workingBranchId, epcs: body.epcs, assetIds: body.assetIds, carrierNote: body.carrierNote, at: scanTime(body.scannedAt),
+        }),
+      );
     });
   });
 
@@ -129,7 +238,13 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     const body = parse(receiveSchema, request.body);
     return withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
-      return receiveTransfer(client, actorOf(auth, request.ip), id, { device, epcs: body.epcs, toLocationId: body.toLocationId, damagedEpcs: body.damagedEpcs, at: scanTime(body.scannedAt) });
+      const workingBranchId = pickBranch(auth, device.branch_id, request.query);
+      return onceOp(client, auth.companyId, body.clientOpId, 'transfer_receive', () =>
+        receiveTransfer(client, actorOf(auth, request.ip), id, {
+          device, workingBranchId, epcs: body.epcs, assetIds: body.assetIds, toLocationId: body.toLocationId,
+          damagedEpcs: body.damagedEpcs, damagedAssetIds: body.damagedAssetIds, at: scanTime(body.scannedAt),
+        }),
+      );
     });
   });
 

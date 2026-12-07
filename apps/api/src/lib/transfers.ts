@@ -210,6 +210,8 @@ export async function resolveTargets(client: PoolClient, epcs: string[] = [], as
 export interface ScanInput {
   device: { id: string; branch_id: string };
   epcs: string[];
+  assetIds?: string[];
+  workingBranchId?: string;
   at: Date;
 }
 
@@ -219,8 +221,9 @@ export async function dispatchTransfer(client: PoolClient, actor: ActorContext, 
     return { status: t.status, repeated: true, sent: 0, notSent: [] as string[], unknown: [] as string[] };
   }
   expectStatus(t, ['approved']);
-  if (input.device.branch_id !== t.from_branch_id) throw new AuditHttpError(403, `Scan this transfer out at ${t.from_name}.`);
-  const { assets, unknown } = await resolveEpcs(client, input.epcs);
+  const branchId = input.workingBranchId ?? input.device.branch_id;
+  if (branchId !== t.from_branch_id) throw new AuditHttpError(403, `Scan this transfer out at ${t.from_name}.`);
+  const { assets, unknown } = await resolveTargets(client, input.epcs, input.assetIds ?? []);
 
   return elevated(client, async () => {
     const lines = (
@@ -294,15 +297,17 @@ async function watchDiscrepancies(client: PoolClient, actor: ActorContext, add: 
   );
 }
 
-export async function receiveTransfer(client: PoolClient, actor: ActorContext, id: string, input: ScanInput & { toLocationId: string; damagedEpcs?: string[] }) {
+export async function receiveTransfer(client: PoolClient, actor: ActorContext, id: string, input: ScanInput & { toLocationId: string; damagedEpcs?: string[]; damagedAssetIds?: string[] }) {
   const t = await loadTransfer(client, id, true);
-  if (['received', 'partially_received'].includes(t.status) && t.receive_device_id === input.device.id) {
+  if (t.status === 'received' && t.receive_device_id === input.device.id) {
     return { status: t.status, repeated: true, received: 0, missing: [] as string[], extra: [] as string[], unknown: [] as string[] };
   }
-  expectStatus(t, ['in_transit']);
-  if (input.device.branch_id !== t.to_branch_id) throw new AuditHttpError(403, `Scan this transfer in at ${t.to_name}.`);
-  const { assets, unknown } = await resolveEpcs(client, input.epcs);
+  expectStatus(t, ['in_transit', 'partially_received']);
+  const branchId = input.workingBranchId ?? input.device.branch_id;
+  if (branchId !== t.to_branch_id) throw new AuditHttpError(403, `Scan this transfer in at ${t.to_name}.`);
+  const { assets, unknown } = await resolveTargets(client, input.epcs, input.assetIds ?? []);
   const damaged = new Set(input.damagedEpcs ?? []);
+  const damagedIds = new Set(input.damagedAssetIds ?? []);
 
   return elevated(client, async () => {
     const loc = await client.query(`SELECT 1 FROM app.locations WHERE id = $1 AND branch_id = $2 AND is_active = true`, [input.toLocationId, t.to_branch_id]);
@@ -321,10 +326,16 @@ export async function receiveTransfer(client: PoolClient, actor: ActorContext, i
     const missing = lines.filter((l) => !scanned.has(l.asset_id));
     const listedIds = new Set((await client.query<{ asset_id: string }>(`SELECT asset_id FROM app.transfer_items WHERE transfer_id = $1`, [id])).rows.map((r) => r.asset_id));
     const extra = assets.filter((a) => !listedIds.has(a.id));
-    if (arrived.length === 0 && extra.length === 0) throw new AuditHttpError(400, `No asset from ${t.transfer_code} was scanned.`);
+    if (arrived.length === 0 && extra.length === 0) {
+      if (t.status === 'partially_received' && t.receive_device_id === input.device.id && assets.length > 0 && assets.every((a) => listedIds.has(a.id))) {
+        return { status: t.status, repeated: true, received: 0, missing: [] as string[], extra: [] as string[], unknown: [] as string[] };
+      }
+      throw new AuditHttpError(400, `No asset from ${t.transfer_code} was scanned.`);
+    }
 
     for (const l of arrived) {
-      const isDamaged = damaged.has(scanned.get(l.asset_id)!.epc);
+      const hit = scanned.get(l.asset_id)!;
+      const isDamaged = (hit.epc ? damaged.has(hit.epc) : false) || damagedIds.has(l.asset_id);
       await client.query(
         `UPDATE app.transfer_items SET received = true, received_at = $3, result = $4::app.transfer_item_result, is_open = false WHERE transfer_id = $1 AND asset_id = $2`,
         [id, l.asset_id, input.at, isDamaged ? 'damaged' : 'received'],
@@ -361,7 +372,9 @@ export async function receiveTransfer(client: PoolClient, actor: ActorContext, i
     );
     await refreshCounts(client, id);
     await history(client, actor, arrived.map((a) => a.asset_id), 'transfer_received', { transfer: t.transfer_code, at: t.to_name }, { deviceId: input.device.id, at: input.at });
-    await recordSightings(client, actor, { device: input.device, locationId: input.toLocationId, source: 'move', reads: input.epcs.map((epc) => ({ epc, seenAt: input.at.toISOString() })), recover: true });
+    if (input.epcs.length > 0) {
+      await recordSightings(client, actor, { device: input.device, locationId: input.toLocationId, source: 'move', reads: input.epcs.map((epc) => ({ epc, seenAt: input.at.toISOString() })), recover: true });
+    }
 
     const recipients = [t.requested_by, ...(await roleUsers(client, 'Branch Manager', t.from_branch_id))];
     await notify(client, actor.companyId, 'transfer_received', recipients, `${t.transfer_code} ${status === 'received' ? 'received' : 'partly received'}`,

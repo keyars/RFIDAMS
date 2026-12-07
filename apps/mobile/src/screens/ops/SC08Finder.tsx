@@ -66,21 +66,31 @@ export function SC08Finder() {
   const ranked = useMemo(() => [...tagged].sort((a, b) => board.percent(b.epc, now) - board.percent(a.epc, now)), [tagged, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const wasFound = target ? found.has(target.id) : false;
 
-  const markFound = async () => {
+  const markFound = () => {
     if (!target) return;
-    if (!target.epc) { setMsg('This asset has no tag, so it cannot be recorded from here.'); return; }
-    try {
-      await submitSighting(await openDb(), { epc: target.epc, assetCode: target.code, locationId: target.locationId, rssi: preview === null ? percentToDbm(pct) : null });
-      setFound((cur) => new Set(cur).add(target.id)); setMsg(null);
-      setTargetId(null);
-    } catch (e) { setMsg(e instanceof Error ? e.message : 'Could not save.'); }
+    nav.navigate('F-03', {
+      assetId: target.id,
+      assetCode: target.code,
+      assetName: target.name,
+      homeLocationId: target.locationId,
+      homeLocationName: list.data?.place ?? null,
+      locationId: locationId ?? target.locationId,
+      rssi: preview === null && pct > 0 ? percentToDbm(pct) : null,
+      mode: 'found',
+      recoveryMethod: target.epc ? 'signal_finder' : 'visual',
+    });
   };
   const notHere = () => {
     if (!target) return;
-    setSkipped((cur) => new Set(cur).add(target.id));
-    const next = items.find((a) => a.id !== target.id && a.epc && !skipped.has(a.id));
-    if (assetId || !next) { nav.goBack(); return; }
-    setTargetId(next.id); setPreview(null);
+    nav.navigate('F-03', {
+      assetId: target.id,
+      assetCode: target.code,
+      assetName: target.name,
+      homeLocationId: target.locationId,
+      homeLocationName: list.data?.place ?? null,
+      locationId: locationId ?? target.locationId,
+      mode: 'not_found',
+    });
   };
 
   const tz = useSync((x) => x.settings?.company.timeZone) ?? 'UTC';
