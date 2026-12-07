@@ -3,8 +3,10 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { recordSightings } from '../lib/missing-engine.js';
+import { assetTagged, onceOp, recountJob } from '../lib/tagging.js';
 import { requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 import { requireHandheld } from '../middleware/handheld.js';
+import { holderOf } from './handheld-tagging.js';
 
 /**
  * Handheld-only tag binding API (Chainway app). The web admin never calls these.
@@ -16,7 +18,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const EPC_RE = /^[0-9A-F]{8,64}$/;
 
 export class HttpError extends Error {
-  constructor(public statusCode: number, message: string) {
+  constructor(public statusCode: number, message: string, public extra?: Record<string, unknown>) {
     super(message);
   }
 }
@@ -26,7 +28,7 @@ function tenant(auth: AuthSessionContext) {
 }
 
 function fail(reply: FastifyReply, err: unknown) {
-  if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message });
+  if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message, ...(err.extra ?? {}) });
   const pg = err as { code?: string; constraint?: string };
   if (pg.code === '23505') {
     if (pg.constraint?.includes('epc')) return reply.status(409).send({ error: 'This EPC is already active on another asset.' });
@@ -59,6 +61,8 @@ const bindSchema = z.object({
   method: z.enum(['batch_confirm', 'scan_to_bind', 'range_assign', 'guided_queue', 'write_in_field']).default('batch_confirm'),
   printBatchItemId: z.string().uuid().optional(),
   scanSessionId: z.string().uuid().optional(),
+  jobId: z.string().uuid().optional(),
+  clientOpId: z.string().uuid().optional(),
   locked: z.boolean().optional().default(false),
 });
 
@@ -68,8 +72,11 @@ const replaceSchema = bindSchema.extend({
 
 const problemSchema = z.object({
   assetId: z.string().uuid().optional(),
+  kind: z.enum(['already_used', 'wrong_type', 'weak_read', 'other_label', 'other']).optional(),
   reason: z.string().trim().min(2).max(200),
+  note: z.string().trim().max(500).optional(),
   skipped: z.boolean().optional().default(false),
+  clientOpId: z.string().uuid().optional(),
 });
 
 async function refreshJobAndBatch(client: PoolClient, batchId: string | null) {
@@ -232,51 +239,71 @@ export async function registerHandheldTagRoutes(app: FastifyInstance) {
           job_code: string;
           print_batch_id: string | null;
           batch_code: string | null;
+          scope_kind: string | null;
+          scope_label: string | null;
+          branch_id: string | null;
+          branch_name: string | null;
           method: string;
           target_count: number;
           done_count: number;
+          skipped_count: number;
+          problem_count: number;
           status: string;
           due_date: string | null;
         }>(
-          `SELECT j.id, j.job_code, j.print_batch_id, pb.batch_code, j.method::text, j.target_count, j.done_count,
+          `SELECT j.id, j.job_code, j.print_batch_id, pb.batch_code, j.scope_kind,
+                  COALESCE(j.scope_label, pb.scope_label, j.filter->>'scopeLabel') AS scope_label,
+                  COALESCE(j.branch_id, pb.branch_id) AS branch_id, b.name AS branch_name,
+                  j.method::text, j.target_count, j.done_count, j.skipped_count, j.problem_count,
                   j.status::text, j.due_date::text
              FROM app.tagging_jobs j
              LEFT JOIN app.print_batches pb ON pb.id = j.print_batch_id
+             LEFT JOIN app.branches b ON b.id = COALESCE(j.branch_id, pb.branch_id)
             WHERE j.status IN ('open', 'in_progress')
               AND (j.assigned_device_id IS NULL OR j.assigned_device_id = $1)
               AND (j.assigned_user_id IS NULL OR j.assigned_user_id = $2)
-              AND (pb.branch_id IS NULL OR pb.branch_id = $3)
+              AND COALESCE(j.branch_id, pb.branch_id) = $3
             ORDER BY j.due_date NULLS LAST, j.created_at ASC
             LIMIT 50`,
           [device.id, auth.userId, device.branch_id],
         );
-        const items = await client.query<{
-          job_id: string;
-          item_id: string;
-          sequence: number;
-          asset_id: string;
-          asset_code: string;
-          asset_name: string;
-          epc_planned: string | null;
-        }>(
-          `SELECT j.id AS job_id, i.id AS item_id, i.sequence, a.id AS asset_id, a.asset_code, a.name AS asset_name, i.epc_planned
-             FROM app.tagging_jobs j
-             JOIN app.print_batch_items i ON i.print_batch_id = j.print_batch_id
-             JOIN app.assets a ON a.id = i.asset_id
-            WHERE j.id = ANY($1::uuid[]) AND i.state = 'printed'
-            ORDER BY i.sequence
-            LIMIT 2000`,
-          [jobs.rows.map((j) => j.id)],
-        );
+        const jobIds = jobs.rows.map((j) => j.id);
+        const items = jobIds.length
+          ? await client.query<{
+              job_id: string;
+              item_id: string | null;
+              sequence: number;
+              asset_id: string;
+              asset_code: string;
+              asset_name: string;
+              epc_planned: string | null;
+            }>(
+              `SELECT ja.job_id, i.id AS item_id, ja.sequence, a.id AS asset_id, a.asset_code, a.name AS asset_name, i.epc_planned
+                 FROM app.tagging_job_assets ja
+                 JOIN app.assets a ON a.id = ja.asset_id
+                 LEFT JOIN app.print_batch_items i ON i.id = ja.print_batch_item_id AND i.state = 'printed'
+                WHERE ja.job_id = ANY($1::uuid[]) AND ja.state = 'pending'
+                ORDER BY ja.sequence
+                LIMIT 2000`,
+              [jobIds],
+            )
+          : { rows: [] };
         return {
           device: { id: device.id, name: device.name },
           jobs: jobs.rows.map((j) => ({
             id: j.id,
             code: j.job_code,
             batchCode: j.batch_code,
+            scopeKind: j.scope_kind,
+            scopeLabel: j.scope_label,
+            branchId: j.branch_id,
+            branchName: j.branch_name,
             method: j.method,
             targetCount: j.target_count,
             doneCount: j.done_count,
+            skippedCount: j.skipped_count,
+            problemCount: j.problem_count,
+            pendingCount: Math.max(0, j.target_count - j.done_count),
             status: j.status,
             dueDate: j.due_date,
             pending: items.rows
@@ -301,14 +328,33 @@ export async function registerHandheldTagRoutes(app: FastifyInstance) {
     const auth = request.auth!;
     const parsed = bindSchema.safeParse(request.body ?? {});
     if (!parsed.success) return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid bind request.' });
+    const d = parsed.data;
     try {
       const out = await withTenantContext(tenant(auth), async (client) => {
         const device = await requireDevice(client, auth, request);
-        const existing = (await client.query<{ epc: string }>(`SELECT upper(epc) AS epc FROM app.asset_tags WHERE asset_id = $1 AND state = 'active'`, [parsed.data.assetId])).rows[0];
-        // Sending the same bind twice (a retry after a lost answer) is a success, not a conflict
-        if (existing && existing.epc === parsed.data.epc) return { alreadyBound: true } as never;
-        if (existing) throw new HttpError(409, 'This asset already has an active tag. Use replace.');
-        return bindTag(client, auth, device, parsed.data, null);
+        return onceOp(client, auth.companyId, d.clientOpId, 'tag_bind', async () => {
+          const existing = (await client.query<{ epc: string }>(`SELECT upper(epc) AS epc FROM app.asset_tags WHERE asset_id = $1 AND state = 'active'`, [d.assetId])).rows[0];
+          // Sending the same bind twice (a retry after a lost answer) is a success, not a conflict
+          if (existing && existing.epc === d.epc) {
+            await assetTagged(client, d.assetId, { userId: auth.userId, deviceId: device.id, epc: d.epc });
+            return { alreadyBound: true };
+          }
+          if (existing) throw new HttpError(409, 'This asset already has an active tag. Use replace.');
+          const holder = await holderOf(client, d.epc);
+          if (holder && holder.assetId !== d.assetId) {
+            throw new HttpError(409, `This EPC is already active on ${holder.code} (${holder.name}).`, {
+              holder: { assetId: holder.assetId, code: holder.code, name: holder.name, place: holder.place },
+            });
+          }
+          const bound = await bindTag(client, auth, device, d, null);
+          await assetTagged(client, d.assetId, { userId: auth.userId, deviceId: device.id, epc: d.epc });
+          let job = null;
+          if (d.jobId) {
+            const j = (await client.query<{ id: string }>(`SELECT id FROM app.tagging_jobs WHERE id = $1 OR client_job_id = $1 LIMIT 1`, [d.jobId])).rows[0];
+            if (j) job = await recountJob(client, j.id);
+          }
+          return job ? { ...bound, job } : bound;
+        });
       });
       if ((out as { alreadyBound?: boolean }).alreadyBound) return reply.status(200).send(out);
       return reply.status(201).send(out);
@@ -350,32 +396,69 @@ export async function registerHandheldTagRoutes(app: FastifyInstance) {
     if (!UUID_RE.test(id)) return reply.status(400).send({ error: 'Invalid job ID.' });
     const parsed = problemSchema.safeParse(request.body ?? {});
     if (!parsed.success) return reply.status(400).send({ error: 'Give a reason.' });
+    const d = parsed.data;
     try {
       return await withTenantContext(tenant(auth), async (client) => {
         const device = await requireDevice(client, auth, request);
-        const res = await client.query<{ job_code: string; problem_count: number; skipped_count: number }>(
-          `UPDATE app.tagging_jobs
-              SET problem_count = problem_count + CASE WHEN $2 THEN 0 ELSE 1 END,
-                  skipped_count = skipped_count + CASE WHEN $2 THEN 1 ELSE 0 END,
-                  status = CASE WHEN status = 'open' THEN 'in_progress'::app.tagging_job_status ELSE status END
-            WHERE id = $1 AND status IN ('open', 'in_progress')
-            RETURNING job_code, problem_count, skipped_count`,
-          [id, parsed.data.skipped],
-        );
-        if (!res.rows[0]) throw new HttpError(404, 'Open tagging job not found.');
-        await client.query(
-          `INSERT INTO app.activity_log (company_id, actor_user_id, actor_device_id, category, module, action, entity_type, entity_id, summary)
-           VALUES ($1, $2, $3, 'device', 'tags', $4, 'tagging_job', $5, $6)`,
-          [
-            auth.companyId,
-            auth.userId,
-            device.id,
-            parsed.data.skipped ? 'tagging_job.skipped' : 'tagging_job.problem',
-            id,
-            `${parsed.data.skipped ? 'Skipped' : 'Problem reported'} on ${res.rows[0].job_code} via ${device.name}: ${parsed.data.reason}`,
-          ],
-        );
-        return { ok: true, problemCount: res.rows[0].problem_count, skippedCount: res.rows[0].skipped_count };
+        return onceOp(client, auth.companyId, d.clientOpId, d.skipped ? 'tag_skip' : 'tag_problem', async () => {
+          const job = (
+            await client.query<{ id: string; job_code: string }>(
+              `SELECT id, job_code FROM app.tagging_jobs WHERE (id = $1 OR client_job_id = $1) AND status IN ('open', 'in_progress') LIMIT 1`,
+              [id],
+            )
+          ).rows[0];
+          if (!job) throw new HttpError(404, 'Open tagging job not found.');
+
+          if (d.assetId) {
+            const row = (
+              await client.query<{ state: string }>(`SELECT state FROM app.tagging_job_assets WHERE job_id = $1 AND asset_id = $2`, [job.id, d.assetId])
+            ).rows[0];
+            if (row) {
+              if (row.state !== 'done') {
+                await client.query(
+                  `UPDATE app.tagging_job_assets
+                      SET state = $3, problem_kind = $4, reason = $5, note = $6, device_id = $7, done_by = $8, last_op_id = $9, updated_at = now()
+                    WHERE job_id = $1 AND asset_id = $2`,
+                  [job.id, d.assetId, d.skipped ? 'skipped' : 'problem', d.skipped ? null : (d.kind ?? 'other'), d.reason, d.note ?? null, device.id, auth.userId, d.clientOpId ?? null],
+                );
+              }
+              const counts = await recountJob(client, job.id);
+              await client.query(
+                `INSERT INTO app.activity_log (company_id, actor_user_id, actor_device_id, category, module, action, entity_type, entity_id, summary)
+                 VALUES ($1, $2, $3, 'device', 'tags', $4, 'tagging_job', $5, $6)`,
+                [
+                  auth.companyId, auth.userId, device.id,
+                  d.skipped ? 'tagging_job.skipped' : 'tagging_job.problem',
+                  job.id,
+                  `${d.skipped ? 'Skipped' : 'Problem reported'} on ${job.job_code} via ${device.name}: ${d.reason}`,
+                ],
+              );
+              return { ok: true, problemCount: counts?.problem ?? 0, skippedCount: counts?.skipped ?? 0 };
+            }
+          }
+
+          const res = await client.query<{ job_code: string; problem_count: number; skipped_count: number }>(
+            `UPDATE app.tagging_jobs
+                SET problem_count = problem_count + CASE WHEN $2 THEN 0 ELSE 1 END,
+                    skipped_count = skipped_count + CASE WHEN $2 THEN 1 ELSE 0 END,
+                    status = CASE WHEN status = 'open' THEN 'in_progress'::app.tagging_job_status ELSE status END
+              WHERE id = $1 AND status IN ('open', 'in_progress')
+              RETURNING job_code, problem_count, skipped_count`,
+            [job.id, d.skipped],
+          );
+          if (!res.rows[0]) throw new HttpError(404, 'Open tagging job not found.');
+          await client.query(
+            `INSERT INTO app.activity_log (company_id, actor_user_id, actor_device_id, category, module, action, entity_type, entity_id, summary)
+             VALUES ($1, $2, $3, 'device', 'tags', $4, 'tagging_job', $5, $6)`,
+            [
+              auth.companyId, auth.userId, device.id,
+              d.skipped ? 'tagging_job.skipped' : 'tagging_job.problem',
+              job.id,
+              `${d.skipped ? 'Skipped' : 'Problem reported'} on ${res.rows[0].job_code} via ${device.name}: ${d.reason}`,
+            ],
+          );
+          return { ok: true, problemCount: res.rows[0].problem_count, skippedCount: res.rows[0].skipped_count };
+        });
       });
     } catch (err) {
       return fail(reply, err);

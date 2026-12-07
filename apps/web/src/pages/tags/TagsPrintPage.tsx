@@ -9,8 +9,10 @@ import { PrintTagsView } from './PrintTagsView';
 import { BatchesView } from './BatchesView';
 import { BatchDetailView } from './BatchDetailView';
 import { TagTypesView } from './TagTypesView';
+import { TaggingJobsView } from './TaggingJobsView';
+import { TaggingJobDetailView } from './TaggingJobDetailView';
 
-type TagsView = 'print' | 'batches' | 'batch' | 'types';
+type TagsView = 'print' | 'batches' | 'batch' | 'jobs' | 'job' | 'types';
 
 export function TagsPrintPage() {
   const location = useLocation();
@@ -19,6 +21,7 @@ export function TagsPrintPage() {
 
   const view: TagsView = useMemo(() => {
     if (location.pathname.startsWith('/tags/types')) return 'types';
+    if (location.pathname.startsWith('/tags/jobs')) return batchCode ? 'job' : 'jobs';
     if (location.pathname.startsWith('/tags/batches')) return batchCode ? 'batch' : 'batches';
     return 'print';
   }, [location.pathname, batchCode]);
@@ -44,7 +47,17 @@ export function TagsPrintPage() {
   const onChanged = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   const pageTitle =
-    view === 'print' ? 'Print tags' : view === 'batches' ? 'Print batches' : view === 'batch' ? `Print batch ${batchCode}` : 'Tag types';
+    view === 'print'
+      ? 'Print tags'
+      : view === 'batches'
+        ? 'Print batches'
+        : view === 'batch'
+          ? `Print batch ${batchCode}`
+          : view === 'jobs'
+            ? 'Tagging jobs'
+            : view === 'job'
+              ? 'Tagging job'
+              : 'Tag types';
 
   return (
     <AppShell activeModule="tags">
@@ -55,10 +68,11 @@ export function TagsPrintPage() {
           [
             { key: 'print', label: 'Print tags', to: '/tags/print' },
             { key: 'batches', label: 'Print batches', to: '/tags/batches' },
+            { key: 'jobs', label: 'Tagging jobs', to: '/tags/jobs' },
             { key: 'types', label: 'Tag types', to: '/tags/types' },
           ] as const
         ).map((t) => {
-          const active = view === t.key || (t.key === 'batches' && view === 'batch');
+          const active = view === t.key || (t.key === 'batches' && view === 'batch') || (t.key === 'jobs' && view === 'job');
           return (
             <button
               key={t.key}
@@ -105,6 +119,8 @@ export function TagsPrintPage() {
       {view === 'print' && <PrintTagsView lookups={lookups} onChanged={onChanged} />}
       {view === 'batches' && <BatchesView refreshKey={refreshKey} />}
       {view === 'batch' && batchCode && <BatchDetailView key={batchCode} code={batchCode} onChanged={onChanged} />}
+      {view === 'jobs' && <TaggingJobsView refreshKey={refreshKey} />}
+      {view === 'job' && batchCode && <TaggingJobDetailView key={batchCode} id={batchCode} canPrint={lookups?.canPrint ?? false} onChanged={onChanged} />}
       {view === 'types' && <TagTypesView lookups={lookups} onChanged={onChanged} />}
     </AppShell>
   );

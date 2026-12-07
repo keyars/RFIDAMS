@@ -64,7 +64,11 @@ export function SC01Scan() {
       ]);
       return;
     }
-    nav.navigate(purpose === 'audit' ? 'SC-03' : 'SC-04', { locationId: selected.id, taskId: selected.taskId, chosenBy: choice.chosenBy });
+    if (purpose === 'assign') {
+      nav.navigate('TA-01', { locationId: selected.id, locationLabel: selected.name });
+      return;
+    }
+    nav.navigate('SC-03', { locationId: selected.id, taskId: selected.taskId, chosenBy: choice.chosenBy });
   };
 
   const byTag = async () => {

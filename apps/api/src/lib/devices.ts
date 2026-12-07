@@ -35,7 +35,7 @@ export interface HandheldSettings {
 }
 
 /** What a handheld receives: its own settings plus company rules that apply to every handheld. */
-export type HandheldView = HandheldSettings & { autoCompleteIdleSeconds: number; badgeSignIn: boolean };
+export type HandheldView = HandheldSettings & { autoCompleteIdleSeconds: number; badgeSignIn: boolean; weakReadDbm: number };
 
 export const SETTING_OPTIONS = {
   gen2Session: ['S0', 'S1', 'S2', 'S3'] as const,
@@ -93,6 +93,7 @@ export async function settingsFor(client: PoolClient, deviceId: string): Promise
       ...(typeof limit === 'number' ? { offlineLimitHours: Math.min(base.offlineLimitHours, limit) } : {}),
       autoCompleteIdleSeconds: typeof company.audit?.auto_complete_idle_seconds === 'number' ? company.audit.auto_complete_idle_seconds : 10,
       badgeSignIn: company.security?.handheld?.badge_sign_in === true,
+      weakReadDbm: typeof company.security?.handheld?.weak_read_dbm === 'number' ? company.security.handheld.weak_read_dbm : -70,
     },
     version: r.settings_version,
   };

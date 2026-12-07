@@ -186,7 +186,7 @@ export function BatchesView({ refreshKey }: { refreshKey: number }) {
       <section style={cardStyle} aria-label="Tagging jobs">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <h2 style={h2Style}>Tagging jobs</h2>
-          <span style={{ fontSize: 12, color: '#6B7A95' }}>Work queued for the handheld “Assign tags” purpose</span>
+          <Link to="/tags/jobs" style={{ fontSize: 13, fontWeight: 600, color: '#5B21B6' }}>Manage all tagging jobs →</Link>
         </div>
         {!jobs ? (
           <TableSkeleton rows={3} columns={6} />
@@ -211,11 +211,13 @@ export function BatchesView({ refreshKey }: { refreshKey: number }) {
                   const pct = j.targetCount > 0 ? (100 * j.doneCount) / j.targetCount : 0;
                   return (
                     <tr key={j.id}>
-                      <td style={{ ...tdStyle, fontWeight: 700 }}>{j.code}</td>
+                      <td style={{ ...tdStyle, fontWeight: 700 }}>
+                        <Link to={`/tags/jobs/${j.id}`} style={{ color: '#5B21B6', textDecoration: 'none' }}>{j.code}</Link>
+                      </td>
                       <td style={{ ...tdStyle, maxWidth: 240 }}>
                         <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{j.scopeLabel}</span>
                       </td>
-                      <td style={tdStyle}>{j.batchCode ? <Link to={`/tags/batches/${j.batchCode}`}>{j.batchCode}</Link> : 'Write in field'}</td>
+                      <td style={tdStyle}>{j.batchCode ? <Link to={`/tags/batches/${j.batchCode}`}>{j.batchCode}</Link> : 'No labels (guided)'}</td>
                       <td style={{ ...tdStyle, minWidth: 150 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span className="tabular-nums">

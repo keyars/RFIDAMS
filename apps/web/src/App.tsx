@@ -67,6 +67,7 @@ export function App() {
                   <Route path="/tags" element={<Navigate to="/tags/print" replace />} />
                   <Route path="/tags/print" element={<TagsPrintPage />} />
                   <Route path="/tags/batches/:id?" element={<TagsPrintPage />} />
+                  <Route path="/tags/jobs/:id?" element={<TagsPrintPage />} />
                   <Route path="/tags/types" element={<TagsPrintPage />} />
                   <Route path="/tags/templates/:id?" element={<TagsTemplatesPage />} />
 

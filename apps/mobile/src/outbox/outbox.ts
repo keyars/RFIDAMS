@@ -7,6 +7,7 @@ import { newId } from '../util/id';
 import { restore, type Snapshot } from '../ops/store';
 import { AuditSession } from '../scan/audit';
 import { NeedsDecisions, uploadAudit, type Progress } from '../scan/upload';
+import { recountSavedRun } from '../tagging/store';
 
 /**
  * Things done on the handheld that wait here until the server has them (MOBILE_APP.md section 7.3).
@@ -19,6 +20,16 @@ export type ScanPayload = { sessionId: string; progress: Progress; power?: numbe
 export type OpPayload = { label: string; path: string; body: unknown; snap: Snapshot | null };
 export const OP_KINDS = ['asset_move', 'checkout', 'checkin', 'tag_replace', 'sighting'] as const;
 export type OpKind = (typeof OP_KINDS)[number];
+export const TAG_KINDS = ['tag_job_create', 'tag_bind', 'tag_skip', 'tag_problem', 'tag_reset', 'tag_move', 'tag_finish'] as const;
+export type TagOutboxKind = (typeof TAG_KINDS)[number];
+export type TagOutboxPayload = {
+  runId: string;
+  assetId?: string;
+  clientJobId?: string;
+  path: string;
+  body: Record<string, unknown>;
+  snap?: Snapshot | null;
+};
 export type OutboxRow = { id: string; kind: string; entity_id: string | null; payload: string; created_at: number; attempts: number; status: string; last_error: string | null };
 
 /** How many items are waiting, for the sync dot and Sync centre. */
@@ -32,11 +43,23 @@ export async function refreshCounts(db: Db) {
   useOutbox.getState().set(n('waiting') + n('sending'), n('failed'));
 }
 
-export async function enqueue(db: Db, row: { id?: string; kind: 'issue_report' | 'scan_session' | OpKind; entityId: string; payload: IssuePayload | ScanPayload | OpPayload }): Promise<string> {
+export async function enqueue(
+  db: Db,
+  row: { id?: string; kind: 'issue_report' | 'scan_session' | OpKind | TagOutboxKind; entityId: string; payload: IssuePayload | ScanPayload | OpPayload | TagOutboxPayload },
+): Promise<string> {
   const id = row.id ?? newId();
   await db.run('INSERT OR REPLACE INTO outbox (id, kind, entity_id, payload, created_at, attempts, status) VALUES (?, ?, ?, ?, ?, 0, ?)', [id, row.kind, row.entityId, JSON.stringify(row.payload), Date.now(), 'waiting']);
   await refreshCounts(db);
   return id;
+}
+
+/** Cancels a waiting outbox item (used by Tag assign Undo before the bind is sent). Returns false if already sending/sent. */
+export async function cancelOutboxItem(db: Db, id: string): Promise<boolean> {
+  const found = (await db.all<{ id: string }>("SELECT id FROM outbox WHERE id = ? AND status = 'waiting'", [id]))[0];
+  if (!found) return false;
+  await db.run("DELETE FROM outbox WHERE id = ? AND status = 'waiting'", [id]);
+  await refreshCounts(db);
+  return true;
 }
 
 /** Errors that will not get better by trying again (the server understood and said no). */
@@ -82,6 +105,17 @@ export function flushOutbox(): Promise<void> {
           const p = JSON.parse(row.payload) as OpPayload;
           await call('POST', p.path, p.body);
         }
+        if ((TAG_KINDS as readonly string[]).includes(row.kind)) {
+          const p = JSON.parse(row.payload) as TagOutboxPayload;
+          const body = row.kind === 'tag_job_create' ? p.body : { ...p.body, clientOpId: row.id };
+          const res = await call<{ job?: { id?: string } }>('POST', p.path, body);
+          if (row.kind === 'tag_job_create' && res?.job?.id) {
+            await db.run('UPDATE tag_runs SET job_id = ? WHERE id = ?', [res.job.id, p.runId]);
+          }
+          if (p.assetId) {
+            await db.run('UPDATE tag_run_items SET sent = 1, outbox_id = NULL WHERE run_id = ? AND asset_id = ?', [p.runId, p.assetId]);
+          }
+        }
         await db.run('DELETE FROM outbox WHERE id = ?', [row.id]);
       } catch (e) {
         const message = e instanceof Error ? e.message : 'Could not send.';
@@ -89,6 +123,19 @@ export function flushOutbox(): Promise<void> {
           await db.run("UPDATE outbox SET status = 'failed', last_error = ? WHERE id = ?", [message, row.id]);
           // The server said no: put the phone back as it was, so it never shows something that did not happen
           if ((OP_KINDS as readonly string[]).includes(row.kind)) { try { const p = JSON.parse(row.payload) as OpPayload; if (p.snap) await restore(db, p.snap); } catch { /* keep the failed row for the person to read */ } }
+          if ((TAG_KINDS as readonly string[]).includes(row.kind)) {
+            try {
+              const p = JSON.parse(row.payload) as TagOutboxPayload;
+              if (p.snap) await restore(db, p.snap);
+              if (p.assetId && (row.kind === 'tag_bind' || row.kind === 'tag_move')) {
+                await db.run(
+                  "UPDATE tag_run_items SET state = 'problem', problem_kind = 'other', reason = ?, sent = 0, outbox_id = NULL, updated_at = ? WHERE run_id = ? AND asset_id = ?",
+                  [message.slice(0, 200), Date.now(), p.runId, p.assetId],
+                );
+                await recountSavedRun(db, p.runId);
+              }
+            } catch { /* keep the failed row for the person to read */ }
+          }
         }
         else { await db.run("UPDATE outbox SET status = 'waiting', last_error = ? WHERE id = ?", [message, row.id]); await refreshCounts(db); break; }
       }

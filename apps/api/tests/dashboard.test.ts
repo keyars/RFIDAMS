@@ -94,7 +94,14 @@ describe('RFIDAMS Live Dashboard API Suite', () => {
     expect(allBody.heatmap.length).toBe(6);
     expect(allBody.auditDays.length).toBe(14);
     expect(allBody.recentActivity.length).toBeGreaterThanOrEqual(1);
-    expect(allBody.shell.handheldsTotal).toBe(48);
+    // The fleet is active and disabled handhelds (not wiped or retired), counted from the database rather than a fixed
+    // number, so enrolling a handheld (the mobile app in a simulator, for example) does not break this test
+    const fleet = await pool.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM app.devices WHERE status IN ('active', 'disabled') AND company_id = (SELECT company_id FROM app.users WHERE email = $1)`,
+      [DEV_ACCOUNTS[0].email],
+    );
+    expect(fleet.rows[0].n).toBeGreaterThanOrEqual(48); // the seed's handhelds are all there
+    expect(allBody.shell.handheldsTotal).toBe(fleet.rows[0].n);
 
     // Filter to Dubai HQ by code
     const dxbRes = await app.inject({

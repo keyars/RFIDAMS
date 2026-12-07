@@ -21,6 +21,7 @@ export interface TagTypeItem {
   chip: string | null;
   epcBits: number;
   supportsLock: boolean;
+  epcPrefixes?: string[];
   isActive: boolean;
   notes: string | null;
   currentTemplate: TagTemplateSummary | null;
@@ -166,6 +167,9 @@ export interface TaggingJobItem {
   id: string;
   code: string;
   method: string;
+  scopeKind?: string | null;
+  branchId?: string | null;
+  branchName?: string | null;
   targetCount: number;
   doneCount: number;
   skippedCount: number;
@@ -173,10 +177,43 @@ export interface TaggingJobItem {
   dueDate: string | null;
   status: string;
   createdAt: string;
+  finishedAt?: string | null;
   batchCode: string | null;
   scopeLabel: string;
   createdBy: string | null;
+  assignedUserId?: string | null;
   assignedTo: string | null;
+  assignedDeviceId?: string | null;
+  assignedDeviceName?: string | null;
+}
+
+export interface TaggingJobAssetRow {
+  assetId: string;
+  sequence: number;
+  assetCode: string;
+  assetName: string;
+  locationPath: string | null;
+  state: 'pending' | 'done' | 'skipped' | 'problem';
+  problemKind: string | null;
+  reason: string | null;
+  note: string | null;
+  epc: string | null;
+  plannedEpc: string | null;
+  doneAt: string | null;
+  doneByName: string | null;
+  deviceName: string | null;
+}
+
+export interface TaggingJobDetailResponse {
+  job: TaggingJobItem & { pendingCount: number; printBatchId: string | null };
+  total: number;
+  page: number;
+  pageSize: number;
+  items: TaggingJobAssetRow[];
+  assignable: {
+    users: Array<{ id: string; name: string; email: string }>;
+    devices: Array<{ id: string; name: string }>;
+  };
 }
 
 export interface ZplCheck {

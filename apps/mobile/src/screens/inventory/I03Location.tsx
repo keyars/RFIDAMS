@@ -43,10 +43,11 @@ export function I03Location() {
     const held = await countAssets(db, scope, NO_FILTERS, clock);
     const path = node?.path ?? '';
     const missing = path ? Number((await db.all<{ n: number }>(`SELECT count(*) AS n FROM missing_cases m JOIN locations l ON l.id = m.home_location_id WHERE m.status IN ('missing','watching','write_off_requested') AND (l.path = ? OR l.path LIKE ? ESCAPE '\\')`, [path, `${path.replace(/[\\%_]/g, (x) => `\\${x}`)}.%`]))[0]?.n ?? 0) : 0;
+    const untagged = path ? Number((await db.all<{ n: number }>(`SELECT count(*) AS n FROM assets WHERE status <> 'disposed' AND coalesce(tag_state, 'not_tagged') IN ('not_tagged', 'printed') AND (location_path = ? OR location_path LIKE ? ESCAPE '\\')`, [path, `${path.replace(/[\\%_]/g, (x) => `\\${x}`)}.%`]))[0]?.n ?? 0) : 0;
     const task = (await db.all<{ id: string; status: string; data: string }>(`SELECT id, status, data FROM audit_tasks WHERE location_id = ? AND status IN ('not_started','in_progress','on_hold','re_audit') ORDER BY due_date LIMIT 1`, [id]))[0] ?? null;
     let progress: number | null = null;
     try { progress = task ? Number(JSON.parse(task.data).progress_pct ?? 0) : null; } catch { progress = null; }
-    return { rows, mine, held, missing, task: task ? { id: task.id, status: task.status, progress } : null };
+    return { rows, mine, held, missing, untagged, task: task ? { id: task.id, status: task.status, progress } : null };
   }, [id, clock?.today, node?.path]);
 
   const fmt = s?.company.dateFormat ?? 'DD MMM YYYY';
@@ -69,6 +70,18 @@ export function I03Location() {
           <Tile value={int(d?.missing ?? 0)} label="missing" color={d && d.missing > 0 ? '#A61B1B' : undefined} />
         </View>
         {d?.task ? <Button label={d.task.status === 'in_progress' ? `Continue audit here · ${pct(d.task.progress)}` : 'Start audit here'} color="#16A34A" onPress={() => { if (requireScanner()) nav.navigate('SC-01', { taskId: d.task!.id }); }} /> : null}
+        {d && d.untagged > 0 ? (
+          <Button
+            label={`Tag the untagged (${int(d.untagged)})`}
+            color="#7C3AED"
+            tall={false}
+            onPress={() =>
+              nav.navigate('TA-02', {
+                scope: { kind: 'location', id, label: node?.name ?? 'Location', need: d.untagged, total },
+              })
+            }
+          />
+        ) : null}
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}><Button label={`Find missing${d?.missing ? ` (${d.missing})` : ''}`} kind="dangerSoft" tall={false} disabled={!d?.missing} onPress={() => { if (requireScanner()) nav.navigate('SC-08', { locationId: id }); }} /></View>
           <View style={{ flex: 1 }}><Button label="Scan location tag" kind="tealSoft" tall={false} onPress={() => { if (requireScanner()) nav.navigate('SC-02', { locationId: id }); }} /></View>

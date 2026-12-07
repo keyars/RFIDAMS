@@ -196,3 +196,19 @@ Migration `0058_task_code_note_files.sql` adds `audit_tasks.task_code` (`AT-0001
 **Barcode reads in an audit**: each item of `POST audit-sessions/:id/reads` may carry `barcode` (1–120 characters). It is sent when the asset's tag did not answer and the counter read its barcode or QR label instead (A-03); the read counts as a read of the asset's tag and the code is stored in `scan_reads.barcode_value`.
 
 Web: `GET /api/audits/tasks/:id` returns `taskCode`, `note` and `files`; `PATCH` takes `note` (null clears it); `POST /api/audits/tasks/:id/files { fileId, caption? }` (at most 10, not on approved or cancelled tasks), `DELETE` and `GET /api/audits/tasks/:id/files/:fileId`. Uploading through `/api/files` is also allowed with `audit.plan`.
+
+## 13. M6 Tag assign (bulk)
+
+Migration `0059_tagging_runs.sql` freezes each tagging job's asset list in `app.tagging_job_assets` (with per-asset `state`, `problem_kind`, `reason`, `note`, `epc`, `done_at`, `done_by`, `device_id`), adds `app.tagging_ops` for idempotency (`clientOpId`), `app.tag_types.epc_prefixes`, and `security.handheld.weak_read_dbm` (default `-70`, delivered in `settingsFor`).
+
+- `GET /api/handheld/tagging/scopes?kind=location|category|sub_category|print_batch` — branch choices with `need` and `total` counts.
+- `GET /api/handheld/tagging/count?kind&id` — exact untagged/total count for one choice.
+- `POST /api/handheld/tagging-jobs { clientJobId, scope: { kind, id }, method, dueDate? }` — creates a job for the signed-in person and handheld (at most 5,000 assets), freezes its asset list, idempotent on `clientJobId`.
+- `GET /api/handheld/tagging-jobs/:id/assets` — returns the job summary and frozen asset list (`plannedEpc`, `printBatchItemId`, `neededTagType.prefixes`, `state`, `reason`).
+- `POST /api/handheld/tags/bind` — accepts `jobId` and `clientOpId`, recounts open jobs holding the asset, and returns `409` with `holder: { assetId, code, name, place }` when the EPC is active on another asset.
+- `POST /api/handheld/tagging-jobs/:id/assets/:assetId/{skip|problem|reset}` — per-asset status transitions, idempotent on `clientOpId`. Legacy `POST /api/handheld/tagging-jobs/:id/problem` stays as an idempotent wrapper.
+- `POST /api/handheld/tagging-jobs/:id/finish` — records `finished_at` and returns live counts.
+- `GET /api/handheld/tags/lookup?epc=` — returns `{ epc, holder }`.
+- `POST /api/handheld/tags/move { epc, toAssetId, reason, jobId?, clientOpId? }` — moves an active tag off another in-scope asset onto `toAssetId` (re-opening completed jobs that held the old asset).
+
+Web: `GET /api/tags/tagging-jobs`, `GET /api/tags/tagging-jobs/:id` (with paginated per-asset list and assignable branch users/devices), `PATCH /api/tags/tagging-jobs/:id` (assign user/device, due date), `POST /api/tags/tagging-jobs/:id/cancel`, and `PATCH /api/tags/tag-types/:id/prefixes`.

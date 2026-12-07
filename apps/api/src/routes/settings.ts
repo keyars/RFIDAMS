@@ -112,7 +112,7 @@ export async function registerSettingsRoutes(app: FastifyInstance) {
           const out = await saveSettingsSection(client, w, 'security', b.version, (s) => {
             const sec = (s.security ??= {});
             sec.web = { ...(sec.web ?? {}), mfa: b.web.mfa, session_idle_minutes: b.web.sessionIdleMinutes, password_min_length: b.web.passwordMinLength, lockout_attempts: b.web.lockoutAttempts, lockout_minutes: b.web.lockoutMinutes, mfa_grace_days: b.web.mfaGraceDays, mfa_window_steps: b.web.mfaWindowSteps, mfa_lockout_attempts: b.web.mfaLockoutAttempts, mfa_lockout_minutes: b.web.mfaLockoutMinutes, mfa_recovery_enabled: b.web.mfaRecoveryEnabled, mfa_issuer: b.web.mfaIssuer };
-            sec.handheld = { ...(sec.handheld ?? {}), pin_length: b.handheld.pinLength, badge_sign_in: b.handheld.badgeSignIn, offline_limit_hours: b.handheld.offlineLimitHours };
+            sec.handheld = { ...(sec.handheld ?? {}), pin_length: b.handheld.pinLength, badge_sign_in: b.handheld.badgeSignIn, offline_limit_hours: b.handheld.offlineLimitHours, weak_read_dbm: b.handheld.weakReadDbm };
             sec.network = { ...(sec.network ?? {}), allowed_ips: b.network.allowedIps };
           }, (row) => ({ ...view(row).security, version: undefined }));
           return out.security;

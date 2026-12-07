@@ -8,6 +8,7 @@ import { runDeviceJob } from '../src/jobs.js';
 import { storedPath } from '../src/lib/files.js';
 import { DEV_PIN } from '../src/seed-dev-auth.js';
 import { operationsContext, type OperationsContext } from './operations-helpers.js';
+import { useLockRule } from './lock-rule.js';
 
 /** Runs against the live dev database. Handhelds it enrols end as removed; releases are deleted. */
 describe('RFIDAMS Devices API', () => {
@@ -22,6 +23,7 @@ describe('RFIDAMS Devices API', () => {
   let rulesBefore: unknown;
   let releasesBefore: Array<{ id: string; status: string }> = [];
 
+  let restoreLock: () => Promise<void> = async () => {};
   beforeAll(async () => {
     t = await operationsContext();
     dxb = t.lookups.branches.find((b: { code: string }) => b.code === 'DXB').id;
@@ -29,9 +31,12 @@ describe('RFIDAMS Devices API', () => {
     profileId = (await pool.query(`SELECT id FROM app.device_profiles WHERE name = 'Standard'`)).rows[0].id;
     rulesBefore = (await pool.query(`SELECT settings->'devices' AS d FROM app.companies WHERE id = $1`, [t.companyId])).rows[0].d;
     releasesBefore = (await pool.query(`SELECT id, status::text FROM app.apk_releases`)).rows;
+    // The PIN lock tests count on the default rule: locked after 5 wrong PINs
+    restoreLock = await useLockRule(5);
   }, 90_000);
 
   afterAll(async () => {
+    await restoreLock();
     await pool.query(`UPDATE app.devices SET status = 'wiped', is_pilot = false, current_user_id = NULL WHERE id = ANY($1::uuid[])`, [deviceIds]);
     await pool.query(`DELETE FROM app.approvals WHERE entity_type = 'device_wipe' AND entity_id = ANY($1::uuid[])`, [deviceIds]);
     await pool.query(`DELETE FROM app.sessions WHERE device_id = ANY($1::uuid[])`, [deviceIds]);

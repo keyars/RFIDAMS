@@ -48,8 +48,13 @@ import { T01Tasks } from '../screens/tasks/T01Tasks';
 import { T02Task } from '../screens/tasks/T02Task';
 import { A03AuditItem } from '../screens/tasks/A03AuditItem';
 import { A07MyAudits } from '../screens/tasks/A07MyAudits';
+import { TA01TagScope } from '../screens/tagging/TA01TagScope';
+import { TA02TagMethod } from '../screens/tagging/TA02TagMethod';
+import { SC04AssignScan } from '../screens/tagging/SC04AssignScan';
+import { TA04TagProblem } from '../screens/tagging/TA04TagProblem';
+import { TA05TagSummary } from '../screens/tagging/TA05TagSummary';
 
-const built: Record<string, React.ComponentType> = { 'T-01': T01Tasks, 'T-02': T02Task, 'A-03': A03AuditItem, 'A-07': A07MyAudits, 'SC-01': SC01Scan, 'SC-02': SC02Location, 'SC-03': SC03Audit, 'SC-10': SC10Report, 'MV-01': MV01Move, 'CO-01': CO01CheckOut, 'CO-02': CO02CheckIn, 'TA-06': TA06ReplaceTag, 'SC-08': SC08Finder, 'I-01': I01Inventory, 'I-02': I02Locations, 'I-03': I03Location, 'I-04': I04Categories, 'I-05': I05AssetList, 'I-06': I06Search, 'I-08': I08Asset, 'I-09': I09ReportIssue, 'D-01': D01Dashboard, 'D-02': D02CardDetail, 'D-03': D03Coverage, 'D-04': D04Missing, 'D-05': D05Performance, 'D-06': D06Customize, 'S-01': S01Splash, 'S-02': S02Enrol, 'S-03': S03Approval, 'S-04': S04SignIn, 'S-05': S05SetPin, 'S-06': S06Branch, 'MO-01': MoreScreen, 'MO-06': SignOutScreen, 'S-07': S07Blocked, 'S-08': S08AutoLock };
+const built: Record<string, React.ComponentType> = { 'T-01': T01Tasks, 'T-02': T02Task, 'A-03': A03AuditItem, 'A-07': A07MyAudits, 'SC-01': SC01Scan, 'SC-02': SC02Location, 'SC-03': SC03Audit, 'SC-04': SC04AssignScan, 'SC-10': SC10Report, 'TA-01': TA01TagScope, 'TA-02': TA02TagMethod, 'TA-03': SC04AssignScan, 'TA-04': TA04TagProblem, 'TA-05': TA05TagSummary, 'MV-01': MV01Move, 'CO-01': CO01CheckOut, 'CO-02': CO02CheckIn, 'TA-06': TA06ReplaceTag, 'SC-08': SC08Finder, 'I-01': I01Inventory, 'I-02': I02Locations, 'I-03': I03Location, 'I-04': I04Categories, 'I-05': I05AssetList, 'I-06': I06Search, 'I-08': I08Asset, 'I-09': I09ReportIssue, 'D-01': D01Dashboard, 'D-02': D02CardDetail, 'D-03': D03Coverage, 'D-04': D04Missing, 'D-05': D05Performance, 'D-06': D06Customize, 'S-01': S01Splash, 'S-02': S02Enrol, 'S-03': S03Approval, 'S-04': S04SignIn, 'S-05': S05SetPin, 'S-06': S06Branch, 'MO-01': MoreScreen, 'MO-06': SignOutScreen, 'S-07': S07Blocked, 'S-08': S08AutoLock };
 
 const placeholders = new Map<string, React.ComponentType>();
 const guarded = new Map<string, React.ComponentType>();

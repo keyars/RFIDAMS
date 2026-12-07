@@ -33,10 +33,14 @@ describe('RFIDAMS Settings API', () => {
   afterAll(async () => {
     // Put every section back to what it was
     const now = (await t.get('/api/settings')).json();
-    await call('PUT', '/api/settings/security', { ...before.security, version: now.security.version });
-    await call('PUT', '/api/settings/audit-rules', { ...before.audit, version: now.audit.version });
-    await call('PUT', '/api/settings/retention', { ...before.retention, version: now.retention.version, confirm: true });
-    await call('PUT', '/api/settings/company', { ...before.company, version: now.company.version });
+    // A failed restore must fail the run loudly: a silent one leaves the next run taking the test values as "before"
+    const back = [
+      ['security', await call('PUT', '/api/settings/security', { ...before.security, version: now.security.version })],
+      ['audit-rules', await call('PUT', '/api/settings/audit-rules', { ...before.audit, version: now.audit.version })],
+      ['retention', await call('PUT', '/api/settings/retention', { ...before.retention, version: now.retention.version, confirm: true })],
+      ['company', await call('PUT', '/api/settings/company', { ...before.company, version: now.company.version })],
+    ] as const;
+    for (const [name, r] of back) expect(r.statusCode, `restoring ${name} settings: ${r.body}`).toBe(200);
     await pool.query(`UPDATE app.users SET status = 'disabled', deactivated_reason = 'test cleanup' WHERE email = ANY($1::text[])`, [emails]);
     await pool.query(`UPDATE app.api_keys SET revoked_at = now() WHERE created_at >= $1 AND revoked_at IS NULL`, [startedAt]);
     await pool.query(`UPDATE app.webhooks SET is_active = false WHERE created_at >= $1`, [startedAt]);

@@ -5,6 +5,7 @@ import { useDevice } from '../../device/deviceStore';
 import { effectiveAutoLockMinutes } from '../../launch/autoLock';
 import { openDb } from '../../data/db/open';
 import { blockingAudit } from '../../scan/sessions';
+import { countUnsentTagOps } from '../../tagging/store';
 import { performSignOut } from '../../launch/signOut';
 import { usePrefs } from '../../state/prefsStore';
 import { useShell } from '../../state/shellStore';
@@ -31,11 +32,20 @@ export function SignOutScreen() {
 
   const lock = () => nav.reset({ index: 0, routes: [{ name: 'S-08' }] });
   const out = async () => {
-    const open = await blockingAudit(await openDb()).catch(() => null);
+    const db = await openDb();
+    const open = await blockingAudit(db).catch(() => null);
     if (open) {
       Alert.alert('An audit is not finished', `${open.locationName}: ${open.reason}. Finish or send it before you sign out, so nothing is lost.`, [
         { text: 'Not now', style: 'cancel' },
         { text: 'Open it', onPress: () => nav.navigate(open.status === 'scanning' || open.status === 'paused' ? 'SC-03' : 'SC-10', { sessionId: open.id }) },
+      ]);
+      return;
+    }
+    const unsentTags = await countUnsentTagOps(db).catch(() => 0);
+    if (unsentTags > 0) {
+      Alert.alert('Tagging updates waiting to sync', `${unsentTags} tagging ${unsentTags === 1 ? 'update is' : 'updates are'} waiting to upload. Sync before signing out so nothing is lost.`, [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Sync Center', onPress: () => nav.navigate('SY-01') },
       ]);
       return;
     }

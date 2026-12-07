@@ -15,7 +15,7 @@ export function SecuritySection({ all, tick, onSaved, onDirty }: { all: Settings
   const ips = draft.network.allowedIps;
   const text = ips.join('\n');
   const yours = ips.length > 0 && !ips.some((e) => e === all.yourIp);
-  const valid = w.sessionIdleMinutes >= 5 && w.passwordMinLength >= 8 && w.lockoutAttempts >= 3 && w.lockoutMinutes >= 1 && w.mfaLockoutAttempts >= 3 && w.mfaLockoutMinutes >= 1 && h.pinLength >= 4 && h.offlineLimitHours >= 1;
+  const valid = w.sessionIdleMinutes >= 5 && w.passwordMinLength >= 8 && w.lockoutAttempts >= 3 && w.lockoutMinutes >= 1 && w.mfaLockoutAttempts >= 3 && w.mfaLockoutMinutes >= 1 && h.pinLength >= 4 && h.offlineLimitHours >= 1 && h.weakReadDbm >= -100 && h.weakReadDbm <= -30;
   return (
     <>
       <Card title="Web sign-in" help="Applies to everyone who signs in on the web.">
@@ -50,6 +50,7 @@ export function SecuritySection({ all, tick, onSaved, onDirty }: { all: Settings
         <div style={grid}>
           <Field label="PIN length" hint="Applies to new and reset PINs."><NumberInput label="PIN length" value={h.pinLength} min={4} max={8} disabled={!can} onChange={(n) => setHand({ pinLength: n })} /></Field>
           <Field label="Work offline up to (hours)" hint="Handhelds are told this limit when they sync."><NumberInput label="Offline limit hours" value={h.offlineLimitHours} min={1} max={720} disabled={!can} onChange={(n) => setHand({ offlineLimitHours: n })} /></Field>
+          <Field label="Weak tag read limit (dBm)" hint="Default −70. Reads weaker than this flag a weak read during tagging."><NumberInput label="Weak tag read limit dBm" value={h.weakReadDbm ?? -70} min={-100} max={-30} disabled={!can} onChange={(n) => setHand({ weakReadDbm: n })} /></Field>
         </div>
         <Check checked={h.badgeSignIn} disabled={!can} onChange={(v) => setHand({ badgeSignIn: v })} label="Allow signing in by scanning a badge" />
         <p style={noteStyle}>Wrong-PIN limits follow the “Lock after wrong passwords” numbers above.</p>

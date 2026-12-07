@@ -18,6 +18,7 @@ import { registerSearchRoutes } from './routes/search.js';
 import { registerMasterRoutes } from './routes/masters.js';
 import { registerTagRoutes, registerAssetLabelRoutes } from './routes/tags.js';
 import { registerHandheldTagRoutes } from './routes/handheld-tags.js';
+import { registerHandheldTaggingRoutes } from './routes/handheld-tagging.js';
 import { registerAuditRoutes } from './routes/audits.js';
 import { registerHandheldAuditRoutes } from './routes/handheld-audits.js';
 import { registerHandheldSightingRoutes } from './routes/handheld-sightings.js';
@@ -105,6 +106,7 @@ export async function buildApp() {
   await registerTagRoutes(app);
   await registerAssetLabelRoutes(app);
   await registerHandheldTagRoutes(app);
+  await registerHandheldTaggingRoutes(app);
   await registerAuditRoutes(app);
   await registerHandheldAuditRoutes(app);
   await registerHandheldSightingRoutes(app);

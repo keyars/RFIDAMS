@@ -184,7 +184,7 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
   master('categories', { select: 'x.id, x.code, x.name, x.colour, x.icon, x.sort_order, x.default_audit_frequency_days', from: 'app.categories x', where: 'true' });
   master('sub-categories', { select: 'x.id, x.category_id, x.code, x.name, x.sort_order, x.audit_frequency_days', from: 'app.sub_categories x', where: 'true' });
   master('lookup-values', { select: 'x.id, x.list_type, x.code, x.label, x.colour, x.sort_order', from: 'app.lookup_values x', where: 'true' });
-  master('tag-types', { select: 'x.id, x.code, x.name, x.surface, x.epc_bits, x.supports_lock', from: 'app.tag_types x', where: 'true' });
+  master('tag-types', { select: 'x.id, x.code, x.name, x.surface, x.epc_bits, x.supports_lock, x.epc_prefixes', from: 'app.tag_types x', where: 'true' });
   master('employees', {
     select: 'x.id, x.employee_code, x.full_name, x.job_title, x.department_location_id, x.branch_id',
     from: 'app.employees x',
@@ -320,10 +320,15 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
           [branchId, auth.userId, device.id, days],
         );
         const tagging = await client.query(
-          `SELECT j.id, j.job_code, j.method, j.target_count, j.done_count, j.skipped_count, j.problem_count, j.due_date::text AS due_date, j.status::text AS status, j.location_id, l.name AS location_name
-             FROM app.tagging_jobs j LEFT JOIN app.locations l ON l.id = j.location_id
+          `SELECT j.id, j.job_code, j.method::text AS method, j.scope_kind, COALESCE(j.scope_label, pb.scope_label, j.filter->>'scopeLabel') AS scope_label,
+                  pb.batch_code, j.target_count, j.done_count, j.skipped_count, j.problem_count,
+                  GREATEST(0, j.target_count - j.done_count)::int AS pending_count,
+                  j.due_date::text AS due_date, j.status::text AS status, j.location_id, l.name AS location_name
+             FROM app.tagging_jobs j
+             LEFT JOIN app.locations l ON l.id = j.location_id
+             LEFT JOIN app.print_batches pb ON pb.id = j.print_batch_id
             WHERE (j.assigned_user_id IS NULL OR j.assigned_user_id = $2) AND (j.assigned_device_id IS NULL OR j.assigned_device_id = $3)
-              AND (l.branch_id = $1 OR j.location_id IS NULL)
+              AND COALESCE(j.branch_id, l.branch_id, pb.branch_id) = $1
               AND (j.status IN ('open', 'in_progress') OR j.updated_at > now() - make_interval(days => $4)) AND j.status <> 'cancelled'
             ORDER BY j.due_date NULLS LAST LIMIT 200`,
           [branchId, auth.userId, device.id, days],

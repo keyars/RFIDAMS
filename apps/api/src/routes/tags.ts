@@ -11,6 +11,7 @@ import { withTenantContext } from '../db.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
 import { buildAssetFilters } from './assets.js';
 import { formatEpc, renderLabel, safetyCheckJson, validateZpl, type LabelValues } from '../lib/zpl.js';
+import { MAX_JOB_ASSETS, fillJobAssets, recountJob } from '../lib/tagging.js';
 
 const ZPL_DIR = path.resolve(process.cwd(), '.exports', 'zpl');
 const MAX_BATCH_LABELS = 20_000;
@@ -447,6 +448,18 @@ const previewSchema = selectionSchema.extend({
 
 const jobOnlySchema = selectionSchema.extend({
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  assignedUserId: z.string().uuid().nullable().optional(),
+  assignedDeviceId: z.string().uuid().nullable().optional(),
+});
+
+const jobPatchSchema = z.object({
+  assignedUserId: z.string().uuid().nullable().optional(),
+  assignedDeviceId: z.string().uuid().nullable().optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+});
+
+const epcPrefixesSchema = z.object({
+  epcPrefixes: z.array(z.string().trim().transform((s) => s.toUpperCase()).refine((s) => /^[0-9A-F]{2,24}$/.test(s), 'Each EPC prefix must be 2–24 hex characters.')).max(20),
 });
 
 const itemsActionSchema = z.object({
@@ -486,6 +499,7 @@ export async function registerTagRoutes(app: FastifyInstance) {
         chip: string | null;
         epc_bits: number;
         supports_lock: boolean;
+        epc_prefixes: string[];
         is_active: boolean;
         notes: string | null;
         tpl_id: string | null;
@@ -499,7 +513,7 @@ export async function registerTagRoutes(app: FastifyInstance) {
         version_count: number;
       }>(
         `SELECT tt.id, tt.code, tt.name, tt.surface::text, tt.width_mm::text, tt.height_mm::text, tt.chip,
-                tt.epc_bits, tt.supports_lock, tt.is_active, tt.notes,
+                tt.epc_bits, tt.supports_lock, tt.epc_prefixes, tt.is_active, tt.notes,
                 zt.id AS tpl_id, zt.version_number AS tpl_version, zt.name AS tpl_name,
                 zt.encodes_epc AS tpl_encodes_epc, zt.is_example AS tpl_is_example,
                 zt.dpi AS tpl_dpi, zt.label_width_dots AS tpl_w, zt.label_height_dots AS tpl_h,
@@ -544,6 +558,7 @@ export async function registerTagRoutes(app: FastifyInstance) {
           chip: t.chip,
           epcBits: t.epc_bits,
           supportsLock: t.supports_lock,
+          epcPrefixes: t.epc_prefixes ?? [],
           isActive: t.is_active,
           notes: t.notes,
           currentTemplate: t.tpl_id
@@ -729,11 +744,12 @@ export async function registerTagRoutes(app: FastifyInstance) {
         const locIds = Array.from(new Set(rows.map((r) => r.location_id)));
         const jobRes = await client.query<{ id: string }>(
           `INSERT INTO app.tagging_jobs (
-             company_id, job_code, print_batch_id, location_id, method, target_count, due_date, status, created_by, updated_by
-           ) VALUES ($1, $2, $3, $4, 'batch_confirm', $5, $6, 'open', $7, $7)
+             company_id, job_code, branch_id, scope_kind, scope_label, print_batch_id, location_id, method, target_count, due_date, status, created_by, updated_by
+           ) VALUES ($1, $2, $3, 'print_batch', $4, $5, $6, 'batch_confirm', $7, $8, 'open', $9, $9)
            RETURNING id`,
-          [auth.companyId, jobCode, batchId, locIds.length === 1 ? locIds[0] : null, rows.length, d.dueDate ?? null, auth.userId],
+          [auth.companyId, jobCode, branchId, scopeLabel, batchId, locIds.length === 1 ? locIds[0] : null, rows.length, d.dueDate ?? null, auth.userId],
         );
+        await fillJobAssets(client, jobRes.rows[0].id, branchId ? { kind: 'print_batch', id: batchId, branchId } : { assetIds: rows.map((r) => r.id) });
 
         await client.query(
           `UPDATE app.print_batches
@@ -770,26 +786,47 @@ export async function registerTagRoutes(app: FastifyInstance) {
   app.post('/api/tags/tagging-jobs', { preHandler: [requireAuth, requirePermission('tag.print')] }, async (request, reply) => {
     const parsed = jobOnlySchema.safeParse(request.body ?? {});
     if (!parsed.success) return reply.status(400).send({ error: 'Invalid tagging job request.' });
+    const d = parsed.data;
     const auth = request.auth!;
     const ip = request.ip || null;
     try {
       const result = await withTenantContext(tenant(auth), async (client) => {
-        const counts = await selectionCounts(client, auth, parsed.data);
+        const counts = await selectionCounts(client, auth, d);
         if (counts.printable === 0) throw new HttpError(400, 'No untagged assets match this selection.');
+        if (counts.printable > MAX_JOB_ASSETS) {
+          throw new HttpError(400, `${counts.printable.toLocaleString('en-US')} assets is too many for one job (at most ${MAX_JOB_ASSETS.toLocaleString('en-US')}). Narrow your filters.`);
+        }
+        const rows = await loadLabelAssets(client, auth, d, 'walk', MAX_JOB_ASSETS);
+        if (rows.length === 0) throw new HttpError(400, 'No untagged assets match this selection.');
+        const branchIds = Array.from(new Set(rows.map((r) => r.branch_id)));
+        if (branchIds.length > 1) throw new HttpError(400, 'Choose one branch for a tagging job.');
+        const branchId = branchIds[0];
+        const locIds = Array.from(new Set(rows.map((r) => r.location_id)));
+        const scopeKind = isUuid(d.categoryId) ? 'category' : (locIds.length === 1 ? 'location' : 'selection');
         const code = await nextCode(client, 'tagging_job');
-        const scopeLabel = await describeSelection(client, parsed.data, counts.printable);
+        const scopeLabel = await describeSelection(client, d, rows.length);
         const res = await client.query<{ id: string }>(
-          `INSERT INTO app.tagging_jobs (company_id, job_code, filter, method, target_count, due_date, status, created_by, updated_by)
-           VALUES ($1, $2, $3::jsonb, 'guided_queue', $4, $5, 'open', $6, $6) RETURNING id`,
-          [auth.companyId, code, JSON.stringify({ ...parsed.data, scopeLabel }), counts.printable, parsed.data.dueDate ?? null, auth.userId],
+          `INSERT INTO app.tagging_jobs (
+             company_id, job_code, branch_id, scope_kind, scope_label, location_id, filter, method, target_count, due_date,
+             assigned_user_id, assigned_device_id, status, created_by, updated_by
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, 'guided_queue', $8, $9, $10, $11, 'open', $12, $12) RETURNING id`,
+          [
+            auth.companyId, code, branchId, scopeKind, scopeLabel,
+            locIds.length === 1 ? locIds[0] : null,
+            JSON.stringify({ ...d, branch: branchId, scopeLabel }),
+            rows.length, d.dueDate ?? null, d.assignedUserId ?? null, d.assignedDeviceId ?? null, auth.userId,
+          ],
         );
+        await fillJobAssets(client, res.rows[0].id, { assetIds: rows.map((r) => r.id) });
+        await recountJob(client, res.rows[0].id);
         await logActivity(client, auth, ip, {
           action: 'tagging_job.created',
           entityType: 'tagging_job',
           entityId: res.rows[0].id,
-          summary: `Created tagging job ${code} for ${counts.printable.toLocaleString('en-US')} assets (${scopeLabel}) — no labels printed`,
+          branchId,
+          summary: `Created tagging job ${code} for ${rows.length.toLocaleString('en-US')} assets (${scopeLabel}) — no labels printed`,
         });
-        return { id: res.rows[0].id, code, targetCount: counts.printable, scopeLabel };
+        return { id: res.rows[0].id, code, targetCount: rows.length, scopeLabel };
       });
       return reply.status(201).send(result);
     } catch (err) {
@@ -799,13 +836,18 @@ export async function registerTagRoutes(app: FastifyInstance) {
 
   app.get('/api/tags/tagging-jobs', { preHandler: [requireAuth, requirePermission('tag.read')] }, async (request) => {
     const auth = request.auth!;
-    const qs = request.query as { status?: string; limit?: string };
+    const qs = request.query as { status?: string; branch?: string; limit?: string };
     const limit = Math.min(100, Math.max(1, Number(qs.limit) || 20));
+    const branchFilter = isUuid(qs.branch) ? qs.branch : null;
     return withTenantContext(tenant(auth), async (client) => {
       const res = await client.query<{
         id: string;
         job_code: string;
         method: string;
+        scope_kind: string | null;
+        scope_label: string | null;
+        branch_id: string | null;
+        branch_name: string | null;
         target_count: number;
         done_count: number;
         skipped_count: number;
@@ -813,30 +855,42 @@ export async function registerTagRoutes(app: FastifyInstance) {
         due_date: string | null;
         status: string;
         created_at: Date;
+        finished_at: Date | null;
         batch_code: string | null;
         filter: { scopeLabel?: string } | null;
-        scope_label: string | null;
+        pb_scope_label: string | null;
         creator: string | null;
+        assigned_user_id: string | null;
         assignee: string | null;
+        assigned_device_id: string | null;
+        device_name: string | null;
       }>(
-        `SELECT j.id, j.job_code, j.method::text, j.target_count, j.done_count, j.skipped_count, j.problem_count,
-                j.due_date::text, j.status::text, j.created_at, pb.batch_code, j.filter, pb.scope_label,
-                u.full_name AS creator, au.full_name AS assignee
+        `SELECT j.id, j.job_code, j.method::text, j.scope_kind, j.scope_label,
+                COALESCE(j.branch_id, pb.branch_id) AS branch_id, b.name AS branch_name,
+                j.target_count, j.done_count, j.skipped_count, j.problem_count,
+                j.due_date::text, j.status::text, j.created_at, j.finished_at, pb.batch_code, j.filter, pb.scope_label AS pb_scope_label,
+                u.full_name AS creator, j.assigned_user_id, au.full_name AS assignee, j.assigned_device_id, d.name AS device_name
            FROM app.tagging_jobs j
            LEFT JOIN app.print_batches pb ON pb.id = j.print_batch_id
+           LEFT JOIN app.branches b ON b.id = COALESCE(j.branch_id, pb.branch_id)
            LEFT JOIN app.users u ON u.id = j.created_by
            LEFT JOIN app.users au ON au.id = j.assigned_user_id
+           LEFT JOIN app.devices d ON d.id = j.assigned_device_id
           WHERE ($1::text IS NULL OR j.status::text = $1)
-            AND ($2::boolean OR pb.branch_id IS NULL OR pb.branch_id = ANY($3::uuid[]))
+            AND ($2::boolean OR COALESCE(j.branch_id, pb.branch_id) IS NULL OR COALESCE(j.branch_id, pb.branch_id) = ANY($3::uuid[]))
+            AND ($4::uuid IS NULL OR COALESCE(j.branch_id, pb.branch_id) = $4)
           ORDER BY j.created_at DESC
-          LIMIT $4`,
-        [qs.status && qs.status !== 'all' ? qs.status : null, auth.scopeAll, auth.branchIds, limit],
+          LIMIT $5`,
+        [qs.status && qs.status !== 'all' ? qs.status : null, auth.scopeAll, auth.branchIds, branchFilter, limit],
       );
       return {
         items: res.rows.map((r) => ({
           id: r.id,
           code: r.job_code,
           method: r.method,
+          scopeKind: r.scope_kind,
+          branchId: r.branch_id,
+          branchName: r.branch_name,
           targetCount: r.target_count,
           doneCount: r.done_count,
           skippedCount: r.skipped_count,
@@ -844,13 +898,234 @@ export async function registerTagRoutes(app: FastifyInstance) {
           dueDate: r.due_date,
           status: r.status,
           createdAt: r.created_at,
+          finishedAt: r.finished_at,
           batchCode: r.batch_code,
-          scopeLabel: r.scope_label ?? r.filter?.scopeLabel ?? '—',
+          scopeLabel: r.scope_label ?? r.pb_scope_label ?? r.filter?.scopeLabel ?? '—',
           createdBy: r.creator,
+          assignedUserId: r.assigned_user_id,
           assignedTo: r.assignee,
+          assignedDeviceId: r.assigned_device_id,
+          assignedDeviceName: r.device_name,
         })),
       };
     });
+  });
+
+  app.get('/api/tags/tagging-jobs/:id', { preHandler: [requireAuth, requirePermission('tag.read')] }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id } = request.params as { id: string };
+    const qs = request.query as { state?: string; q?: string; page?: string; pageSize?: string };
+    if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid tagging job ID.' });
+    const page = Math.max(1, Number(qs.page) || 1);
+    const pageSize = Math.min(200, Math.max(10, Number(qs.pageSize) || 50));
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const j = (
+          await client.query<{
+            id: string; job_code: string; method: string; scope_kind: string | null; scope_label: string | null;
+            branch_id: string | null; branch_name: string | null; target_count: number; done_count: number;
+            skipped_count: number; problem_count: number; due_date: string | null; status: string;
+            created_at: Date; finished_at: Date | null; print_batch_id: string | null; batch_code: string | null;
+            pb_scope_label: string | null; filter: { scopeLabel?: string } | null;
+            creator: string | null; assigned_user_id: string | null; assignee: string | null;
+            assigned_device_id: string | null; device_name: string | null;
+          }>(
+            `SELECT j.id, j.job_code, j.method::text, j.scope_kind, j.scope_label,
+                    COALESCE(j.branch_id, pb.branch_id) AS branch_id, b.name AS branch_name,
+                    j.target_count, j.done_count, j.skipped_count, j.problem_count,
+                    j.due_date::text, j.status::text, j.created_at, j.finished_at, j.print_batch_id, pb.batch_code,
+                    pb.scope_label AS pb_scope_label, j.filter, u.full_name AS creator,
+                    j.assigned_user_id, au.full_name AS assignee, j.assigned_device_id, d.name AS device_name
+               FROM app.tagging_jobs j
+               LEFT JOIN app.print_batches pb ON pb.id = j.print_batch_id
+               LEFT JOIN app.branches b ON b.id = COALESCE(j.branch_id, pb.branch_id)
+               LEFT JOIN app.users u ON u.id = j.created_by
+               LEFT JOIN app.users au ON au.id = j.assigned_user_id
+               LEFT JOIN app.devices d ON d.id = j.assigned_device_id
+              WHERE j.id = $1`,
+            [id],
+          )
+        ).rows[0];
+        if (!j) throw new HttpError(404, 'Tagging job not found.');
+        if (!auth.scopeAll && j.branch_id && !auth.branchIds.includes(j.branch_id)) throw new HttpError(403, 'Outside your branch scope.');
+
+        const stateFilter = qs.state && ['pending', 'done', 'skipped', 'problem'].includes(qs.state) ? qs.state : null;
+        const q = qs.q?.trim() ? `%${qs.q.trim()}%` : null;
+        const countRes = await client.query<{ n: number }>(
+          `SELECT count(*)::int AS n
+             FROM app.tagging_job_assets ja
+             JOIN app.assets a ON a.id = ja.asset_id
+            WHERE ja.job_id = $1
+              AND ($2::text IS NULL OR ja.state = $2)
+              AND ($3::text IS NULL OR a.asset_code ILIKE $3 OR a.name ILIKE $3 OR ja.epc ILIKE $3)`,
+          [id, stateFilter, q],
+        );
+        const rows = await client.query<{
+          asset_id: string; sequence: number; asset_code: string; asset_name: string; location_path: string | null;
+          state: string; problem_kind: string | null; reason: string | null; note: string | null;
+          epc: string | null; planned_epc: string | null; done_at: Date | null; done_by_name: string | null; device_name: string | null;
+        }>(
+          `SELECT ja.asset_id, ja.sequence, a.asset_code, a.name AS asset_name, concat_ws(' › ', p.name, l.name) AS location_path,
+                  ja.state, ja.problem_kind, ja.reason, ja.note,
+                  COALESCE(ja.epc, CASE WHEN ja.state = 'done' THEN a.current_epc END) AS epc,
+                  i.epc_planned AS planned_epc, ja.done_at, u.full_name AS done_by_name, d.name AS device_name
+             FROM app.tagging_job_assets ja
+             JOIN app.assets a ON a.id = ja.asset_id
+             LEFT JOIN app.locations l ON l.id = a.location_id
+             LEFT JOIN app.locations p ON p.id = l.parent_id
+             LEFT JOIN app.print_batch_items i ON i.id = ja.print_batch_item_id
+             LEFT JOIN app.users u ON u.id = ja.done_by
+             LEFT JOIN app.devices d ON d.id = ja.device_id
+            WHERE ja.job_id = $1
+              AND ($2::text IS NULL OR ja.state = $2)
+              AND ($3::text IS NULL OR a.asset_code ILIKE $3 OR a.name ILIKE $3 OR ja.epc ILIKE $3)
+            ORDER BY ja.sequence ASC
+            LIMIT $4 OFFSET $5`,
+          [id, stateFilter, q, pageSize, (page - 1) * pageSize],
+        );
+        const users = await client.query<{ id: string; full_name: string; email: string }>(
+          `SELECT u.id, u.full_name, u.email
+             FROM app.users u
+             JOIN app.roles r ON r.id = u.role_id
+            WHERE u.status = 'active'
+              AND ($1::uuid IS NULL OR r.data_scope = 'all_branches' OR EXISTS (SELECT 1 FROM app.user_scopes s WHERE s.user_id = u.id AND (s.scope_all OR s.branch_id = $1)))
+            ORDER BY u.full_name ASC`,
+          [j.branch_id],
+        );
+        const devices = await client.query<{ id: string; name: string; status: string }>(
+          `SELECT d.id, d.name, d.status::text
+             FROM app.devices d
+            WHERE d.status = 'active' AND ($1::uuid IS NULL OR d.branch_id = $1)
+            ORDER BY d.name ASC`,
+          [j.branch_id],
+        );
+        return {
+          job: {
+            id: j.id, code: j.job_code, method: j.method, scopeKind: j.scope_kind,
+            scopeLabel: j.scope_label ?? j.pb_scope_label ?? j.filter?.scopeLabel ?? '—',
+            branchId: j.branch_id, branchName: j.branch_name,
+            targetCount: j.target_count, doneCount: j.done_count, skippedCount: j.skipped_count, problemCount: j.problem_count,
+            pendingCount: Math.max(0, j.target_count - j.done_count - j.skipped_count - j.problem_count),
+            dueDate: j.due_date, status: j.status, createdAt: j.created_at, finishedAt: j.finished_at,
+            printBatchId: j.print_batch_id, batchCode: j.batch_code, createdBy: j.creator,
+            assignedUserId: j.assigned_user_id, assignedTo: j.assignee,
+            assignedDeviceId: j.assigned_device_id, assignedDeviceName: j.device_name,
+          },
+          total: countRes.rows[0].n,
+          page,
+          pageSize,
+          items: rows.rows.map((r) => ({
+            assetId: r.asset_id, sequence: r.sequence, assetCode: r.asset_code, assetName: r.asset_name,
+            locationPath: r.location_path, state: r.state, problemKind: r.problem_kind, reason: r.reason, note: r.note,
+            epc: r.epc, plannedEpc: r.planned_epc, doneAt: r.done_at, doneByName: r.done_by_name, deviceName: r.device_name,
+          })),
+          assignable: {
+            users: users.rows.map((u) => ({ id: u.id, name: u.full_name, email: u.email })),
+            devices: devices.rows.map((d) => ({ id: d.id, name: d.name })),
+          },
+        };
+      });
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.patch('/api/tags/tagging-jobs/:id', { preHandler: [requireAuth, requirePermission('tag.print')] }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id } = request.params as { id: string };
+    if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid tagging job ID.' });
+    const parsed = jobPatchSchema.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid update.' });
+    const d = parsed.data;
+    const ip = request.ip || null;
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const cur = (
+          await client.query<{ id: string; job_code: string; status: string; branch_id: string | null; assigned_user_id: string | null; assigned_device_id: string | null; due_date: string | null }>(
+            `SELECT id, job_code, status::text, branch_id, assigned_user_id, assigned_device_id, due_date::text FROM app.tagging_jobs WHERE id = $1`,
+            [id],
+          )
+        ).rows[0];
+        if (!cur) throw new HttpError(404, 'Tagging job not found.');
+        if (!auth.scopeAll && cur.branch_id && !auth.branchIds.includes(cur.branch_id)) throw new HttpError(403, 'Outside your branch scope.');
+        if (!['open', 'in_progress'].includes(cur.status)) throw new HttpError(409, `Cannot update a ${cur.status.replace(/_/g, ' ')} job.`);
+        const nextUser = d.assignedUserId !== undefined ? d.assignedUserId : cur.assigned_user_id;
+        const nextDevice = d.assignedDeviceId !== undefined ? d.assignedDeviceId : cur.assigned_device_id;
+        const nextDue = d.dueDate !== undefined ? d.dueDate : cur.due_date;
+        await client.query(
+          `UPDATE app.tagging_jobs SET assigned_user_id = $2, assigned_device_id = $3, due_date = $4, updated_by = $5 WHERE id = $1`,
+          [id, nextUser, nextDevice, nextDue, auth.userId],
+        );
+        await logActivity(client, auth, ip, {
+          action: 'tagging_job.updated',
+          entityType: 'tagging_job',
+          entityId: id,
+          branchId: cur.branch_id,
+          summary: `Updated tagging job ${cur.job_code} assignment / due date`,
+        });
+        return { ok: true, id, assignedUserId: nextUser, assignedDeviceId: nextDevice, dueDate: nextDue };
+      });
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.post('/api/tags/tagging-jobs/:id/cancel', { preHandler: [requireAuth, requirePermission('tag.print')] }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id } = request.params as { id: string };
+    if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid tagging job ID.' });
+    const ip = request.ip || null;
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const cur = (
+          await client.query<{ id: string; job_code: string; status: string; branch_id: string | null }>(
+            `SELECT id, job_code, status::text, branch_id FROM app.tagging_jobs WHERE id = $1`,
+            [id],
+          )
+        ).rows[0];
+        if (!cur) throw new HttpError(404, 'Tagging job not found.');
+        if (!auth.scopeAll && cur.branch_id && !auth.branchIds.includes(cur.branch_id)) throw new HttpError(403, 'Outside your branch scope.');
+        if (!['open', 'in_progress'].includes(cur.status)) throw new HttpError(409, `Job ${cur.job_code} is already ${cur.status.replace(/_/g, ' ')}.`);
+        await client.query(`UPDATE app.tagging_jobs SET status = 'cancelled', updated_by = $2 WHERE id = $1`, [id, auth.userId]);
+        await logActivity(client, auth, ip, {
+          action: 'tagging_job.cancelled',
+          entityType: 'tagging_job',
+          entityId: id,
+          branchId: cur.branch_id,
+          summary: `Cancelled tagging job ${cur.job_code}`,
+        });
+        return { ok: true, id, status: 'cancelled' };
+      });
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
+
+  app.patch('/api/tags/tag-types/:id/prefixes', { preHandler: [requireAuth, requirePermission('tag.template_manage')] }, async (request, reply) => {
+    const auth = request.auth!;
+    const { id } = request.params as { id: string };
+    if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid tag type ID.' });
+    const parsed = epcPrefixesSchema.safeParse(request.body ?? {});
+    if (!parsed.success) return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid EPC prefixes.' });
+    const ip = request.ip || null;
+    try {
+      return await withTenantContext(tenant(auth), async (client) => {
+        const res = await client.query<{ id: string; name: string }>(
+          `UPDATE app.tag_types SET epc_prefixes = $2::text[], updated_by = $3 WHERE id = $1 RETURNING id, name`,
+          [id, parsed.data.epcPrefixes, auth.userId],
+        );
+        if (!res.rows[0]) throw new HttpError(404, 'Tag type not found.');
+        await logActivity(client, auth, ip, {
+          action: 'tag_type.prefixes_updated',
+          entityType: 'tag_type',
+          entityId: id,
+          summary: `Updated EPC prefixes for tag type ${res.rows[0].name}: ${parsed.data.epcPrefixes.join(', ') || 'none'}`,
+        });
+        return { ok: true, id, epcPrefixes: parsed.data.epcPrefixes };
+      });
+    } catch (err) {
+      return sendError(reply, err);
+    }
   });
 
   // ---- Batches list ----

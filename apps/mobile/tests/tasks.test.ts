@@ -207,7 +207,8 @@ describe('task actions (plan 1.4)', () => {
     expect(taskAction(one({ audits: [audit('1', TODAY, 'on_hold')] }))).toEqual({ blocked: 'The report is not on this handheld.' });
   });
   it('opens the right place for the other four types', () => {
-    expect(taskAction(one({ tagging: [{ id: 'j', status: 'open', target_count: 2, done_count: 0, skipped_count: 0, due_date: TODAY }] }))).toMatchObject({ label: 'Start tagging', route: 'TA-01', params: { jobId: 'j' }, scanner: true });
+    expect(taskAction(one({ tagging: [{ id: 'j', status: 'open', target_count: 2, done_count: 0, skipped_count: 0, due_date: TODAY }] }))).toMatchObject({ label: 'Start tagging', route: 'TA-02', params: { jobId: 'j' }, scanner: true });
+    expect(taskAction(one({ tagging: [{ id: 'j', status: 'in_progress', target_count: 2, done_count: 1, skipped_count: 0, due_date: TODAY, localRunId: 'RUN-9' }] }))).toMatchObject({ label: 'Continue tagging', route: 'SC-04', params: { runId: 'RUN-9' }, scanner: true });
     expect(taskAction(one({ tagging: [{ id: 'j', status: 'completed', target_count: 2, done_count: 2, skipped_count: 0, due_date: TODAY }] }))).toBeNull();
     const tr = (status: string, from: string) => one({ transfers: [{ id: 't', transfer_code: 'TR-1', status, from_branch_id: from, to_branch_id: from === 'B1' ? 'B2' : 'B1', item_count: 1 }] });
     expect(taskAction(tr('approved', 'B1'))).toMatchObject({ label: 'Scan out', route: 'TR-02' });

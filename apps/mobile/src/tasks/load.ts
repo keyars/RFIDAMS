@@ -28,10 +28,27 @@ export async function readInputs(db: Db, base: Pick<Inputs, 'today' | 'timeZone'
   const snap = (await db.all<{ json: string }>("SELECT json FROM dashboard_snapshots WHERE key = 'missing-summary' AND branch_id = ?", [base.branchId ?? '']))[0];
   let missing: Inputs['missing'] = null;
   try { missing = snap ? JSON.parse(snap.json) : null; } catch { missing = null; }
+  const rawTagging = json<Record<string, any>>(await db.all('SELECT data FROM tagging_jobs'));
+  const localRuns = await db.all<{ id: string; job_id: string | null; client_job_id: string; status: string; done_count: number; skipped_count: number; problem_count: number; target_count: number }>(
+    'SELECT id, job_id, client_job_id, status, done_count, skipped_count, problem_count, target_count FROM tag_runs ORDER BY started_at DESC',
+  );
+  const tagging = rawTagging.map((j) => {
+    const lr = localRuns.find((r) => r.job_id === j.id || r.client_job_id === j.id);
+    if (!lr) return j;
+    const done = Math.max(Number(j.done_count ?? 0), Number(lr.done_count ?? 0));
+    return {
+      ...j,
+      done_count: done,
+      skipped_count: Math.max(Number(j.skipped_count ?? 0), Number(lr.skipped_count ?? 0)),
+      problem_count: Math.max(Number(j.problem_count ?? 0), Number(lr.problem_count ?? 0)),
+      status: done > 0 && j.status === 'open' ? 'in_progress' : j.status,
+      localRunId: lr.status !== 'finished' ? lr.id : undefined,
+    };
+  });
   return {
     ...base,
     audits: json(await db.all('SELECT data FROM audit_tasks')),
-    tagging: json(await db.all('SELECT data FROM tagging_jobs')),
+    tagging,
     transfers: json(await db.all('SELECT data FROM transfers')),
     checkouts: json(await db.all("SELECT data FROM checkouts WHERE id NOT LIKE 'local-%'")),
     missing,

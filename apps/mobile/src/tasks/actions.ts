@@ -30,7 +30,14 @@ export function taskAction(t: TaskRow): TaskAction {
       }
     }
     case 'tagging':
-      return t.done ? null : { label: r.status === 'in_progress' ? 'Continue tagging' : 'Start tagging', route: 'TA-01', params: { jobId: r.id }, scanner: true };
+      if (t.done) return null;
+      if (r.localRunId) return { label: 'Continue tagging', route: 'SC-04', params: { runId: r.localRunId }, scanner: true };
+      return {
+        label: r.status === 'in_progress' ? 'Continue tagging' : 'Start tagging',
+        route: 'TA-02',
+        params: { jobId: r.id, jobLabel: t.title, jobDue: r.due_date ?? null, batchCode: r.batch_code ?? null },
+        scanner: true,
+      };
     case 'transfer':
       if (r.outgoing) return r.status === 'approved' ? { label: 'Scan out', route: 'TR-02', params: { transferId: r.id }, scanner: true } : null;
       return ['dispatched', 'in_transit', 'partially_received'].includes(r.status) ? { label: 'Scan in', route: 'TR-03', params: { transferId: r.id }, scanner: true } : null;

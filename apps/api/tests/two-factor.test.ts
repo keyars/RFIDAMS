@@ -31,6 +31,8 @@ describe('Two-step sign-in', () => {
   let saved: Array<Record<string, unknown>> = [];
   let companyId = '';
   let settingsBefore: unknown;
+  /** Every key the setWeb calls below change. Add to this list when a new setWeb key is used. */
+  const TOUCHED = ['mfa', 'mfa_lockout_attempts', 'mfa_lockout_minutes', 'mfa_recovery_enabled', 'mfa_grace_days'];
 
   const post = (url: string, jar: Jar, payload?: unknown) => app.inject({ method: 'POST', url, headers: { cookie: header(jar) }, payload: payload as object });
   const get = (url: string, jar: Jar) => app.inject({ method: 'GET', url, headers: { cookie: header(jar) } });
@@ -71,12 +73,14 @@ describe('Two-step sign-in', () => {
     app = await buildApp();
     await app.ready();
     companyId = (await pool.query<{ id: string }>(`SELECT id FROM app.companies WHERE code = 'ACME-UAE'`)).rows[0].id;
-    settingsBefore = (await pool.query(`SELECT settings #> '{security,web}' AS w FROM app.companies WHERE id = $1`, [companyId])).rows[0].w;
+    // Only the keys this file changes are kept and put back, so a rule another test or a person set meanwhile is not overwritten
+    settingsBefore = (await pool.query(`SELECT (SELECT jsonb_object_agg(k, settings #> ARRAY['security', 'web', k]) FROM unnest($2::text[]) AS k WHERE settings #> ARRAY['security', 'web', k] IS NOT NULL) AS w FROM app.companies WHERE id = $1`, [companyId, TOUCHED])).rows[0].w;
     saved = (await pool.query(`SELECT id, mfa_enabled, mfa_secret_enc, mfa_enrolled_at FROM app.users WHERE email = ANY($1)`, [[omar.email, sara.email]])).rows;
   });
 
   afterAll(async () => {
-    await pool.query(`UPDATE app.companies SET settings = jsonb_set(settings, '{security,web}', coalesce($2::jsonb, '{}'::jsonb)) WHERE id = $1`, [companyId, settingsBefore === null ? null : JSON.stringify(settingsBefore)]);
+    // Remove the keys this file set, then put back the ones that were there before
+    await pool.query(`UPDATE app.companies SET settings = jsonb_set(settings, '{security,web}', (coalesce(settings #> '{security,web}', '{}'::jsonb) - $3::text[]) || coalesce($2::jsonb, '{}'::jsonb)) WHERE id = $1`, [companyId, settingsBefore === null ? null : JSON.stringify(settingsBefore), TOUCHED]);
     clearPolicyCache();
     for (const u of saved) await pool.query(`UPDATE app.users SET mfa_enabled = $2, mfa_secret_enc = $3, mfa_enrolled_at = $4, mfa_failed_attempts = 0, mfa_locked_until = NULL WHERE id = $1`, [u.id, u.mfa_enabled, u.mfa_secret_enc, u.mfa_enrolled_at]);
     await resetAmina(); // left ready for first-time set-up, as the seed leaves her

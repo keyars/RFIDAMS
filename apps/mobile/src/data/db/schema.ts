@@ -74,6 +74,13 @@ export const MIGRATIONS: string[][] = [
     'ALTER TABLE scan_reads ADD COLUMN barcode TEXT',
     'CREATE TABLE IF NOT EXISTS my_audits (id TEXT PRIMARY KEY NOT NULL, task_id TEXT, status TEXT NOT NULL, started_at TEXT, submitted_at TEXT, data TEXT NOT NULL, fetched_at INTEGER NOT NULL)',
   ],
+  // M6 Tag assign (bulk): local tagging runs saved after every read so a run survives closing the app.
+  [
+    'CREATE TABLE IF NOT EXISTS tag_runs (id TEXT PRIMARY KEY NOT NULL, job_id TEXT, client_job_id TEXT NOT NULL, branch_id TEXT NOT NULL, scope_kind TEXT NOT NULL, scope_id TEXT, scope_label TEXT NOT NULL, batch_code TEXT, method TEXT NOT NULL, status TEXT NOT NULL, started_at INTEGER NOT NULL, finished_at INTEGER, target_count INTEGER NOT NULL DEFAULT 0, done_count INTEGER NOT NULL DEFAULT 0, skipped_count INTEGER NOT NULL DEFAULT 0, problem_count INTEGER NOT NULL DEFAULT 0, due_date TEXT, from_task INTEGER NOT NULL DEFAULT 0)',
+    'CREATE INDEX IF NOT EXISTS ix_tag_runs_status ON tag_runs (status, started_at)',
+    "CREATE TABLE IF NOT EXISTS tag_run_items (run_id TEXT NOT NULL, asset_id TEXT NOT NULL, sequence INTEGER NOT NULL, code TEXT NOT NULL, name TEXT NOT NULL, place TEXT, path TEXT, barcode TEXT, qr TEXT, planned_epc TEXT, print_batch_item_id TEXT, needed_tag_type_id TEXT, needed_tag_type_name TEXT, needed_tag_type_prefixes TEXT, state TEXT NOT NULL DEFAULT 'pending', epc TEXT, problem_kind TEXT, reason TEXT, note TEXT, updated_at INTEGER, sent INTEGER NOT NULL DEFAULT 0, outbox_id TEXT, PRIMARY KEY (run_id, asset_id))",
+    'CREATE INDEX IF NOT EXISTS ix_tag_run_items_run ON tag_run_items (run_id, state, sequence)',
+  ],
 ];
 
 /** Tables whose rows come from a server stream, and the columns copied out of each server row (snake_case, as sent). */

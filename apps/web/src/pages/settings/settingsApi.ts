@@ -9,7 +9,7 @@ export interface CompanySettings {
 }
 export interface SecuritySettings {
   web: { mfa: 'required_all' | 'required_admins' | 'optional'; sessionIdleMinutes: number; passwordMinLength: number; lockoutAttempts: number; lockoutMinutes: number; mfaGraceDays: number; mfaWindowSteps: number; mfaLockoutAttempts: number; mfaLockoutMinutes: number; mfaRecoveryEnabled: boolean; mfaIssuer: string };
-  handheld: { pinLength: number; badgeSignIn: boolean; offlineLimitHours: number };
+  handheld: { pinLength: number; badgeSignIn: boolean; offlineLimitHours: number; weakReadDbm: number };
   network: { allowedIps: string[] };
   version: number;
 }

@@ -4,6 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { openDb } from '../../data/db/open';
 import { keptAudits, type KeptAudit } from '../../scan/sessions';
+import { loadActiveRun, type TagRunRow } from '../../tagging/store';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { EmptyState } from '../../ui/EmptyState';
@@ -38,7 +39,20 @@ export function D01Dashboard() {
   const [period, setPeriod] = useState<Period>('today');
   const [tab, setTab] = useState<ListTab>('due');
   const [kept, setKept] = useState<KeptAudit[]>([]);
-  useFocusEffect(useCallback(() => { let off = false; void openDb().then(keptAudits).then((k) => { if (!off) setKept(k); }).catch(() => {}); return () => { off = true; }; }, []));
+  const [activeTagRun, setActiveTagRun] = useState<TagRunRow | null>(null);
+  const branchId = useDevice((x) => x.workingBranch?.id ?? '');
+  useFocusEffect(
+    useCallback(() => {
+      let off = false;
+      void openDb()
+        .then(async (db) => {
+          const [k, tr] = await Promise.all([keptAudits(db), branchId ? loadActiveRun(db, branchId) : Promise.resolve(null)]);
+          if (!off) { setKept(k); setActiveTagRun(tr); }
+        })
+        .catch(() => {});
+      return () => { off = true; };
+    }, [branchId]),
+  );
   const data = useDashboard(period);
   const perms = useSync((s) => s.settings?.permissions ?? []);
   const sync = useSync();
@@ -78,7 +92,26 @@ export function D01Dashboard() {
 
   const taskTarget = (id: string, kind?: string) => (kind === 'redo' ? go('SC-01') : go('T-02', { id }));
   const widgets: Record<string, React.ReactNode> = {
-    active_task: active ? <ActiveTaskCard key="a" task={active} started={started} onContinue={() => scanGo('SC-03')} /> : null,
+    active_task: active ? (
+      <ActiveTaskCard key="a" task={active} started={started} onContinue={() => scanGo('SC-03')} />
+    ) : activeTagRun ? (
+      <View key="atag" style={{ padding: 14, borderRadius: 16, backgroundColor: '#F3EEFE', borderWidth: 1.5, borderColor: '#7C3AED', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <AppText size={11} weight={800} color="#5B21B6">TAGGING IN PROGRESS</AppText>
+          <AppText head weight={800} size={16} color="#1E293B" numberOfLines={1}>{activeTagRun.scopeLabel}</AppText>
+          <AppText size={13} color="#475569">
+            {int(activeTagRun.doneCount)} of {int(activeTagRun.targetCount)} tagged
+          </AppText>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go('SC-04', { runId: activeTagRun.id })}
+          style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: '#7C3AED' }}
+        >
+          <AppText size={13} weight={800} color="#FFFFFF">Continue</AppText>
+        </Pressable>
+      </View>
+    ) : null,
     data_cards: (
       <View key="cards" style={{ gap: 10 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>

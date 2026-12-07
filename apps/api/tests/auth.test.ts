@@ -4,6 +4,7 @@ import { buildApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { generateTotpCode } from '../src/security/crypto.js';
 import { DEV_ACCOUNTS, DEV_PASSWORD } from '../src/seed-dev-auth.js';
+import { useLockRule } from './lock-rule.js';
 
 function parseSetCookies(res: { headers: Record<string, unknown> }): Record<string, string> {
   const raw = res.headers['set-cookie'];
@@ -29,12 +30,17 @@ function cookieHeader(jar: Record<string, string>): string {
 describe('RFIDAMS Auth API Security Suite', () => {
   let app: FastifyInstance;
 
+  let restoreLock: () => Promise<void> = async () => {};
+
   beforeAll(async () => {
     app = await buildApp();
     await app.ready();
+    // These tests check the default rule: locked after 5 wrong attempts
+    restoreLock = await useLockRule(5);
   });
 
   afterAll(async () => {
+    await restoreLock();
     await app.close();
     await pool.end();
   });
