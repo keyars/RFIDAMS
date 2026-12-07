@@ -21,3 +21,8 @@ apps/mobile/.expo/
 apps/mobile/modules/*/android/.gradle/
 apps/mobile/modules/*/android/build/
 apps/mobile/google-services.json
+
+# Deploy keys must never be committed
+rfidams_deploy
+rfidams_deploy.pub
+*.pem

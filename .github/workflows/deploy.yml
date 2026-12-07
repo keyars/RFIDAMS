@@ -1,0 +1,92 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [operations-live]
+  pull_request:
+    branches: [operations-live]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  DEPLOY_PATH: /var/www/rfidams
+
+jobs:
+  build:
+    name: Typecheck and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            apps/api/package-lock.json
+            apps/web/package-lock.json
+            db/package-lock.json
+
+      - name: API typecheck
+        working-directory: apps/api
+        run: npm ci && npm run typecheck
+
+      - name: DB typecheck
+        working-directory: db
+        run: npm ci && npm run typecheck
+
+      - name: Web build
+        working-directory: apps/web
+        env:
+          VITE_API_BASE_URL: https://api.ams.coreninesolutions.com/api
+          VITE_USE_MOCKS: 'false'
+          VITE_SHOW_SAMPLE_BADGE: 'false'
+        run: npm ci && npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist
+          retention-days: 3
+
+  deploy:
+    name: Deploy to server
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web-dist
+
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          cat >> ~/.ssh/config <<CFG
+          Host target
+            HostName ${{ secrets.DEPLOY_HOST }}
+            User ${{ secrets.DEPLOY_USER }}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          CFG
+
+      - name: Upload API, db and web build
+        run: |
+          rsync -az --delete \
+            --exclude node_modules --exclude .env --exclude .files --exclude .exports \
+            apps/api db packages scripts deploy ecosystem.config.cjs \
+            --relative target:$DEPLOY_PATH/app/
+          rsync -az --delete web-dist/ target:$DEPLOY_PATH/web/
+
+      - name: Install, migrate and restart
+        run: ssh target 'bash '$DEPLOY_PATH'/app/deploy/remote-deploy.sh'
