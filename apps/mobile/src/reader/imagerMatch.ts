@@ -52,6 +52,57 @@ export type ImagerMatch =
 
 const HEX_EPC_RE = /^[0-9A-F]{8,64}$/;
 
+export type ParsedQr = {
+  raw: string;
+  upper: string;
+  hintKind: 'AST' | 'LOC' | null;
+  extractedCode: string | null;
+  extractedUpper: string | null;
+};
+
+/**
+ * Extracts the underlying asset or location code from printed QR payloads:
+ *  - Public-link URLs: https://<host>/q/<company>/AST/<assetCode> or /q/<company>/LOC/<locationCode>
+ *  - Plain location QR: LOC:<locationCode>
+ *  - Generic URL with ?code=... or trailing path segment
+ */
+export function parseScannedQr(rawCode: string): ParsedQr {
+  const raw = rawCode.trim();
+  const upper = raw.toUpperCase();
+  if (!raw) return { raw, upper, hintKind: null, extractedCode: null, extractedUpper: null };
+
+  const qMatch = raw.match(/\/q\/[^/]+\/(AST|LOC)\/([^/?#]+)/i);
+  if (qMatch) {
+    const hintKind = qMatch[1]!.toUpperCase() as 'AST' | 'LOC';
+    let code = qMatch[2]!;
+    try { code = decodeURIComponent(code); } catch { /* keep raw */ }
+    code = code.trim();
+    return { raw, upper, hintKind, extractedCode: code || null, extractedUpper: code ? code.toUpperCase() : null };
+  }
+
+  const locPrefix = raw.match(/^LOC:(.+)$/i);
+  if (locPrefix) {
+    const code = locPrefix[1]!.trim();
+    return { raw, upper, hintKind: 'LOC', extractedCode: code || null, extractedUpper: code ? code.toUpperCase() : null };
+  }
+
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const u = new URL(raw);
+      const qp = u.searchParams.get('code') ?? u.searchParams.get('assetCode') ?? u.searchParams.get('asset_code');
+      const seg = qp ?? u.pathname.split('/').filter(Boolean).pop() ?? null;
+      if (seg) {
+        let code = seg;
+        try { code = decodeURIComponent(code); } catch { /* keep raw */ }
+        code = code.trim();
+        return { raw, upper, hintKind: null, extractedCode: code || null, extractedUpper: code ? code.toUpperCase() : null };
+      }
+    } catch { /* ignore malformed URL */ }
+  }
+
+  return { raw, upper, hintKind: null, extractedCode: null, extractedUpper: null };
+}
+
 /**
  * Matches a 2D imager scan (QR or barcode) locally in SQLite using §6's exact 5-step priority order:
  *  1. asset_tags.label_qr / label_barcode
@@ -65,9 +116,37 @@ export async function matchImagerCode(
   rawCode: string,
   currentBranchId?: string | null,
 ): Promise<ImagerMatch> {
-  const trimmed = rawCode.trim();
+  const parsed = parseScannedQr(rawCode);
+  const trimmed = parsed.raw;
   if (!trimmed) return { kind: 'none', raw: rawCode };
-  const upper = trimmed.toUpperCase();
+  const upper = parsed.upper;
+  const upperCandidates = parsed.extractedUpper && parsed.extractedUpper !== upper ? [upper, parsed.extractedUpper] : [upper];
+  const rawCandidates = parsed.extractedCode && parsed.extractedCode !== trimmed ? [trimmed, parsed.extractedCode] : [trimmed];
+  const ph = upperCandidates.map(() => '?').join(', ');
+  const rawPh = rawCandidates.map(() => '?').join(', ');
+
+  // Fast path for explicit location public-link / LOC: QR codes
+  if (parsed.hintKind === 'LOC') {
+    const loc = (await db.all<{ id: string; name: string; path: string; data: string }>(
+      `SELECT id, name, path, data
+         FROM locations
+        WHERE UPPER(COALESCE(json_extract(data, '$.location_tag_qr'), '')) IN (${ph})
+           OR UPPER(COALESCE(json_extract(data, '$.code'), '')) IN (${ph})
+        LIMIT 1`,
+      [...upperCandidates, ...upperCandidates],
+    ))[0];
+    if (loc) {
+      let code: string | null = null;
+      let branchId: string | null = null;
+      try {
+        const p = JSON.parse(loc.data) as { code?: string | null; branch_id?: string | null };
+        code = p.code ?? null;
+        branchId = p.branch_id ?? null;
+      } catch { /* ignore */ }
+      const wrongBranch = !!(currentBranchId && branchId && branchId !== currentBranchId);
+      return { kind: 'location_qr', locationId: loc.id, branchId, code, name: loc.name, path: loc.path, wrongBranch };
+    }
+  }
 
   // 1. asset_tags.label_qr / label_barcode (active first, then replaced)
   const tagByLabel = (await db.all<{
@@ -88,12 +167,12 @@ export async function matchImagerCode(
        LEFT JOIN locations l ON l.id = a.location_id
       WHERE t.state IN ('active', 'replaced')
         AND (
-          UPPER(COALESCE(json_extract(t.data, '$.label_qr'), '')) = ?
-          OR UPPER(COALESCE(json_extract(t.data, '$.label_barcode'), '')) = ?
+          UPPER(COALESCE(json_extract(t.data, '$.label_qr'), '')) IN (${ph})
+          OR UPPER(COALESCE(json_extract(t.data, '$.label_barcode'), '')) IN (${ph})
         )
       ORDER BY CASE WHEN t.state = 'active' THEN 0 ELSE 1 END
       LIMIT 1`,
-    [upper, upper],
+    [...upperCandidates, ...upperCandidates],
   ))[0];
   if (tagByLabel) {
     let replaceReason: string | null = null;
@@ -128,11 +207,11 @@ export async function matchImagerCode(
               COALESCE(a.asset_code, '') AS asset_code, COALESCE(a.name, '') AS asset_name
          FROM print_batch_items p
          LEFT JOIN assets a ON a.id = p.asset_id
-        WHERE UPPER(COALESCE(p.label_qr, '')) = ?
-           OR UPPER(COALESCE(p.label_barcode, '')) = ?
-           OR UPPER(COALESCE(p.epc_planned, '')) = ?
+        WHERE UPPER(COALESCE(p.label_qr, '')) IN (${ph})
+           OR UPPER(COALESCE(p.label_barcode, '')) IN (${ph})
+           OR UPPER(COALESCE(p.epc_planned, '')) IN (${ph})
         LIMIT 1`,
-      [upper, upper, upper],
+      [...upperCandidates, ...upperCandidates, ...upperCandidates],
     ))[0];
     if (pbi) {
       return {
@@ -167,10 +246,10 @@ export async function matchImagerCode(
        FROM asset_tags t
        JOIN assets a ON a.id = t.asset_id
        LEFT JOIN locations l ON l.id = a.location_id
-      WHERE t.state IN ('active', 'replaced') AND UPPER(t.epc) = ?
+      WHERE t.state IN ('active', 'replaced') AND t.epc IN (${ph})
       ORDER BY CASE WHEN t.state = 'active' THEN 0 ELSE 1 END
       LIMIT 1`,
-    [upper],
+    upperCandidates,
   ))[0];
   if (tagByEpc) {
     let replaceReason: string | null = null;
@@ -190,8 +269,8 @@ export async function matchImagerCode(
     };
   }
 
-  // 4. assets.barcode_value / qr_value / asset_code
-  const asset = (await db.all<{
+  // 4. assets.barcode_value / qr_value / asset_code (indexed exact check first, then case-insensitive fallback)
+  let asset = (await db.all<{
     id: string;
     asset_code: string;
     name: string;
@@ -203,12 +282,32 @@ export async function matchImagerCode(
     `SELECT a.id, a.asset_code, a.name, a.tag_state, a.current_epc, a.location_id, l.name AS location_name
        FROM assets a
        LEFT JOIN locations l ON l.id = a.location_id
-      WHERE UPPER(COALESCE(a.barcode_value, '')) = ?
-         OR UPPER(COALESCE(json_extract(a.data, '$.qr_value'), '')) = ?
-         OR UPPER(COALESCE(a.asset_code, '')) = ?
+      WHERE a.asset_code IN (${rawPh})
+         OR a.barcode_value IN (${rawPh})
+         OR a.asset_code IN (${ph})
       LIMIT 1`,
-    [upper, upper, upper],
+    [...rawCandidates, ...rawCandidates, ...upperCandidates],
   ))[0];
+  if (!asset) {
+    asset = (await db.all<{
+      id: string;
+      asset_code: string;
+      name: string;
+      tag_state: string | null;
+      current_epc: string | null;
+      location_id: string | null;
+      location_name: string | null;
+    }>(
+      `SELECT a.id, a.asset_code, a.name, a.tag_state, a.current_epc, a.location_id, l.name AS location_name
+         FROM assets a
+         LEFT JOIN locations l ON l.id = a.location_id
+        WHERE UPPER(COALESCE(a.barcode_value, '')) IN (${ph})
+           OR UPPER(COALESCE(json_extract(a.data, '$.qr_value'), '')) IN (${ph})
+           OR UPPER(COALESCE(a.asset_code, '')) IN (${ph})
+        LIMIT 1`,
+      [...upperCandidates, ...upperCandidates, ...upperCandidates],
+    ))[0];
+  }
   if (asset) {
     return {
       kind: 'asset_label',
@@ -231,10 +330,10 @@ export async function matchImagerCode(
   }>(
     `SELECT id, name, path, data
        FROM locations
-      WHERE UPPER(COALESCE(json_extract(data, '$.location_tag_qr'), '')) = ?
-         OR UPPER(COALESCE(json_extract(data, '$.code'), '')) = ?
+      WHERE UPPER(COALESCE(json_extract(data, '$.location_tag_qr'), '')) IN (${ph})
+         OR UPPER(COALESCE(json_extract(data, '$.code'), '')) IN (${ph})
       LIMIT 1`,
-    [upper, upper],
+    [...upperCandidates, ...upperCandidates],
   ))[0];
   if (loc) {
     let code: string | null = null;

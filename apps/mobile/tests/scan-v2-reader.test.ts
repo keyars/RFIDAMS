@@ -202,5 +202,9 @@ describe('Scan v2 Reader & Imager Extensions (§6)', () => {
     expect(await matchImagerCode(db, 'QR-OTHER-BRANCH', 'branch-1')).toMatchObject({ kind: 'location_qr', locationId: 'loc-other', wrongBranch: true });
     expect(await matchImagerCode(db, 'E280ABCDEF0123456789ABCD', 'branch-1')).toMatchObject({ kind: 'unassigned_epc' });
     expect(await matchImagerCode(db, 'RANDOM-TEXT', 'branch-1')).toMatchObject({ kind: 'none' });
+    // Public-link URLs printed on PDF labels (/q/:company/:kind/:code) and LOC: prefix
+    expect(await matchImagerCode(db, 'https://ams.coreninesolutions.com/q/ACME-UAE/AST/AST-000123', 'branch-1')).toMatchObject({ kind: 'asset_label', assetId: 'a-1', assetCode: 'AST-000123' });
+    expect(await matchImagerCode(db, 'https://ams.coreninesolutions.com/q/ACME-UAE/LOC/RM-101', 'branch-1')).toMatchObject({ kind: 'location_qr', locationId: 'loc-1', wrongBranch: false });
+    expect(await matchImagerCode(db, 'LOC:RM-101', 'branch-1')).toMatchObject({ kind: 'location_qr', locationId: 'loc-1', wrongBranch: false });
   });
 });
