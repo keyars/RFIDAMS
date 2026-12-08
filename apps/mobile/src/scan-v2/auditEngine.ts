@@ -143,12 +143,74 @@ export async function startAuditSessionV2(
   return sessionId;
 }
 
-/** §8.2: Classifies and persists a batch of incoming RFID/label reads into `scan_reads`. */
+export type TagLookupEntry = {
+  assetId: string;
+  state: string;
+  assetCode: string;
+  assetName: string;
+  locationId: string | null;
+  locationPath: string | null;
+  locationName: string | null;
+  missingSince: string | null;
+  hasOpenMissing: boolean;
+  replaceReason: string | null;
+};
+
+/** Preloads an in-memory EPC lookup Map once on audit open (~30ms) for 0ms live classification (§7). */
+export async function loadAuditTagLookupMap(db: Db): Promise<Map<string, TagLookupEntry>> {
+  const [tags, openMissing] = await Promise.all([
+    db.all<{
+      epc: string;
+      asset_id: string;
+      state: string;
+      replace_reason: string | null;
+      asset_code: string | null;
+      asset_name: string | null;
+      location_id: string | null;
+      location_path: string | null;
+      location_name: string | null;
+      missing_since: string | null;
+    }>(
+      `SELECT t.epc, t.asset_id, t.state, t.replace_reason,
+              a.asset_code, a.name AS asset_name, a.location_id, a.location_path,
+              l.name AS location_name, a.missing_since
+         FROM asset_tags t
+         JOIN assets a ON a.id = t.asset_id
+         LEFT JOIN locations l ON l.id = a.location_id
+        WHERE t.state IN ('active', 'replaced')
+        ORDER BY CASE WHEN t.state = 'active' THEN 0 ELSE 1 END`,
+    ),
+    db.all<{ asset_id: string }>(`SELECT asset_id FROM missing_cases WHERE status = 'open'`),
+  ]);
+  const missingSet = new Set(openMissing.map((m) => m.asset_id));
+  const map = new Map<string, TagLookupEntry>();
+  for (const t of tags) {
+    const key = t.epc.toUpperCase();
+    // Active wins over replaced because of ORDER BY
+    if (map.has(key)) continue;
+    map.set(key, {
+      assetId: t.asset_id,
+      state: t.state,
+      assetCode: t.asset_code ?? '',
+      assetName: t.asset_name ?? 'Asset',
+      locationId: t.location_id,
+      locationPath: t.location_path,
+      locationName: t.location_name,
+      missingSince: t.missing_since,
+      hasOpenMissing: missingSet.has(t.asset_id),
+      replaceReason: t.replace_reason,
+    });
+  }
+  return map;
+}
+
+/** §8.2: Classifies and persists a batch of incoming RFID/label reads into `scan_reads` using indexed SQL. */
 export async function recordAuditReadsBatch(
   db: Db,
   sessionId: string,
   reads: TagRead[],
   weakReadDbm = -65,
+  tagLookup?: Map<string, TagLookupEntry>,
 ): Promise<{ newVisibleCount: number }> {
   if (reads.length === 0) return { newVisibleCount: 0 };
 
@@ -198,23 +260,37 @@ export async function recordAuditReadsBatch(
         continue;
       }
 
-      // First sighting: §8.2 classification
-      const tag = (
-        await tx.all<{
-          asset_id: string;
-          state: string;
-          location_id: string | null;
-          location_path: string | null;
-        }>(
-          `SELECT t.asset_id, t.state, a.location_id, a.location_path
-             FROM asset_tags t
-             JOIN assets a ON a.id = t.asset_id
-            WHERE UPPER(t.epc) = ? AND t.state IN ('active', 'replaced')
-            ORDER BY CASE WHEN t.state = 'active' THEN 0 ELSE 1 END
-            LIMIT 1`,
-          [r.epc],
-        )
-      )[0];
+      // First sighting: §8.2 classification (uses in-memory lookup when provided, else indexed epc = ?)
+      let tag: { asset_id: string; state: string; location_id: string | null; location_path: string | null; has_open_missing?: boolean } | undefined;
+      if (tagLookup) {
+        const hit = tagLookup.get(r.epc);
+        if (hit) {
+          tag = {
+            asset_id: hit.assetId,
+            state: hit.state,
+            location_id: hit.locationId,
+            location_path: hit.locationPath,
+            has_open_missing: hit.hasOpenMissing,
+          };
+        }
+      } else {
+        tag = (
+          await tx.all<{
+            asset_id: string;
+            state: string;
+            location_id: string | null;
+            location_path: string | null;
+          }>(
+            `SELECT t.asset_id, t.state, a.location_id, a.location_path
+               FROM asset_tags t
+               JOIN assets a ON a.id = t.asset_id
+              WHERE t.epc = ? AND t.state IN ('active', 'replaced')
+              ORDER BY CASE WHEN t.state = 'active' THEN 0 ELSE 1 END
+              LIMIT 1`,
+            [r.epc],
+          )
+        )[0];
+      }
 
       let cls = 'unknown';
       let assetId: string | null = null;
@@ -231,13 +307,16 @@ export async function recordAuditReadsBatch(
       } else {
         assetId = tag.asset_id;
         homeLocId = tag.location_id;
-        const openMissing = (
-          await tx.all<{ id: string }>(
-            `SELECT id FROM missing_cases WHERE asset_id = ? AND status = 'open' LIMIT 1`,
-            [tag.asset_id],
-          )
-        )[0];
-        if (openMissing) {
+        const isLost =
+          tag.has_open_missing !== undefined
+            ? tag.has_open_missing
+            : !!(
+                await tx.all<{ id: string }>(
+                  `SELECT id FROM missing_cases WHERE asset_id = ? AND status = 'open' LIMIT 1`,
+                  [tag.asset_id],
+                )
+              )[0];
+        if (isLost) {
           cls = 'found_from_lost';
           storedWeak = 0;
         } else if (
@@ -496,7 +575,7 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
     }>(
       `SELECT r.epc, r.class, r.asset_id, r.rssi, r.reads, r.weak, r.first_seen,
               a.asset_code, a.name AS asset_name, l.name AS home_loc_name, a.missing_since,
-              (SELECT t.replace_reason FROM asset_tags t WHERE UPPER(t.epc) = UPPER(r.epc) AND t.state = 'replaced' LIMIT 1) AS replace_reason
+              (SELECT t.replace_reason FROM asset_tags t WHERE t.epc = r.epc AND t.state = 'replaced' LIMIT 1) AS replace_reason
          FROM scan_reads r
          LEFT JOIN assets a ON a.id = r.asset_id
          LEFT JOIN locations l ON l.id = r.home_location_id

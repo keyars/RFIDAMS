@@ -31,11 +31,13 @@ import {
   decideAuditItemV2,
   finishAuditSessionV2,
   loadAuditSnapshotV2,
+  loadAuditTagLookupMap,
   recordAuditReadsBatch,
   startAuditSessionV2,
   type AuditItemRow,
   type AuditSnapshotV2,
   type AuditTabKey,
+  type TagLookupEntry,
 } from '../../scan-v2/auditEngine';
 
 const OWNER = 'SV-03';
@@ -85,6 +87,8 @@ export function SV03Audit() {
 
   const readBufferRef = useRef<TagRead[]>([]);
   const flushingRef = useRef(false);
+  const tagLookupRef = useRef<Map<string, TagLookupEntry> | null>(null);
+  const seenEpcsRef = useRef<Set<string>>(new Set());
   const sessionIdRef = useRef<string | null>(sessionId);
   sessionIdRef.current = sessionId;
   const scanningRef = useRef(scanning);
@@ -101,6 +105,12 @@ export function SV03Audit() {
     const db = await openDb();
     const s = await loadAuditSnapshotV2(db, target);
     if (s) {
+      // Seed seenEpcsRef so in-memory live classification deduplicates against already-saved reads
+      const seen = seenEpcsRef.current;
+      for (const r of [...s.found, ...s.unknown, ...s.weakUnknown, ...s.misplaced, ...s.weakMisplaced, ...s.fromLost]) {
+        if (r.epc) seen.add(r.epc.toUpperCase());
+      }
+      for (const o of s.oldTags) seen.add(o.epc.toUpperCase());
       setSnap(s);
       if (s.totalReads > 0 || s.status !== 'ready') setHasStarted(true);
     }
@@ -125,7 +135,8 @@ export function SV03Audit() {
       if (!alive || !id) return;
       setSessionId(id);
       sessionIdRef.current = id;
-      await refresh(id);
+      const [lookup] = await Promise.all([loadAuditTagLookupMap(db), refresh(id)]);
+      if (alive) tagLookupRef.current = lookup;
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,7 +151,7 @@ export function SV03Audit() {
     return () => clearInterval(iv);
   }, [scanning]);
 
-  // Flush buffered RFID reads to SQLite every 250ms without dropping reads before sessionId is ready
+  // Background 1-second batch persist to SQLite (§7) — NEVER blocks UI or runs heavy refresh while scanning
   const flushReads = useCallback(async () => {
     const id = sessionIdRef.current;
     if (!id || flushingRef.current || readBufferRef.current.length === 0) return;
@@ -148,20 +159,178 @@ export function SV03Audit() {
     const batch = readBufferRef.current.splice(0);
     try {
       const db = await openDb();
-      const { newVisibleCount } = await recordAuditReadsBatch(db, id, batch, weakReadDbm);
-      if (newVisibleCount > 0 && scanningRef.current) {
-        setPendingNewReads((c) => c + newVisibleCount);
-      }
-      await refresh(id);
+      await recordAuditReadsBatch(db, id, batch, weakReadDbm, tagLookupRef.current ?? undefined);
     } finally {
       flushingRef.current = false;
     }
-  }, [refresh, weakReadDbm]);
+  }, [weakReadDbm]);
 
   useEffect(() => {
-    const iv = setInterval(() => { void flushReads(); }, 250);
+    const iv = setInterval(() => { void flushReads(); }, 1000);
     return () => clearInterval(iv);
   }, [flushReads]);
+
+  // Synchronous 0ms in-memory classification for instant live counts & rows on the C72!
+  const applyReadsInMemory = useCallback(
+    (reads: TagRead[]) => {
+      if (reads.length === 0) return;
+      setLiveReadPulse((n) => n + reads.length);
+      const lookup = tagLookupRef.current;
+      const seen = seenEpcsRef.current;
+      const freshReads: TagRead[] = [];
+      for (const r of reads) {
+        const epc = r.epc.trim().toUpperCase();
+        if (!epc || seen.has(epc)) continue;
+        seen.add(epc);
+        freshReads.push({ ...r, epc });
+      }
+      if (freshReads.length === 0) return;
+
+      setSnap((prev) => {
+        if (!prev) return prev;
+        const subtreePrefix = `${prev.locationPath}.`;
+        const nextFound = [...prev.found];
+        const nextMissing = [...prev.missing];
+        const nextUnknown = [...prev.unknown];
+        const nextWeakUnknown = [...prev.weakUnknown];
+        const nextMisplaced = [...prev.misplaced];
+        const nextWeakMisplaced = [...prev.weakMisplaced];
+        const nextFromLost = [...prev.fromLost];
+        const nextOldTags = [...prev.oldTags];
+        const counts = { ...prev.counts };
+        const pendingByTab = { ...prev.pendingByTab };
+        let addedVisible = 0;
+
+        for (const r of freshReads) {
+          const isWeak = (r.source ?? 'rfid') === 'rfid' && r.rssi !== null && r.rssi < weakReadDbm;
+          const tag = lookup?.get(r.epc);
+          if (tag && tag.state === 'replaced') {
+            nextOldTags.unshift({
+              epc: r.epc,
+              assetName: tag.assetName,
+              assetCode: tag.assetCode,
+              replaceReason: tag.replaceReason,
+            });
+            continue;
+          }
+          if (!tag) {
+            const row: AuditItemRow = {
+              key: r.epc,
+              assetId: null,
+              epc: r.epc,
+              title: r.epc.length > 6 ? `...${r.epc.slice(-6)}` : r.epc,
+              subtitle: `${r.epc.replace(/(.{4})/g, '$1 ').trim()} · not assigned`,
+              rssi: r.rssi,
+              weak: isWeak,
+              decision: null,
+              homeLocationName: null,
+              lastSeenAt: null,
+              missingSince: null,
+            };
+            if (isWeak) {
+              nextWeakUnknown.unshift(row);
+              counts.weakUnknown++;
+            } else {
+              nextUnknown.unshift(row);
+              counts.unknown++;
+              pendingByTab.unknown++;
+              addedVisible++;
+            }
+          } else if (tag.hasOpenMissing) {
+            nextFromLost.unshift({
+              key: tag.assetId,
+              assetId: tag.assetId,
+              epc: r.epc,
+              title: tag.assetName,
+              subtitle: `${tag.assetCode} · missing${tag.missingSince ? ` since ${tag.missingSince.slice(0, 10)}` : ''}`,
+              rssi: r.rssi,
+              weak: false,
+              decision: null,
+              homeLocationName: tag.locationName,
+              lastSeenAt: null,
+              missingSince: tag.missingSince,
+            });
+            counts.fromLost++;
+            pendingByTab.from_lost++;
+            addedVisible++;
+          } else if (
+            tag.locationPath &&
+            (tag.locationPath === prev.locationPath || tag.locationPath.startsWith(subtreePrefix))
+          ) {
+            nextFound.unshift({
+              key: tag.assetId,
+              assetId: tag.assetId,
+              epc: r.epc,
+              title: tag.assetName,
+              subtitle: `${tag.assetCode}${tag.locationName ? ` · ${tag.locationName}` : ''}`,
+              rssi: r.rssi,
+              weak: false,
+              decision: null,
+              homeLocationName: tag.locationName,
+              lastSeenAt: null,
+              missingSince: null,
+            });
+            counts.found++;
+            counts.missing = Math.max(0, counts.missing - 1);
+            pendingByTab.missing = Math.max(0, pendingByTab.missing - 1);
+            const mi = nextMissing.findIndex((m) => m.assetId === tag.assetId);
+            if (mi >= 0) nextMissing.splice(mi, 1);
+            addedVisible++;
+          } else {
+            const row: AuditItemRow = {
+              key: tag.assetId,
+              assetId: tag.assetId,
+              epc: r.epc,
+              title: tag.assetName,
+              subtitle: `${tag.assetCode} · belongs to ${tag.locationName ?? 'another location'}`,
+              rssi: r.rssi,
+              weak: isWeak,
+              decision: null,
+              homeLocationName: tag.locationName,
+              lastSeenAt: null,
+              missingSince: null,
+            };
+            if (isWeak) {
+              nextWeakMisplaced.unshift(row);
+              counts.weakMisplaced++;
+            } else {
+              nextMisplaced.unshift(row);
+              counts.misplaced++;
+              pendingByTab.misplaced++;
+              addedVisible++;
+            }
+          }
+        }
+
+        if (addedVisible > 0 && scanningRef.current) {
+          setPendingNewReads((c) => c + addedVisible);
+        }
+        const pending =
+          pendingByTab.missing +
+          pendingByTab.not_tagged +
+          pendingByTab.unknown +
+          pendingByTab.misplaced +
+          pendingByTab.from_lost;
+
+        return {
+          ...prev,
+          totalReads: prev.totalReads + reads.length,
+          counts,
+          pending,
+          pendingByTab,
+          found: nextFound.slice(0, 200),
+          missing: nextMissing,
+          unknown: nextUnknown.slice(0, 200),
+          weakUnknown: nextWeakUnknown.slice(0, 100),
+          misplaced: nextMisplaced.slice(0, 200),
+          weakMisplaced: nextWeakMisplaced.slice(0, 100),
+          fromLost: nextFromLost.slice(0, 200),
+          oldTags: nextOldTags.slice(0, 100),
+        };
+      });
+    },
+    [weakReadDbm],
+  );
 
   const startScanning = useCallback(async () => {
     setReaderError(null);
@@ -219,7 +388,7 @@ export function SV03Audit() {
       const unsubTags = reader.onTags((reads) => {
         if (reads.length > 0) {
           readBufferRef.current.push(...reads);
-          setLiveReadPulse((n) => n + reads.length);
+          applyReadsInMemory(reads);
         }
       });
       const unsubTrig = reader.onTrigger((e) => {
@@ -244,19 +413,50 @@ export function SV03Audit() {
         void reader.release(OWNER);
         setScanning(false);
       };
-    }, [flushReads, startScanning, pauseScanning, toggleScanning, linkModal]),
+    }, [flushReads, applyReadsInMemory, startScanning, pauseScanning, toggleScanning, linkModal]),
   );
 
   const handleBulkAction = async () => {
     if (!sessionId) return;
+    const actionMap: Partial<Record<AuditTabKey, string>> = {
+      missing: 'confirmed_missing',
+      not_tagged: 'not_here',
+      unknown: 'ignored',
+      misplaced: 'flagged_to_return',
+      from_lost: 'marked_found',
+    };
+    const bulkAct = actionMap[activeTab];
+    // Instant optimistic UI update (0ms)
+    if (bulkAct) {
+      setSnap((prev) => {
+        if (!prev) return prev;
+        const mark = (arr: AuditItemRow[]) => arr.map((r) => (r.decision ? r : { ...r, decision: bulkAct }));
+        const nextPendingByTab = { ...prev.pendingByTab, [activeTab]: 0 };
+        const pending =
+          nextPendingByTab.missing +
+          nextPendingByTab.not_tagged +
+          nextPendingByTab.unknown +
+          nextPendingByTab.misplaced +
+          nextPendingByTab.from_lost;
+        return {
+          ...prev,
+          pending,
+          pendingByTab: nextPendingByTab,
+          missing: activeTab === 'missing' ? mark(prev.missing) : prev.missing,
+          notTagged: activeTab === 'not_tagged' ? mark(prev.notTagged) : prev.notTagged,
+          unknown: activeTab === 'unknown' ? mark(prev.unknown) : prev.unknown,
+          misplaced: activeTab === 'misplaced' ? mark(prev.misplaced) : prev.misplaced,
+          fromLost: activeTab === 'from_lost' ? mark(prev.fromLost) : prev.fromLost,
+        };
+      });
+    }
     const db = await openDb();
-    await bulkDecideAuditTabV2(db, sessionId, activeTab);
-    await refresh();
+    void bulkDecideAuditTabV2(db, sessionId, activeTab);
   };
 
   const handleDecision = async (action: string) => {
     if (!sessionId || !sheetItem) return;
-    const db = await openDb();
+    const { tab, item } = sheetItem;
     const resultMap: Record<AuditTabKey, 'missing' | 'not_tagged' | 'unknown' | 'misplaced' | 'found_from_lost' | 'found'> = {
       found: 'found',
       missing: 'missing',
@@ -265,14 +465,42 @@ export function SV03Audit() {
       misplaced: 'misplaced',
       from_lost: 'found_from_lost',
     };
-    await decideAuditItemV2(db, sessionId, {
-      itemKey: sheetItem.item.key,
-      result: resultMap[sheetItem.tab],
+    // Close sheet and update row badge + pending count INSTANTLY (0ms)!
+    setSheetItem(null);
+    setSnap((prev) => {
+      if (!prev) return prev;
+      const hadDecision = !!item.decision;
+      const patchRow = (arr: AuditItemRow[]) => arr.map((r) => (r.key === item.key ? { ...r, decision: action } : r));
+      const nextPendingByTab = { ...prev.pendingByTab };
+      if (!hadDecision && tab !== 'found') {
+        nextPendingByTab[tab] = Math.max(0, nextPendingByTab[tab] - 1);
+      }
+      const pending =
+        nextPendingByTab.missing +
+        nextPendingByTab.not_tagged +
+        nextPendingByTab.unknown +
+        nextPendingByTab.misplaced +
+        nextPendingByTab.from_lost;
+      return {
+        ...prev,
+        pending,
+        pendingByTab: nextPendingByTab,
+        found: tab === 'found' ? patchRow(prev.found) : prev.found,
+        missing: tab === 'missing' ? patchRow(prev.missing) : prev.missing,
+        notTagged: tab === 'not_tagged' ? patchRow(prev.notTagged) : prev.notTagged,
+        unknown: tab === 'unknown' ? patchRow(prev.unknown) : prev.unknown,
+        misplaced: tab === 'misplaced' ? patchRow(prev.misplaced) : prev.misplaced,
+        fromLost: tab === 'from_lost' ? patchRow(prev.fromLost) : prev.fromLost,
+      };
+    });
+    // Persist asynchronously to SQLite without blocking the UI
+    const db = await openDb();
+    void decideAuditItemV2(db, sessionId, {
+      itemKey: item.key,
+      result: resultMap[tab],
       action,
       locationId: action === 'department_changed' ? snap?.locationId : undefined,
     });
-    setSheetItem(null);
-    await refresh();
   };
 
   const handleFinish = async () => {
