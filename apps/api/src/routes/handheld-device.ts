@@ -93,7 +93,9 @@ async function enrol(request: FastifyRequest) {
     if (!code) throw refuse(401, BAD_CODE);
 
     const same = (await client.query<{ id: string; status: string }>(`SELECT id, status::text FROM app.devices WHERE serial_number = $1`, [body.serialNumber])).rows[0];
-    if (same && same.status !== 'wiped') throw new AuditHttpError(409, 'This handheld is already enrolled. Remove it on the web first.');
+    if (same && same.status !== 'wiped' && same.status !== 'disabled') {
+      throw new AuditHttpError(409, 'This handheld is already enrolled and active. Disable or remove it on the web first.');
+    }
     // A name left behind by a removed handheld can be used again
     await client.query(`UPDATE app.devices SET name = left(name, 60) || ' (removed ' || substr(id::text, 1, 4) || ')' WHERE name = $1 AND status = 'wiped' AND serial_number <> $2`, [code.device_name, body.serialNumber]);
     const taken = await client.query(`SELECT 1 FROM app.devices WHERE name = $1 AND serial_number <> $2`, [code.device_name, body.serialNumber]);

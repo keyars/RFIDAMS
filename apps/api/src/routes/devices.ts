@@ -379,9 +379,34 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
     return run(request, async (client, auth) => {
       const r = await loadDevice(client, auth, id, true);
       requireState(r.status === 'disabled', 'Only a disabled handheld can be enabled.');
-      requireState(!r.wipe_requested_at, 'A wipe is waiting for this handheld. Withdraw it first.');
-      await client.query(`UPDATE app.devices SET status = 'active', disabled_reason = NULL, updated_by = $2 WHERE id = $1`, [id, auth.userId]);
+      await client.query(
+        `UPDATE app.devices
+            SET status = 'active', disabled_reason = NULL, wipe_requested_at = NULL, wipe_requested_by = NULL, wipe_approved_at = NULL, wipe_approved_by = NULL, updated_by = $2
+          WHERE id = $1`,
+        [id, auth.userId],
+      );
+      await client.query(`DELETE FROM app.approvals WHERE entity_type = 'device_wipe' AND entity_id = $1`, [id]);
       await logDevice(client, who(auth, request), 'enabled', `${r.name} enabled again`, { id, branchId: r.branch_id });
+      return { ok: true };
+    });
+  });
+
+  app.post('/api/devices/:id/remove', manage, async (request) => {
+    const id = idParam(request.params);
+    const reason = String((request.body as { reason?: string } | undefined)?.reason ?? '').trim() || 'Removed by admin';
+    return run(request, async (client, auth) => {
+      const r = await loadDevice(client, auth, id, true);
+      requireState(r.status !== 'wiped', 'This handheld is already removed.');
+      await client.query(
+        `UPDATE app.devices
+            SET status = 'wiped', wiped_at = now(), disabled_reason = $2, current_user_id = NULL,
+                wipe_requested_at = NULL, wipe_requested_by = NULL, wipe_approved_at = NULL, wipe_approved_by = NULL, updated_by = $3
+          WHERE id = $1`,
+        [id, reason, auth.userId],
+      );
+      await client.query(`UPDATE app.device_sessions SET revoked_at = now() WHERE device_id = $1 AND revoked_at IS NULL`, [id]);
+      await client.query(`DELETE FROM app.approvals WHERE entity_type = 'device_wipe' AND entity_id = $1`, [id]);
+      await logDevice(client, who(auth, request), 'wiped', `${r.name} removed (${reason})`, { id, branchId: r.branch_id });
       return { ok: true };
     });
   });

@@ -81,8 +81,20 @@ export function HandheldDetailView({ id, summary, tick, onChanged }: { id: strin
             <>
               <button type="button" style={secondaryBtn} onClick={() => setModal('edit')}>Edit</button>
               {d.user && <button type="button" style={disabledStyle(secondaryBtn, action.busy)} disabled={action.busy} onClick={() => act('sign-out', `${d.user} was signed out of ${d.name}.`)}>Sign user out</button>}
-              {d.state === 'disabled' && !d.wipeRequest && <button type="button" style={disabledStyle(secondaryBtn, action.busy)} disabled={action.busy} onClick={() => act('enable', `${d.name} is enabled again.`)}>Enable</button>}
+              {d.state === 'disabled' && <button type="button" style={disabledStyle(primaryBtn, action.busy)} disabled={action.busy} onClick={() => act('enable', `${d.name} is enabled again.`)}>Enable</button>}
               {!d.wipeRequest && <button type="button" style={dangerOutlineBtn} onClick={() => setModal('disable')}>{d.state === 'disabled' ? 'Wipe' : 'Disable or wipe'}</button>}
+              <button
+                type="button"
+                style={disabledStyle(dangerOutlineBtn, action.busy)}
+                disabled={action.busy}
+                onClick={() => {
+                  if (window.confirm(`Remove ${d.name}? It will be revoked and can be re-enrolled with a new code.`)) {
+                    void act('remove', `${d.name} was removed.`);
+                  }
+                }}
+              >
+                Remove
+              </button>
             </>
           )}
           {summary.can.enrol && d.state === 'pending' && (
