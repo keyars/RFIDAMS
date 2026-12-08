@@ -61,12 +61,14 @@ export function QuickTriggerOverlay({ activeRoute, navRef }: QuickTriggerOverlay
 
   const [visible, setVisible] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
   const [totalUnique, setTotalUnique] = useState(0);
   const [unknownCount, setUnknownCount] = useState(0);
   const [nearest, setNearest] = useState<ScannedItem | null>(null);
   const [topLocation, setTopLocation] = useState<LocationTally | null>(null);
   const [otherLocCount, setOtherLocCount] = useState(0);
 
+  const visibleRef = useRef(false);
   const scanningRef = useRef(false);
   const itemsRef = useRef<Map<string, ScannedItem>>(new Map());
   const rawReadsRef = useRef<TagRead[]>([]);
@@ -115,10 +117,12 @@ export function QuickTriggerOverlay({ activeRoute, navRef }: QuickTriggerOverlay
 
   const dismiss = useCallback(async () => {
     await stopScan();
+    visibleRef.current = false;
     itemsRef.current.clear();
     rawReadsRef.current = [];
     lookupPendingRef.current.clear();
     setVisible(false);
+    setScanError(null);
     setTotalUnique(0);
     setUnknownCount(0);
     setNearest(null);
@@ -128,16 +132,30 @@ export function QuickTriggerOverlay({ activeRoute, navRef }: QuickTriggerOverlay
 
   const startScan = useCallback(async () => {
     if (scanningRef.current || !armedRef.current) return;
+    visibleRef.current = true;
     setVisible(true);
+    setScanError(null);
     scanningRef.current = true;
     setScanning(true);
     try {
-      await reader.claim(OWNER);
-      await reader.clearCache?.().catch(() => {});
-      await reader.startInventory();
-    } catch {
+      const ok = await reader.claim(OWNER);
+      if (!ok) {
+        await reader.reconnect().catch(() => {});
+        await reader.claim(OWNER);
+      }
+      const prefPower = useScannerPrefs.getState().powerDbm;
+      if (prefPower) await reader.setPower(prefPower).catch(() => {});
+      try {
+        await reader.startInventory();
+      } catch {
+        await reader.reconnect().catch(() => {});
+        await reader.claim(OWNER);
+        await reader.startInventory();
+      }
+    } catch (e) {
       scanningRef.current = false;
       setScanning(false);
+      setScanError(e instanceof Error ? e.message : 'Could not start RFID scan.');
     }
   }, []);
 
@@ -176,7 +194,7 @@ export function QuickTriggerOverlay({ activeRoute, navRef }: QuickTriggerOverlay
     });
 
     const offTags = reader.onTags((reads) => {
-      if (!scanningRef.current || reads.length === 0) return;
+      if (!visibleRef.current || reads.length === 0) return;
       const now = Date.now();
       const brandNew: string[] = [];
 
@@ -332,6 +350,9 @@ export function QuickTriggerOverlay({ activeRoute, navRef }: QuickTriggerOverlay
         </View>
 
         {/* Nearest tag circular % + info */}
+        {scanError ? (
+          <AppText size={12} weight={700} color={SV.redDark}>{scanError}</AppText>
+        ) : null}
         {nearest ? (
           <Pressable onPress={() => void handleOpenNearest()} style={styles.nearestRow}>
             <ProgressRing fraction={nearestPct / 100} size={56} stroke={6} color={LEVEL_COLOR[nearestLevel]}>
