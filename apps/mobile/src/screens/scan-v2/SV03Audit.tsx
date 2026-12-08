@@ -176,6 +176,12 @@ export function SV03Audit() {
         void reader.clearCache?.().catch(() => {});
       }
       await refresh(id);
+      const handoffReads = route.params?.initialReads as TagRead[] | undefined;
+      if (alive && Array.isArray(handoffReads) && handoffReads.length > 0) {
+        setHasStarted(true);
+        readBufferRef.current.push(...handoffReads);
+        void applyReadsInMemory(handoffReads);
+      }
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

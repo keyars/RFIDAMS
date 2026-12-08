@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
+import { QuickTriggerOverlay } from '../components/scan-v2/QuickTriggerOverlay';
 import { D01Dashboard } from '../screens/dashboard/D01Dashboard';
 import { D02CardDetail } from '../screens/dashboard/D02CardDetail';
 import { D03Coverage } from '../screens/dashboard/D03Coverage';
@@ -151,11 +152,15 @@ function Main() {
 
 export function RootNavigator() {
   const touched = useIdleLock();
+  const [activeRoute, setActiveRoute] = useState<string | undefined>('S-01');
   useSyncSchedule();
   useShellLive();
+  const syncRoute = () => {
+    if (navRef.isReady()) setActiveRoute(navRef.getCurrentRoute()?.name);
+  };
   return (
     <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { touched(); return false; }}>
-    <NavigationContainer ref={navRef}>
+    <NavigationContainer ref={navRef} onReady={syncRoute} onStateChange={syncRoute}>
       <Stack.Navigator initialRouteName="S-01" screenOptions={{ headerShown: false, animation: 'none' }}>
         <Stack.Screen name="Main" component={Main} options={{ gestureEnabled: false }} />
         {routes.filter((r) => r.frame !== 'tab').map((r) => (
@@ -177,6 +182,7 @@ export function RootNavigator() {
         {__DEV__ ? <Stack.Screen name="SV-DEV-COMPONENTS" component={SVDevComponents} /> : null}
       </Stack.Navigator>
     </NavigationContainer>
+    <QuickTriggerOverlay activeRoute={activeRoute} navRef={navRef} />
     </View>
   );
 }
