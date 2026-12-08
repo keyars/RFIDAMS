@@ -35,6 +35,17 @@ export type AuditSnapshotV2 = {
   expectedCount: number;
   notTaggedCount: number;
   totalReads: number;
+  /** Exact SQL counts (fast even for 10,000+ assets while row arrays are capped at 150 for UI speed). */
+  counts: {
+    found: number;
+    missing: number;
+    notTagged: number;
+    unknown: number;
+    weakUnknown: number;
+    misplaced: number;
+    weakMisplaced: number;
+    fromLost: number;
+  };
   found: AuditItemRow[];
   missing: AuditItemRow[];
   notTagged: AuditItemRow[];
@@ -421,7 +432,17 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
   )[0];
   if (!s) return null;
 
-  const [expectedRows, readRows, decisionRows] = await Promise.all([
+  const [expectedMissingCountRow, expectedNotTaggedCountRow, missingRows, notTaggedRows, readRows, decisionRows] = await Promise.all([
+    db.all<{ c: number }>(
+      `SELECT COUNT(*) AS c FROM scan_expected e
+        WHERE e.session_id = ? AND e.epc IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM scan_reads r WHERE r.session_id = e.session_id AND r.asset_id = e.asset_id AND r.class = 'found')`,
+      [sessionId],
+    ),
+    db.all<{ c: number }>(
+      `SELECT COUNT(*) AS c FROM scan_expected WHERE session_id = ? AND epc IS NULL`,
+      [sessionId],
+    ),
     db.all<{
       asset_id: string;
       epc: string | null;
@@ -435,7 +456,28 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
          FROM scan_expected e
          LEFT JOIN assets a ON a.id = e.asset_id
          LEFT JOIN locations l ON l.id = e.home_location_id
-        WHERE e.session_id = ?`,
+        WHERE e.session_id = ? AND e.epc IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM scan_reads r WHERE r.session_id = e.session_id AND r.asset_id = e.asset_id AND r.class = 'found')
+        ORDER BY a.name ASC
+        LIMIT 150`,
+      [sessionId],
+    ),
+    db.all<{
+      asset_id: string;
+      epc: string | null;
+      asset_code: string;
+      name: string;
+      last_seen_at: string | null;
+      loc_name: string | null;
+    }>(
+      `SELECT e.asset_id, e.epc, COALESCE(a.asset_code, '') AS asset_code, COALESCE(a.name, 'Asset') AS name,
+              a.last_seen_at, l.name AS loc_name
+         FROM scan_expected e
+         LEFT JOIN assets a ON a.id = e.asset_id
+         LEFT JOIN locations l ON l.id = e.home_location_id
+        WHERE e.session_id = ? AND e.epc IS NULL
+        ORDER BY a.name ASC
+        LIMIT 150`,
       [sessionId],
     ),
     db.all<{
@@ -459,7 +501,8 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
          LEFT JOIN assets a ON a.id = r.asset_id
          LEFT JOIN locations l ON l.id = r.home_location_id
         WHERE r.session_id = ?
-        ORDER BY r.first_seen DESC`,
+        ORDER BY r.first_seen DESC
+        LIMIT 400`,
       [sessionId],
     ),
     db.all<{ item_key: string; result: string; action: string }>(
@@ -478,7 +521,6 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
   const weakMisplaced: AuditItemRow[] = [];
   const fromLost: AuditItemRow[] = [];
   const oldTags: OldTagRow[] = [];
-  const foundAssetIds = new Set<string>();
   let totalReads = 0;
 
   for (const r of readRows) {
@@ -517,7 +559,6 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
     };
 
     if (r.class === 'found') {
-      if (r.asset_id) foundAssetIds.add(r.asset_id);
       found.push(row);
     } else if (r.class === 'unknown') {
       if (r.weak === 1) weakUnknown.push(row);
@@ -530,46 +571,43 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
     }
   }
 
-  const missing: AuditItemRow[] = [];
-  const notTagged: AuditItemRow[] = [];
-  for (const e of expectedRows) {
-    if (e.epc === null) {
-      const dec = decMap.get(e.asset_id)?.action ?? null;
-      notTagged.push({
-        key: e.asset_id,
-        assetId: e.asset_id,
-        epc: null,
-        title: e.name,
-        subtitle: `${e.asset_code}${e.loc_name ? ` · ${e.loc_name}` : ''}`,
-        rssi: null,
-        weak: false,
-        decision: dec,
-        homeLocationName: e.loc_name,
-        lastSeenAt: e.last_seen_at,
-        missingSince: null,
-      });
-    } else if (!foundAssetIds.has(e.asset_id)) {
-      const dec = decMap.get(e.asset_id)?.action ?? null;
-      missing.push({
-        key: e.asset_id,
-        assetId: e.asset_id,
-        epc: e.epc,
-        title: e.name,
-        subtitle: `${e.asset_code}${e.last_seen_at ? ` · Last seen ${e.last_seen_at.slice(0, 10)}` : ''}${e.loc_name ? ` · ${e.loc_name}` : ''}`,
-        rssi: null,
-        weak: false,
-        decision: dec,
-        homeLocationName: e.loc_name,
-        lastSeenAt: e.last_seen_at,
-        missingSince: null,
-      });
-    }
-  }
+  const missing: AuditItemRow[] = missingRows.map((e) => ({
+    key: e.asset_id,
+    assetId: e.asset_id,
+    epc: e.epc,
+    title: e.name,
+    subtitle: `${e.asset_code}${e.last_seen_at ? ` · Last seen ${e.last_seen_at.slice(0, 10)}` : ''}${e.loc_name ? ` · ${e.loc_name}` : ''}`,
+    rssi: null,
+    weak: false,
+    decision: decMap.get(e.asset_id)?.action ?? null,
+    homeLocationName: e.loc_name,
+    lastSeenAt: e.last_seen_at,
+    missingSince: null,
+  }));
+
+  const notTagged: AuditItemRow[] = notTaggedRows.map((e) => ({
+    key: e.asset_id,
+    assetId: e.asset_id,
+    epc: null,
+    title: e.name,
+    subtitle: `${e.asset_code}${e.loc_name ? ` · ${e.loc_name}` : ''}`,
+    rssi: null,
+    weak: false,
+    decision: decMap.get(e.asset_id)?.action ?? null,
+    homeLocationName: e.loc_name,
+    lastSeenAt: e.last_seen_at,
+    missingSince: null,
+  }));
+
+  const missingTotal = Number(expectedMissingCountRow[0]?.c ?? missing.length);
+  const notTaggedTotal = Number(expectedNotTaggedCountRow[0]?.c ?? notTagged.length);
+  const missingDecided = decisionRows.filter((d) => d.result === 'missing').length;
+  const notTaggedDecided = decisionRows.filter((d) => d.result === 'not_tagged' && d.action !== 'tag_assigned').length;
 
   const pendingByTab: Record<AuditTabKey, number> = {
     found: 0,
-    missing: missing.filter((r) => !r.decision).length,
-    not_tagged: notTagged.filter((r) => !r.decision).length,
+    missing: Math.max(0, missingTotal - missingDecided),
+    not_tagged: Math.max(0, notTaggedTotal - notTaggedDecided),
     unknown: unknown.filter((r) => !r.decision).length,
     misplaced: misplaced.filter((r) => !r.decision).length,
     from_lost: fromLost.filter((r) => !r.decision).length,
@@ -592,8 +630,18 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
     status: s.status,
     startedAt: s.started_at,
     expectedCount: s.expected_count,
-    notTaggedCount: s.not_tagged_count,
+    notTaggedCount: notTaggedTotal,
     totalReads,
+    counts: {
+      found: found.length,
+      missing: missingTotal,
+      notTagged: notTaggedTotal,
+      unknown: unknown.length,
+      weakUnknown: weakUnknown.length,
+      misplaced: misplaced.length,
+      weakMisplaced: weakMisplaced.length,
+      fromLost: fromLost.length,
+    },
     found,
     missing,
     notTagged,

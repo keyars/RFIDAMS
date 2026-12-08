@@ -6,6 +6,7 @@ import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { openDb } from '../../data/db/open';
 import { reader } from '../../reader';
+import { useScannerPrefs } from '../../reader/settings';
 import type { TagRead } from '../../reader/types';
 import { useDevice } from '../../device/deviceStore';
 import { useSync } from '../../sync/syncStore';
@@ -70,6 +71,7 @@ export function SV03Audit() {
   const [scanning, setScanning] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [liveReadPulse, setLiveReadPulse] = useState(0);
   const [pendingNewReads, setPendingNewReads] = useState(0);
   const [weakExpanded, setWeakExpanded] = useState(false);
   const [readerError, setReaderError] = useState<string | null>(null);
@@ -138,7 +140,7 @@ export function SV03Audit() {
     return () => clearInterval(iv);
   }, [scanning]);
 
-  // Flush buffered RFID reads to SQLite every 350ms without dropping reads before sessionId is ready
+  // Flush buffered RFID reads to SQLite every 250ms without dropping reads before sessionId is ready
   const flushReads = useCallback(async () => {
     const id = sessionIdRef.current;
     if (!id || flushingRef.current || readBufferRef.current.length === 0) return;
@@ -157,7 +159,7 @@ export function SV03Audit() {
   }, [refresh, weakReadDbm]);
 
   useEffect(() => {
-    const iv = setInterval(() => { void flushReads(); }, 350);
+    const iv = setInterval(() => { void flushReads(); }, 250);
     return () => clearInterval(iv);
   }, [flushReads]);
 
@@ -215,10 +217,20 @@ export function SV03Audit() {
     useCallback(() => {
       void reader.claim(OWNER).catch(() => {});
       const unsubTags = reader.onTags((reads) => {
-        if (reads.length > 0) readBufferRef.current.push(...reads);
+        if (reads.length > 0) {
+          readBufferRef.current.push(...reads);
+          setLiveReadPulse((n) => n + reads.length);
+        }
       });
       const unsubTrig = reader.onTrigger((e) => {
-        if (e.pressed && !linkModal) toggleScanning();
+        if (linkModal) return;
+        const trigMode = useScannerPrefs.getState().triggerMode;
+        if (trigMode === 'hold') {
+          if (e.pressed && !scanningRef.current) void startScanning();
+          else if (!e.pressed && scanningRef.current) void pauseScanning();
+        } else {
+          if (e.pressed) toggleScanning();
+        }
       });
       const unsubProb = reader.onProblem((p) => {
         setReaderError(p.message);
@@ -232,7 +244,7 @@ export function SV03Audit() {
         void reader.release(OWNER);
         setScanning(false);
       };
-    }, [flushReads, toggleScanning, linkModal]),
+    }, [flushReads, startScanning, pauseScanning, toggleScanning, linkModal]),
   );
 
   const handleBulkAction = async () => {
@@ -271,8 +283,16 @@ export function SV03Audit() {
     nav.navigate('SV-07', { sessionId });
   };
 
-  const foundCount = snap?.found.length ?? 0;
-  const expectedCount = snap?.expectedCount ?? 0;
+  const initialExpected = Number(route.params?.expectedCount ?? 0);
+  const initialNotTagged = Number(route.params?.notTaggedCount ?? 0);
+  const foundCount = snap?.counts.found ?? 0;
+  const expectedCount = snap ? snap.expectedCount : initialExpected;
+  const missingCount = snap ? snap.counts.missing : initialExpected;
+  const notTaggedCount = snap ? snap.counts.notTagged : initialNotTagged;
+  const unknownCount = snap ? snap.counts.unknown + snap.counts.weakUnknown : 0;
+  const misplacedCount = snap ? snap.counts.misplaced : 0;
+  const fromLostCount = snap ? snap.counts.fromLost : 0;
+  const totalReadsShown = Math.max(snap?.totalReads ?? 0, liveReadPulse);
   const progress = expectedCount > 0 ? foundCount / expectedCount : 0;
 
   const listData: AuditItemRow[] = snap
@@ -347,6 +367,58 @@ export function SV03Audit() {
     return null;
   })();
 
+  const listHeader = (
+    <View style={styles.topSection}>
+      <ProgressStrip
+        tone="green"
+        progress={progress}
+        state={scanning ? 'scanning' : hasStarted ? 'paused' : 'ready'}
+        title={`${foundCount.toLocaleString()} of ${expectedCount.toLocaleString()} found`}
+        subtitle={
+          hasStarted || totalReadsShown > 0
+            ? `${totalReadsShown.toLocaleString()} tags read · ${formatElapsed(elapsedSec)}`
+            : 'Hold trigger or tap Start'
+        }
+        onRingPress={toggleScanning}
+      />
+
+      {readerError ? (
+        <View style={{ backgroundColor: SV.redSoft, borderRadius: 10, padding: 10, borderWidth: 1, borderColor: SV.redBorder }}>
+          <AppText size={12} weight={700} color={SV.redDark}>{readerError}</AppText>
+        </View>
+      ) : null}
+
+      <TabGrid
+        columns={3}
+        activeKey={activeTab}
+        onSelect={(k) => {
+          setActiveTab(k);
+          setWeakExpanded(false);
+        }}
+        items={[
+          { key: 'found', label: 'Found', count: foundCount, tone: 'green' },
+          { key: 'missing', label: 'Missing', count: missingCount, tone: 'red', pendingDot: hasStarted && (snap?.pendingByTab.missing ?? 0) > 0 },
+          { key: 'not_tagged', label: 'Not tagged', count: notTaggedCount, tone: 'slate', pendingDot: hasStarted && (snap?.pendingByTab.not_tagged ?? 0) > 0 },
+          { key: 'unknown', label: 'Unknown tags', count: unknownCount, tone: 'purple', pendingDot: (snap?.pendingByTab.unknown ?? 0) > 0 },
+          { key: 'misplaced', label: 'Misplaced', count: misplacedCount, tone: 'amber', pendingDot: (snap?.pendingByTab.misplaced ?? 0) > 0 },
+          { key: 'from_lost', label: 'From lost', count: fromLostCount, tone: 'blue', pendingDot: (snap?.pendingByTab.from_lost ?? 0) > 0 },
+        ]}
+      />
+
+      {bulkConfig ? (
+        <BulkBar
+          tone={bulkConfig.tone}
+          text={bulkConfig.text}
+          actionLabel={bulkConfig.actionLabel}
+          disabled={bulkConfig.disabled}
+          onAction={() => void handleBulkAction()}
+        />
+      ) : null}
+
+      <NewReadsPill count={pendingNewReads} onPress={() => setPendingNewReads(0)} />
+    </View>
+  );
+
   return (
     <ScreenFrame
       routeId="SV-03"
@@ -355,125 +427,76 @@ export function SV03Audit() {
       sub={`${expectedCount.toLocaleString()} tagged expected`}
     >
       <View style={styles.root}>
-        <View style={styles.topSection}>
-          <ProgressStrip
-            tone="green"
-            progress={progress}
-            state={scanning ? 'scanning' : hasStarted ? 'paused' : 'ready'}
-            title={`${foundCount.toLocaleString()} of ${expectedCount.toLocaleString()} found`}
-            subtitle={
-              hasStarted
-                ? `${(snap?.totalReads ?? 0).toLocaleString()} tags read · ${formatElapsed(elapsedSec)}`
-                : 'Pull the trigger or tap Start'
-            }
-            onRingPress={toggleScanning}
-          />
-
-          {readerError ? (
-            <View style={{ backgroundColor: SV.redSoft, borderRadius: 10, padding: 10, borderWidth: 1, borderColor: SV.redBorder }}>
-              <AppText size={12} weight={700} color={SV.redDark}>{readerError}</AppText>
+        <FlatList
+          data={listData}
+          keyExtractor={(item) => item.key}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={
+            <View style={styles.emptyReady}>
+              <AppText size={14} color={SV.muted} style={{ textAlign: 'center', lineHeight: 21 }}>
+                {!hasStarted && activeTab === 'found'
+                  ? 'Nothing read yet. Hold the trigger or tap Start,\nthen walk slowly past every shelf.'
+                  : 'No items in this tab yet.'}
+              </AppText>
             </View>
-          ) : null}
-
-          <TabGrid
-            columns={3}
-            activeKey={activeTab}
-            onSelect={(k) => {
-              setActiveTab(k);
-              setWeakExpanded(false);
-            }}
-            items={[
-              { key: 'found', label: 'Found', count: foundCount, tone: 'green' },
-              { key: 'missing', label: 'Missing', count: snap?.missing.length ?? 0, tone: 'red', pendingDot: hasStarted && (snap?.pendingByTab.missing ?? 0) > 0 },
-              { key: 'not_tagged', label: 'Not tagged', count: snap?.notTagged.length ?? 0, tone: 'slate', pendingDot: hasStarted && (snap?.pendingByTab.not_tagged ?? 0) > 0 },
-              { key: 'unknown', label: 'Unknown tags', count: (snap?.unknown.length ?? 0) + (snap?.weakUnknown.length ?? 0), tone: 'purple', pendingDot: (snap?.pendingByTab.unknown ?? 0) > 0 },
-              { key: 'misplaced', label: 'Misplaced', count: snap?.misplaced.length ?? 0, tone: 'amber', pendingDot: (snap?.pendingByTab.misplaced ?? 0) > 0 },
-              { key: 'from_lost', label: 'From lost', count: snap?.fromLost.length ?? 0, tone: 'blue', pendingDot: (snap?.pendingByTab.from_lost ?? 0) > 0 },
-            ]}
-          />
-
-          {bulkConfig ? (
-            <BulkBar
-              tone={bulkConfig.tone}
-              text={bulkConfig.text}
-              actionLabel={bulkConfig.actionLabel}
-              disabled={bulkConfig.disabled}
-              onAction={() => void handleBulkAction()}
+          }
+          renderItem={({ item }) => (
+            <ScanListRow
+              variant={rowVariant}
+              title={item.title}
+              subtitle={item.subtitle}
+              rssi={activeTab === 'unknown' || activeTab === 'misplaced' ? item.rssi : undefined}
+              badge={decisionLabel(item.decision)}
+              badgeTone={item.decision ? 'green' : undefined}
+              onPress={() => setSheetItem({ tab: activeTab, item })}
             />
-          ) : null}
+          )}
+          ListFooterComponent={
+            <View style={{ gap: 8, marginTop: 6 }}>
+              {/* Folded weak reads (§8.2) */}
+              {activeTab === 'unknown' && (snap?.weakUnknown.length ?? 0) > 0 ? (
+                <FoldRow
+                  title="Far away"
+                  subtitle={`${snap!.weakUnknown.length} weak reads · not counted`}
+                  count={snap!.weakUnknown.length}
+                  expanded={weakExpanded}
+                  onToggle={() => setWeakExpanded((v) => !v)}
+                >
+                  {snap!.weakUnknown.map((w) => (
+                    <ScanListRow key={w.key} variant="unknown" title={w.title} subtitle={`${w.subtitle} · ${w.rssi ?? '?'} dBm`} rssi={w.rssi} />
+                  ))}
+                </FoldRow>
+              ) : null}
 
-          <NewReadsPill count={pendingNewReads} onPress={() => setPendingNewReads(0)} />
-        </View>
+              {activeTab === 'misplaced' && (snap?.weakMisplaced.length ?? 0) > 0 ? (
+                <FoldRow
+                  title="Maybe next door"
+                  subtitle={`${snap!.weakMisplaced.length} weak reads · not counted`}
+                  count={snap!.weakMisplaced.length}
+                  expanded={weakExpanded}
+                  onToggle={() => setWeakExpanded((v) => !v)}
+                >
+                  {snap!.weakMisplaced.map((w) => (
+                    <ScanListRow key={w.key} variant="misplaced" title={w.title} subtitle={`${w.subtitle} · ${w.rssi ?? '?'} dBm`} rssi={w.rssi} />
+                  ))}
+                </FoldRow>
+              ) : null}
 
-        {!hasStarted && listData.length === 0 ? (
-          <View style={styles.emptyReady}>
-            <AppText size={14} color={SV.muted} style={{ textAlign: 'center', lineHeight: 21 }}>
-              Nothing read yet. Pull the trigger or tap Start,{'\n'}then walk slowly past every shelf.
-            </AppText>
-          </View>
-        ) : (
-          <FlatList
-            data={listData}
-            keyExtractor={(item) => item.key}
-            contentContainerStyle={styles.listContent}
-            getItemLayout={(_, index) => ({ length: SCAN_ROW_HEIGHT, offset: SCAN_ROW_HEIGHT * index, index })}
-            renderItem={({ item }) => (
-              <ScanListRow
-                variant={rowVariant}
-                title={item.title}
-                subtitle={item.subtitle}
-                rssi={activeTab === 'unknown' || activeTab === 'misplaced' ? item.rssi : undefined}
-                badge={decisionLabel(item.decision)}
-                badgeTone={item.decision ? 'green' : undefined}
-                onPress={() => setSheetItem({ tab: activeTab, item })}
-              />
-            )}
-            ListFooterComponent={
-              <View style={{ gap: 8, marginTop: 6 }}>
-                {/* Folded weak reads (§8.2) */}
-                {activeTab === 'unknown' && (snap?.weakUnknown.length ?? 0) > 0 ? (
-                  <FoldRow
-                    title="Far away"
-                    subtitle={`${snap!.weakUnknown.length} weak reads · not counted`}
-                    count={snap!.weakUnknown.length}
-                    expanded={weakExpanded}
-                    onToggle={() => setWeakExpanded((v) => !v)}
-                  >
-                    {snap!.weakUnknown.map((w) => (
-                      <ScanListRow key={w.key} variant="unknown" title={w.title} subtitle={`${w.subtitle} · ${w.rssi ?? '?'} dBm`} rssi={w.rssi} />
-                    ))}
-                  </FoldRow>
-                ) : null}
-
-                {activeTab === 'misplaced' && (snap?.weakMisplaced.length ?? 0) > 0 ? (
-                  <FoldRow
-                    title="Maybe next door"
-                    subtitle={`${snap!.weakMisplaced.length} weak reads · not counted`}
-                    count={snap!.weakMisplaced.length}
-                    expanded={weakExpanded}
-                    onToggle={() => setWeakExpanded((v) => !v)}
-                  >
-                    {snap!.weakMisplaced.map((w) => (
-                      <ScanListRow key={w.key} variant="misplaced" title={w.title} subtitle={`${w.subtitle} · ${w.rssi ?? '?'} dBm`} rssi={w.rssi} />
-                    ))}
-                  </FoldRow>
-                ) : null}
-
-                {/* Old replaced tags (never counted, §8.2) */}
-                {activeTab === 'unknown' && (snap?.oldTags.length ?? 0) > 0
-                  ? snap!.oldTags.map((o) => (
-                      <ScanListRow
-                        key={o.epc}
-                        variant="old_tag"
-                        title={`Old tag of ${o.assetName}`}
-                        subtitle={`${o.assetCode}${o.replaceReason ? ` · Replaced (${o.replaceReason})` : ''} · not counted`}
-                      />
-                    ))
-                  : null}
-              </View>
-            }
-          />
-        )}
+              {/* Old replaced tags (never counted, §8.2) */}
+              {activeTab === 'unknown' && (snap?.oldTags.length ?? 0) > 0
+                ? snap!.oldTags.map((o) => (
+                    <ScanListRow
+                      key={o.epc}
+                      variant="old_tag"
+                      title={`Old tag of ${o.assetName}`}
+                      subtitle={`${o.assetCode}${o.replaceReason ? ` · Replaced (${o.replaceReason})` : ''} · not counted`}
+                    />
+                  ))
+                : null}
+            </View>
+          }
+        />
 
         {/* Sticky footer */}
         <View style={[styles.footer, { paddingBottom: Math.max(12, insets.bottom + 4) }]}>
@@ -650,9 +673,9 @@ export function SV03Audit() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SV.bg },
-  topSection: { paddingHorizontal: 14, paddingTop: 10, gap: 8 },
-  listContent: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 20, gap: 6 },
-  emptyReady: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
+  topSection: { gap: 8, paddingBottom: 8 },
+  listContent: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 24, gap: 6 },
+  emptyReady: { alignItems: 'center', justifyContent: 'center', paddingVertical: 32, paddingHorizontal: 20 },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',

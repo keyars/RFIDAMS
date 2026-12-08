@@ -153,6 +153,8 @@ export function SV02Location() {
         locationId: selected.id,
         locationName: selected.name,
         locationPath: selected.path,
+        expectedCount: selected.tagged,
+        notTaggedCount: selected.notTagged,
         taskId: selected.taskId,
         chosenBy,
       });
