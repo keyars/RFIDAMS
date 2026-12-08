@@ -10,6 +10,10 @@ Run as the Postgres superuser. RLS is forced on tables, so the migrating user ne
     CREATE ROLE rfidams_app LOGIN CREATEROLE BYPASSRLS PASSWORD '...';
     CREATE DATABASE rfidams OWNER rfidams_app;
 
+The API runs `SET ROLE app_api` on each request, so after the migrations create the `app_*` roles, grant them back to the login user (Postgres 16 only gives the creator admin rights, not SET):
+
+    GRANT app_api, app_worker, app_readonly, app_migrator TO rfidams_app WITH SET TRUE, INHERIT FALSE;
+
 ## Operations
 - Logs: `pm2 logs rfidams-api`
 - Restart: `pm2 restart rfidams-api`
