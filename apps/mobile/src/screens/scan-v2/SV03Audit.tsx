@@ -883,7 +883,9 @@ export function SV03Audit() {
                   onPress={async () => {
                     const it = sheetItem.item;
                     setSheetItem(null);
-                    await pauseScanning(); await reader.release(OWNER).catch(() => {});
+                    if (scanningRef.current) { void reader.stopInventory().catch(() => {}); setScanning(false); }
+                    void flushReads();
+                    await reader.release(OWNER).catch(() => {});
                     nav.navigate('SC-08', {
                       assetId: it.assetId ?? undefined,
                       epc: it.epc,
@@ -981,7 +983,7 @@ export function SV03Audit() {
                   const it = sheetItem.item;
                   setSheetItem(null);
                   if (it.epc) {
-                    await pauseScanning(); await reader.release(OWNER).catch(() => {});
+                    if (scanningRef.current) { void reader.stopInventory().catch(() => {}); setScanning(false); } void flushReads(); await reader.release(OWNER).catch(() => {});
                     nav.navigate('SC-08', {
                       assetId: it.assetId ?? undefined,
                       epc: it.epc,
@@ -1014,7 +1016,7 @@ export function SV03Audit() {
           onLinked={() => void refresh()}
           onLocate={async (epc) => {
             setLinkModal(null);
-            await pauseScanning(); await reader.release(OWNER).catch(() => {});
+            if (scanningRef.current) { void reader.stopInventory().catch(() => {}); setScanning(false); } void flushReads(); await reader.release(OWNER).catch(() => {});
             nav.navigate('SC-08', { epc, name: epc, locateOnly: true });
           }}
         />

@@ -43,8 +43,22 @@ export function SC08Finder() {
   const [msg, setMsg] = useState<string | null>(null);
   const board = useRef(new SignalBoard()).current;
 
+  // Instant synchronous target when route params already carry epc + name (0ms open, no SQLite wait!)
+  const instantTarget = useMemo<Hunted | null>(() => {
+    if (!singleMode || !paramEpc) return null;
+    return {
+      id: assetId ?? paramEpc,
+      code: paramCode ?? 'Tag',
+      name: paramName ?? paramEpc,
+      epc: paramEpc,
+      missingSince: null,
+      locationId: locationId ?? null,
+    };
+  }, [singleMode, assetId, paramEpc, paramCode, paramName, locationId]);
+
   const list = useLocal(async (db) => {
     if (singleMode) {
+      if (instantTarget && !assetId) return { all: [instantTarget], place: null };
       let one: { id: string; asset_code: string; name: string; current_epc: string | null; missing_since: string | null; location_id: string | null } | undefined;
       if (assetId) {
         one = (await db.all<{ id: string; asset_code: string; name: string; current_epc: string | null; missing_since: string | null; location_id: string | null }>(
@@ -70,39 +84,35 @@ export function SC08Finder() {
             missingSince: one.missing_since,
             locationId: one.location_id,
           }
-        : paramEpc
-          ? {
-              id: paramEpc,
-              code: paramCode ?? 'Tag',
-              name: paramName ?? paramEpc,
-              epc: paramEpc,
-              missingSince: null,
-              locationId: null,
-            }
-          : null;
+        : instantTarget;
       return { all: targetRow ? [targetRow] : [], place: null };
     }
     const path = locationId ? (await db.all<{ path: string | null }>('SELECT path FROM locations WHERE id = ?', [locationId]))[0]?.path ?? null : null;
     const place = locationId ? (await db.all<{ name: string | null }>('SELECT name FROM locations WHERE id = ?', [locationId]))[0]?.name ?? null : null;
     const all = await readMissing(db, path);
     return { all, place };
-  }, [assetId, paramEpc, paramName, paramCode, locationId, singleMode]);
-  const items: Hunted[] = (list.data?.all ?? []).filter((a) => !found.has(a.id));
+  }, [assetId, paramEpc, paramName, paramCode, locationId, singleMode, instantTarget]);
+  const rawItems: Hunted[] = list.data?.all ?? (instantTarget ? [instantTarget] : []);
+  const items: Hunted[] = rawItems.filter((a) => !found.has(a.id));
   const tagged = items.filter((a) => a.epc);
   const target: Hunted | null = singleMode
-    ? (items[0] ?? null)
+    ? (items[0] ?? instantTarget)
     : items.find((a) => a.id === targetId) ?? (tab === 'one' ? (items.find((a) => a.epc && !skipped.has(a.id)) ?? items[0]) ?? null : null);
 
   const tags = useTagReads('finder', (epc, rssi) => board.read(epc, rssi, Date.now()), { repeats: true });
   const tagsRef = useRef(tags);
   tagsRef.current = tags;
+  const targetEpc = target?.epc ?? null;
 
-  // Wire C72 physical trigger button while focused so pulling the trigger hunts the signal % immediately
+  // Auto-start immediately in singleMode + wire C72 physical trigger while focused
   useFocusEffect(
     useCallback(() => {
-      const off = reader.onTrigger((down) => {
+      if (singleMode && targetEpc && !tagsRef.current.on) {
+        void tagsRef.current.start();
+      }
+      const off = reader.onTrigger((e) => {
         const trigMode = useScannerPrefs.getState().triggerMode;
-        if (down) {
+        if (e.pressed) {
           if (trigMode === 'toggle') {
             void tagsRef.current.toggle();
           } else if (!tagsRef.current.on) {
@@ -116,10 +126,10 @@ export function SC08Finder() {
         off();
         if (tagsRef.current.on) void tagsRef.current.stop();
       };
-    }, []),
+    }, [singleMode, targetEpc]),
   );
 
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 120); return () => clearInterval(t); }, []);
 
   const pctOf = (a: Hunted | null) => (a ? (preview !== null && a.id === target?.id ? preview : board.percent(a.epc, now)) : 0);
   const pct = pctOf(target);
@@ -183,7 +193,7 @@ export function SC08Finder() {
           </View>
         ) : null}
 
-        {list.loading ? null : items.length === 0 ? (
+        {list.loading && !instantTarget ? null : items.length === 0 ? (
           <EmptyState title={found.size ? 'All found' : 'Nothing is missing here'} hint={found.size ? `${found.size} found and saved for sync.` : 'There are no missing assets on this handheld.'} />
         ) : tab === 'one' ? (
           !target ? <EmptyState title="Choose an asset" hint="Open the list and tap one to hunt for it." /> : (
