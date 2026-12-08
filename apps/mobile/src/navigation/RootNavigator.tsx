@@ -26,6 +26,7 @@ import { SV04Assign } from '../screens/scan-v2/SV04Assign';
 import { SV04Sweep } from '../screens/scan-v2/SV04Sweep';
 import { SV04CodeThenTag } from '../screens/scan-v2/SV04CodeThenTag';
 import { SV04Queue } from '../screens/scan-v2/SV04Queue';
+import { SV05Verify } from '../screens/scan-v2/SV05Verify';
 import { SV07Report } from '../screens/scan-v2/SV07Report';
 import { SV08Summary } from '../screens/scan-v2/SV08Summary';
 import { routes, tabs } from './routes';
@@ -168,6 +169,7 @@ export function RootNavigator() {
         <Stack.Screen name="SV-04-SWEEP" component={SV04Sweep} />
         <Stack.Screen name="SV-04-CODE-THEN-TAG" component={SV04CodeThenTag} />
         <Stack.Screen name="SV-04-QUEUE" component={SV04Queue} />
+        <Stack.Screen name="SV-05" component={SV05Verify} />
         <Stack.Screen name="SV-07" component={SV07Report} />
         <Stack.Screen name="SV-08" component={SV08Summary} />
         {__DEV__ ? <Stack.Screen name="DEV" component={DevIndexScreen} /> : null}
