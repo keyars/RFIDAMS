@@ -13,6 +13,19 @@ export async function seedOperationsSamples(client: pg.Client | pg.PoolClient, c
   const one = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) => (await client.query<T>(sql, params)).rows[0];
   await client.query(`SELECT set_config('app.company_id', $1, true), set_config('app.scope_all', 'true', true)`, [companyId]);
   await client.query(`SELECT app.seed_operations_defaults($1)`, [companyId]);
+  // Numbering must continue after codes that already exist (a fresh database is seeded after the migrations ran)
+  await client.query(
+    `UPDATE app.numbering_rules n SET next_value = GREATEST(n.next_value, 1 + COALESCE((
+       SELECT max(substring(c.checkout_code FROM '(\\d+)$')::bigint) FROM app.checkouts c WHERE c.company_id = n.company_id), 0))
+      WHERE n.company_id = $1 AND n.id_kind = 'checkout'`,
+    [companyId],
+  );
+  await client.query(
+    `UPDATE app.numbering_rules n SET next_value = GREATEST(n.next_value, 1 + COALESCE((
+       SELECT max(substring(t.transfer_code FROM '(\\d+)$')::bigint) FROM app.transfers t WHERE t.company_id = n.company_id), 0))
+      WHERE n.company_id = $1 AND n.id_kind = 'transfer'`,
+    [companyId],
+  );
 
   const userFor = async (role: string) =>
     (await one<{ id: string }>(`SELECT u.id FROM app.users u JOIN app.roles r ON r.id = u.role_id WHERE u.company_id = $1 AND r.name = $2 AND u.status = 'active' ORDER BY u.created_at, u.id LIMIT 1`, [companyId, role]))?.id;
