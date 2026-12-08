@@ -37,14 +37,22 @@ export function ModalWindow({
 }: ModalWindowProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     openerRef.current = document.activeElement as HTMLElement | null;
 
     const dialog = dialogRef.current;
+    // Focus the first form field when opening a modal (instead of the Close button), and ONLY once on open!
+    const firstField = dialog?.querySelector<HTMLElement>(
+      'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
+    );
     const focusables = dialog?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-    if (focusables && focusables.length > 0) {
+    if (firstField) {
+      firstField.focus();
+    } else if (focusables && focusables.length > 0) {
       focusables[0].focus();
     } else {
       dialog?.focus();
@@ -53,7 +61,7 @@ export function ModalWindow({
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === 'Tab' && dialog) {
@@ -78,7 +86,7 @@ export function ModalWindow({
       document.removeEventListener('keydown', onKeyDown);
       openerRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
