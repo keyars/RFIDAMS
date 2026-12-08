@@ -47,12 +47,18 @@ export async function refreshStatus(): Promise<{ blocked?: BlockedState; online:
     });
     if (hb.wipe) return { blocked: 'wipe', online: true };
     if (hb.status !== 'active' && hb.status !== d.status) await useDevice.getState().update({ status: hb.status });
+    if (hb.status === 'disabled' || hb.status === 'wiped') {
+      return { blocked: hb.status === 'wiped' ? 'wipe' : 'disabled', online: true };
+    }
     if (hb.settings) await useDevice.getState().update({ settings: hb.settings });
     if (hb.mustUpdate) return { blocked: 'update', online: true };
     return { online: true };
   } catch (e) {
     if (e instanceof ApiError && e.status === 426) return { blocked: 'update', online: true };
-    if (e instanceof ApiError && e.status === 403) await useDevice.getState().update({ status: 'disabled' });
+    if (e instanceof ApiError && e.status === 403) {
+      await useDevice.getState().update({ status: 'disabled', disabledReason: e.message || null });
+      return { blocked: 'disabled', online: true };
+    }
     if (e instanceof ApiError && e.network) useShell.getState().patch({ online: false });
     return { online: !(e instanceof ApiError && e.network) };
   }

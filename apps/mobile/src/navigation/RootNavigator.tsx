@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { QuickTriggerOverlay } from '../components/scan-v2/QuickTriggerOverlay';
+import { refreshStatus, type BlockedState } from '../launch/actions';
+import { reader } from '../reader';
 import { D01Dashboard } from '../screens/dashboard/D01Dashboard';
 import { D02CardDetail } from '../screens/dashboard/D02CardDetail';
 import { D03Coverage } from '../screens/dashboard/D03Coverage';
@@ -150,11 +152,52 @@ function Main() {
   );
 }
 
+/** Live mid-session guard: kicks user out to S-07 Blocked if admin disables or wipes the handheld while signed in. */
+function useDeviceGuard() {
+  const status = useDevice((s) => s.status);
+  const signedIn = useDevice((s) => s.token !== null && s.user !== null);
+
+  const kickToBlocked = async (state: BlockedState) => {
+    const route = navRef.isReady() ? navRef.getCurrentRoute()?.name : undefined;
+    if (route === 'S-07' || route === 'S-01' || route === 'S-02') return;
+    await reader.stopInventory().catch(() => {});
+    await useDevice.getState().signedOut().catch(() => {});
+    if (navRef.isReady()) {
+      navRef.reset({ index: 0, routes: [{ name: 'S-07', params: { state } }] });
+    }
+  };
+
+  useEffect(() => {
+    if (!signedIn) return;
+    if (status === 'disabled' || status === 'wiped') {
+      void kickToBlocked(status === 'wiped' ? 'wipe' : 'disabled');
+    }
+  }, [signedIn, status]);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    let alive = true;
+    const check = () => {
+      if (!alive || AppState.currentState !== 'active') return;
+      void refreshStatus().then((res) => {
+        if (!alive) return;
+        if (res.blocked === 'disabled' || res.blocked === 'wipe' || res.blocked === 'update') {
+          void kickToBlocked(res.blocked);
+        }
+      }).catch(() => {});
+    };
+    const iv = setInterval(check, 30_000);
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') check(); });
+    return () => { alive = false; clearInterval(iv); sub.remove(); };
+  }, [signedIn]);
+}
+
 export function RootNavigator() {
   const touched = useIdleLock();
   const [activeRoute, setActiveRoute] = useState<string | undefined>('S-01');
   useSyncSchedule();
   useShellLive();
+  useDeviceGuard();
   const syncRoute = () => {
     if (navRef.isReady()) setActiveRoute(navRef.getCurrentRoute()?.name);
   };

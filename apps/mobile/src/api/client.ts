@@ -1,4 +1,5 @@
 import { signedHeaders } from './protocol';
+import { useDevice } from '../device/deviceStore';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string, public extra: Record<string, unknown> = {}) { super(message); }
@@ -36,7 +37,13 @@ export async function handheldCall<T>(method: 'GET' | 'POST' | 'PUT', path: stri
   const text = await res.text();
   let json: any = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
-  if (!res.ok) throw new ApiError(res.status, json?.error ?? `The server answered ${res.status}.`, json?.code, json && typeof json === 'object' ? json : {});
+  if (!res.ok) {
+    const errMsg = json?.error ?? `The server answered ${res.status}.`;
+    if (res.status === 403 && (json?.code === 'device_disabled' || /disabled|wiped/i.test(String(errMsg)))) {
+      void useDevice.getState().update({ status: /wiped/i.test(String(errMsg)) ? 'wiped' : 'disabled', disabledReason: errMsg }).catch(() => {});
+    }
+    throw new ApiError(res.status, errMsg, json?.code, json && typeof json === 'object' ? json : {});
+  }
   return json as T;
 }
 
