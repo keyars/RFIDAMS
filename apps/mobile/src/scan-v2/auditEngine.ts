@@ -603,7 +603,7 @@ export async function loadAuditSnapshotV2(db: Db, sessionId: string): Promise<Au
   let totalReads = 0;
 
   for (const r of readRows) {
-    totalReads += r.reads;
+    totalReads += 1;
     if (r.class === 'old_tag') {
       oldTags.push({
         epc: r.epc,

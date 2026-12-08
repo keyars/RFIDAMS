@@ -135,6 +135,10 @@ export function SV03Audit() {
       if (!alive || !id) return;
       setSessionId(id);
       sessionIdRef.current = id;
+      if (!route.params?.sessionId) {
+        // Fresh audit session: clear native hardware duplicate-beep cache once
+        void reader.clearCache?.().catch(() => {});
+      }
       const [lookup] = await Promise.all([loadAuditTagLookupMap(db), refresh(id)]);
       if (alive) tagLookupRef.current = lookup;
     })();
@@ -174,7 +178,6 @@ export function SV03Audit() {
   const applyReadsInMemory = useCallback(
     (reads: TagRead[]) => {
       if (reads.length === 0) return;
-      setLiveReadPulse((n) => n + reads.length);
       const lookup = tagLookupRef.current;
       const seen = seenEpcsRef.current;
       const freshReads: TagRead[] = [];
@@ -185,6 +188,7 @@ export function SV03Audit() {
         freshReads.push({ ...r, epc });
       }
       if (freshReads.length === 0) return;
+      setLiveReadPulse(seen.size);
 
       setSnap((prev) => {
         if (!prev) return prev;
@@ -314,7 +318,7 @@ export function SV03Audit() {
 
         return {
           ...prev,
-          totalReads: prev.totalReads + reads.length,
+          totalReads: seen.size,
           counts,
           pending,
           pendingByTab,
