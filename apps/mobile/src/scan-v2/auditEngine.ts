@@ -773,11 +773,37 @@ export async function submitAuditSessionV2(
   }
 
   const now = Date.now();
+  const nowIso = new Date(now).toISOString();
   const isPartial = snap.pending > 0 ? 1 : 0;
+  const sessMeta = (
+    await db.all<{ power: number | null; read_mode: string | null; chosen_by: string | null }>(
+      `SELECT power, read_mode, chosen_by FROM scan_sessions WHERE id = ? LIMIT 1`,
+      [sessionId],
+    )
+  )[0];
   await db.transaction(async (tx) => {
     await tx.run(
       `UPDATE scan_sessions SET status = 'submitted', confirmed = 1, partial = ?, note = ?, finished_at = COALESCE(finished_at, ?) WHERE id = ?`,
       [isPartial, trimmedNote || null, now, sessionId],
+    );
+    // Update local location last_audited_at immediately so SV-02 reflects "Audited today" instead of "Never audited"
+    await tx.run(`UPDATE locations SET last_audited_at = ? WHERE id = ?`, [nowIso, snap.locationId]);
+    // Queue scan_session outbox item so the audit uploads to the server, updates server last_audited_at, and appears in Audit History
+    await tx.run(
+      `INSERT OR REPLACE INTO outbox (id, kind, entity_id, payload, created_at, attempts, status)
+       VALUES (?, 'scan_session', ?, ?, ?, 0, 'waiting')`,
+      [
+        `audit-${sessionId}`,
+        sessionId,
+        JSON.stringify({
+          sessionId,
+          progress: {},
+          power: sessMeta?.power ?? null,
+          readMode: sessMeta?.read_mode ?? 'continuous',
+          chosenBy: sessMeta?.chosen_by ?? 'list',
+        }),
+        now,
+      ],
     );
     // Queue untagged_decision outbox items for Scan v2 §4.2 sync
     for (const item of snap.notTagged) {

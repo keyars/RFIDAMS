@@ -6,6 +6,7 @@ import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { openDb } from '../../data/db/open';
 import { useDevice } from '../../device/deviceStore';
+import { flushOutbox, refreshCounts } from '../../outbox/outbox';
 import { ProgressStrip, SV } from '../../components/scan-v2';
 import {
   loadAuditSnapshotV2,
@@ -61,6 +62,8 @@ export function SV07Report() {
         Alert.alert('Cannot submit yet', res.error ?? 'Check your audit report and try again.');
         return;
       }
+      await refreshCounts(db).catch(() => {});
+      void flushOutbox();
       Alert.alert('Audit saved', 'Your audit report and stats have been saved to history and queued to sync.', [
         { text: 'OK', onPress: () => nav.navigate('SV-01') },
       ]);
