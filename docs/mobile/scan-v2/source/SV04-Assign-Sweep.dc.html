@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SV-04 Assign tags · Printed labels sweep</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SV04-Assign-Method.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Confirm printed labels</h1><span style="font-size: 13px; color: #4A5A78">Building B › Warehouse · 10,240 assets</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SV01-Hub.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 10px 12px 0; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<button type="button" onClick="{{ringTap}}" aria-label="{{ringLabel}}" style="width: 72px; height: 72px; flex: none; border: 0; padding: 0; border-radius: 999px; background: conic-gradient({{arc}} 0 {{deg}}, #E3E8F0 {{deg}} 360deg); display: flex; align-items: center; justify-content: center">
+<span style="width: 58px; height: 58px; border-radius: 999px; background: #FACC15; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #0B1B3F; font-family: Inter, sans-serif">
+<sc-if value="{{showIcon}}" hint-placeholder-val="{{true}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="#0B1B3F" stroke="#0B1B3F" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="{{icon}}"></path></svg></sc-if>
+<sc-if value="{{showPct}}" hint-placeholder-val="{{false}}"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800; line-height: 1">{{pct}}</span></sc-if>
+<span style="font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em">{{ringWord}}</span>
+</span>
+</button>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; line-height: 1.15">{{line1}}</span>
+<span style="font-size: 12px; color: #4A5A78">{{line2}}</span>
+<span style="align-self: flex-start; margin-top: 3px; display: flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: {{stBg}}; color: {{stFg}}; font-size: 11px; font-weight: 800"><span style="width: 7px; height: 7px; border-radius: 999px; background: {{stFg}}"></span>{{stText}}</span>
+</div>
+</div>
+<div role="tablist" aria-label="Status" style="flex: none; display: grid; grid-template-columns: repeat({{tabCols}}, minmax(0, 1fr)); gap: 6px; padding: 10px 12px 8px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="6"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="position: relative; height: 46px; min-width: 0; padding: 0 8px; border-radius: 12px; border: 1.5px solid {{t.bd}}; background: {{t.bg}}; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; font-family: Inter, sans-serif"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 800; line-height: 1.1; color: {{t.vc}}">{{t.v}}</span><span style="font-size: 11px; font-weight: 700; color: {{t.fg}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{t.n}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{false}}"><span aria-label="Needs a decision" style="position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 999px; background: #DC2626"></span></sc-if></button></sc-for>
+</div>
+<sc-if value="{{hasBulk}}" hint-placeholder-val="{{false}}"><div style="flex: none; display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 8px 10px; border-radius: 12px; background: {{bulkBg}}"><span style="flex: 1; font-size: 12px; color: #33415C; line-height: 1.3">{{bulkNote}}</span><sc-if value="{{bulkShow}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{bulk}}" style="flex: none; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{bulkC}}; background: #FFFFFF; color: {{bulkC}}; font: 800 12px Inter, sans-serif; white-space: nowrap">{{bulkText}}</button></sc-if></div></sc-if>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding: 0 12px 10px">
+<sc-if value="{{hasPill}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{pillTap}}" style="align-self: center; flex: none; height: 28px; padding: 0 12px; border-radius: 999px; border: 0; background: #0B1B3F; color: #FFFFFF; font: 800 12px Inter, sans-serif">{{pillText}}</button></sc-if>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="7"><a href="{{r.href}}" onClick="{{r.tap}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: {{r.bg}}; border: 1px {{r.bs}} {{r.bd}}; color: #0B1B3F; opacity: {{r.op}}">
+<span style="width: 5px; align-self: stretch; border-radius: 999px; background: {{r.bar}}; flex: none"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 700; color: {{r.tc}}; font-family: {{r.ff}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}<sc-if value="{{r.hasBig}}" hint-placeholder-val="{{false}}"><span style="font-size: 17px; font-weight: 800; color: #0B1B3F; letter-spacing: 0.02em">{{r.big}}</span></sc-if></span><span style="font-size: 11.5px; color: {{r.sc}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.s}}</span></span>
+<sc-if value="{{r.hasChip}}" hint-placeholder-val="{{false}}"><span style="flex: none; padding: 2px 8px; border-radius: 999px; background: {{r.cbg}}; color: {{r.cfg}}; font-size: 11px; font-weight: 800; white-space: nowrap">{{r.chip}}</span></sc-if>
+<sc-if value="{{r.hasSig}}" hint-placeholder-val="{{false}}"><span aria-label="{{r.sigLabel}}" style="flex: none; display: flex; align-items: flex-end; gap: 2px; height: 16px"><span style="width: 4px; height: 5px; border-radius: 1px; background: {{r.s1}}"></span><span style="width: 4px; height: 8px; border-radius: 1px; background: {{r.s2}}"></span><span style="width: 4px; height: 11px; border-radius: 1px; background: {{r.s3}}"></span><span style="width: 4px; height: 15px; border-radius: 1px; background: {{r.s4}}"></span></span></sc-if>
+<sc-if value="{{r.done}}" hint-placeholder-val="{{false}}"><span aria-label="Decided" style="flex: none; width: 20px; height: 20px; border-radius: 999px; background: #16A34A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">✓</span></sc-if>
+<span style="flex: none; color: #A9B6CC; font-size: 16px">{{r.arrow}}</span>
+</a></sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 26px 18px; text-align: center; font-size: 13px; line-height: 1.45; color: #4A5A78">{{emptyText}}</div></sc-if>
+<sc-if value="{{hasMore}}" hint-placeholder-val="{{false}}"><span style="flex: none; text-align: center; font-size: 12px; color: #8E9BB8; padding: 4px">{{moreText}}</span></sc-if>
+</div>
+</main>
+<div style="flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0">
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 13px; font-weight: 800; color: {{footC}}">{{footText}}</span><span style="font-size: 11.5px; color: #4A5A78">{{footSub}}</span></span>
+<a href="{{finishHref}}" style="flex: none; height: 48px; padding: 0 18px; border-radius: 14px; background: {{finishBg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">{{finishText}}</a>
+</div>
+<sc-if value="{{sheetOpen}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11, 27, 63, 0.45); display: flex; align-items: flex-end; z-index: 5"><div role="dialog" aria-label="{{sheetTitle}}" style="width: 100%; box-sizing: border-box; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 8px">
+<span style="align-self: center; width: 40px; height: 4px; border-radius: 999px; background: #D5DCE8"></span>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">{{sheetTitle}}</span>
+<span style="font-size: 12.5px; color: #4A5A78; margin-top: -4px">{{sheetSub}}</span>
+<sc-for list="{{sheetOpts}}" as="o" hint-placeholder-count="2"><a href="{{o.href}}" onClick="{{o.tap}}" style="min-height: 54px; box-sizing: border-box; border-radius: 14px; border: 1.5px solid {{o.bd}}; background: {{o.bg}}; color: {{o.fg}}; display: flex; flex-direction: column; justify-content: center; padding: 8px 14px; gap: 1px"><span style="font-size: 15px; font-weight: 800">{{o.t}}</span><span style="font-size: 12px; color: {{o.sc}}">{{o.s}}</span></a></sc-for>
+<button type="button" onClick="{{closeSheet}}" style="height: 44px; border: 0; background: transparent; font: 800 14px Inter, sans-serif; color: #4A5A78">Cancel</button>
+</div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); var self = this; this.state = { run: 'scan', applied: 7812, tab: 'notread', open: 'Aisle B › Rack 07' };
+    window.setInterval(function () { var s = self.state; if (s.run === 'scan' && s.applied < 10234) self.setState({ applied: Math.min(10234, s.applied + 37) }); }, 300); }
+  renderVals() {
+    var self = this, st = this.state, G = [["Aisle C › Rack 11", 318, 0], ["Aisle C › Rack 12", 296, 0], ["Aisle D › Rack 01", 240, 0], ["Aisle D › Rack 02", 236, 0], ["Aisle B › Rack 07", 41, 1], ["Aisle A › Rack 04", 6, 2]];
+    
+    function fmt(n) { return Number(n).toLocaleString('en-US'); }
+    function bars(n, c) { var o = {}; for (var i = 1; i <= 4; i++) o['s' + i] = i <= n ? c : '#D5DCE8'; o.hasSig = true; o.sigLabel = ['', 'Weak signal', 'Fair signal', 'Good signal', 'Strong signal'][n]; return o; }
+    function row(o) { return Object.assign({ href: '#', tap: null, bg: '#FFFFFF', bs: 'solid', bd: '#E3E8F0', op: 1, bar: 'transparent', tc: '#0B1B3F', ff: 'Inter, sans-serif', t: '', hasBig: false, big: '', s: '', sc: '#4A5A78', hasChip: false, chip: '', cbg: '', cfg: '', hasSig: false, sigLabel: '', s1: '', s2: '', s3: '', s4: '', done: false, arrow: '›' }, o); }
+    function opt(t, s, kind, tap, href) { var p = kind === 'primary', d = kind === 'danger', w = kind === 'warn'; return { t: t, s: s, tap: tap || null, href: href || '#', bd: p ? '#1F5EFF' : d ? '#F3B4B4' : w ? '#F0D9A8' : '#E3E8F0', bg: p ? '#1F5EFF' : '#FFFFFF', fg: p ? '#FFFFFF' : d ? '#A61B1B' : w ? '#8A4B00' : '#0B1B3F', sc: p ? '#DCE6FF' : '#4A5A78' }; }
+    function tab(key, n, v, c, tint, dot) { var on = st.tab === key; return { n: n, v: v, sel: on ? 'true' : 'false', bd: on ? c : '#E3E8F0', bg: on ? tint : '#FFFFFF', fg: on ? c : '#4A5A78', vc: on ? c : '#0B1B3F', dot: !!dot, pick: function () { self.setState({ tab: key, sheet: null, fold: false }); } }; }
+    function code(c) { var s = c.replace(/ /g, ''); return { head: '…', last: s.slice(-6), full: c }; }
+
+    var ap = st.applied, notread = 10240 - ap - 6, scanning = st.run === 'scan';
+    var tabs = [tab('applied', 'Applied', fmt(ap), '#7C3AED', '#F3EEFE'), tab('notread', 'Not read yet', fmt(notread), '#6B7A96', '#EEF1F6'), tab('wrong', 'Wrong place', 6, '#CA8A04', '#FFF6E5', 1), tab('unknown', 'Unknown tags', 3, '#4A5A78', '#F5F7FB')];
+    var rows = [], k = st.tab, more = '';
+    if (k === 'notread') {
+      var scale = notread / 2428;
+      G.forEach(function (g) { var n = Math.max(0, Math.round(g[1] * scale)), open = st.open === g[0];
+        rows.push(row({ t: (open ? '▾ ' : '▸ ') + g[0], s: n + ' labels not read yet · ' + ['walk this rack', 'mostly done', 'last few'][g[2]], bar: '#B4BFD2', hasChip: true, chip: fmt(n), cbg: '#EEF1F6', cfg: '#33415C', arrow: '', tap: function () { self.setState({ open: open ? '' : g[0] }); } }));
+        if (open) [['Dell OptiPlex 7010', 'AST-104233 · Shelf 2'], ['HP EliteDesk 800 G6', 'AST-104240 · Shelf 2'], ['Lenovo M70q', 'AST-104251 · Shelf 3']].forEach(function (a) { rows.push(row({ t: a[0], tc: '#5B6985', s: a[1] + ' · printed, not applied', sc: '#8E9BB8', bg: '#F5F7FB', bd: '#E3E8F0', bar: 'transparent', arrow: '', hasChip: true, chip: 'Locate', cbg: '#F3EEFE', cfg: '#6D28D9' })); });
+      });
+      more = '+ 90 more racks · the biggest gaps are on top';
+    }
+    if (k === 'applied') { [['Steel shelving unit', 'AST-104120 · Aisle A › Rack 01 · just now'], ['Pallet 1200×1000', 'AST-104121 · Aisle A › Rack 01 · just now'], ['Toolbox 7-drawer', 'AST-104122 · Aisle A › Rack 01 · 1 s ago'], ['Ladder 6-step', 'AST-104130 · Aisle A › Rack 02 · 2 s ago']].forEach(function (a) { rows.push(row({ t: a[0], s: a[1], bar: '#7C3AED', hasChip: true, chip: 'Applied', cbg: '#F3EEFE', cfg: '#6D28D9', arrow: '' })); }); more = '+ ' + fmt(ap - 4) + ' more applied'; }
+    if (k === 'wrong') { [['Bosch drill GSB 18V', 'Label read here · asset is in Bay 2'], ['Hand truck 300 kg', 'Label read here · asset is in Bay 1'], ['Pallet scale 2 t', 'Label read here · asset is in Bay 2']].forEach(function (a) { rows.push(row({ t: a[0], s: a[1], bar: '#CA8A04', arrow: '›' })); }); more = '+ 3 more · wrong asset, or asset in the wrong place'; }
+    if (k === 'unknown') { ['E280 6894 0000 5011 7E21', 'E280 6894 0000 5011 7E30', 'E200 3412 0130 0D41 0A9C'].forEach(function (c0) { var c = code(c0); rows.push(row(Object.assign({ t: '…', hasBig: true, big: c.last, ff: "ui-monospace, 'Roboto Mono', monospace", tc: '#4A5A78', s: c.full + ' · not from this print batch', bar: '#A9B6CC' }, bars(2, '#7C3AED')))); }); }
+    return { tabCols: 2, arc: '#7C3AED', deg: Math.round(360 * ap / 10240) + 'deg', ringTap: function () { self.setState({ run: scanning ? 'paused' : 'scan' }); }, ringLabel: scanning ? 'Pause' : 'Resume',
+      showIcon: !scanning, icon: 'M8 5v14l11-7z', showPct: scanning, pct: Math.floor(ap / 10240 * 100) + '%', ringWord: scanning ? 'PAUSE' : 'RESUME',
+      line1: fmt(ap) + ' of 10,240 applied', line2: 'Batch PB-0412 · ' + fmt(notread) + ' not read yet', stText: scanning ? 'Hold the trigger and walk' : 'Paused', stBg: scanning ? '#F3EEFE' : '#FFF6E5', stFg: scanning ? '#6D28D9' : '#8A4B00',
+      tabs: tabs, rows: rows, empty: false, emptyText: '', hasMore: !!more, moreText: more, hasPill: false, pillText: '', pillTap: null,
+      hasBulk: k === 'notread' || k === 'applied', bulkNote: k === 'notread' ? 'Grouped by rack, biggest gaps first. Open a rack to see its labels, or walk it again with the trigger held.' : 'Labels are confirmed as they are read. Nothing to tap.', bulkShow: false, bulkText: '', bulkC: '#7C3AED', bulkBg: k === 'notread' ? '#EEF1F6' : '#F3EEFE', bulk: null,
+      footText: fmt(notread) + ' still to confirm', footC: '#33415C', footSub: 'Finish any time; unread labels stay listed', finishText: 'Finish', finishBg: '#7C3AED', finishHref: 'SV08-Summary.dc.html',
+      sheetOpen: false, sheetTitle: '', sheetSub: '', sheetOpts: [], closeSheet: null };
+  }
+}
+</script>
+</body>
+</html>

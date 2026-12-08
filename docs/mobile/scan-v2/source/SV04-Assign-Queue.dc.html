@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SV-04 Assign tags · One at a time</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SV04-Assign-Method.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">One at a time</h1><span style="font-size: 13px; color: #4A5A78">Building B › Warehouse · 10,240 assets</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SV01-Hub.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px"><span style="width: 44px; height: 44px; border-radius: 999px; background: conic-gradient(#7C3AED 0 {{deg}}, #E3E8F0 {{deg}} 360deg); display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 34px; height: 34px; border-radius: 999px; background: #FFFFFF"></span></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 16px; font-weight: 800">{{count}}</span><span style="font-size: 12px; color: #4A5A78">{{pos}} · {{left}}</span></span></div>
+<sc-if value="{{flash}}" hint-placeholder-val="{{false}}"><div role="status" style="flex: none; padding: 8px 12px; border-radius: 12px; background: #E7F6EC; color: #126B34; font-size: 12.5px; font-weight: 800">✓ {{flashText}}</div></sc-if>
+<div style="flex: none; padding: 14px; border-radius: 16px; background: #FFFFFF; border: 2px solid #7C3AED; display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #6D28D9">NOW · STICK A TAG ON</span>
+<div style="display: flex; gap: 12px; align-items: center"><span style="width: 64px; height: 64px; border-radius: 14px; background: #EEF1F6; display: flex; align-items: center; justify-content: center; flex: none"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10"></path></svg></span><span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; line-height: 1.2">{{name}}</span><span style="font-size: 12.5px; color: #4A5A78">{{code}}</span></span></div>
+<span style="padding: 8px 10px; border-radius: 10px; background: #F5F7FB; font-size: 12.5px; color: #33415C">Where: {{hint}}</span>
+<button type="button" onClick="{{pull}}" style="height: 54px; border-radius: 14px; border: 0; background: #FACC15; color: #0B1B3F; font: 800 15px Inter, sans-serif">Hold close, pull the trigger</button>
+<div style="display: flex; gap: 8px"><button type="button" onClick="{{skip}}" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; font: 800 13px Inter, sans-serif; color: #0B1B3F">Skip for now</button><button type="button" onClick="{{skip}}" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #F3B4B4; background: #FFFFFF; font: 800 13px Inter, sans-serif; color: #A61B1B">Not here</button></div>
+</div>
+<span style="flex: none; font-size: 11.5px; color: #8E9BB8; text-align: center">{{skippedText}}</span>
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">UP NEXT ON THIS SHELF</span>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden"><sc-for list="{{next}}" as="r" hint-placeholder-count="3"><div style="display: flex; flex-direction: column; padding: 8px 12px; border-bottom: 1px solid #EEF1F6"><span style="font-size: 13.5px; font-weight: 700; color: #5B6985">{{r.t}}</span><span style="font-size: 11.5px; color: #8E9BB8">{{r.s}}</span></div></sc-for></div>
+</main>
+<div style="flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0"><span style="flex: 1; font-size: 12px; color: #4A5A78">Ordered by aisle, rack and shelf, so you walk the route once.</span><a href="SV08-Summary.dc.html" style="flex: none; height: 48px; padding: 0 18px; border-radius: 14px; background: #7C3AED; color: #FFFFFF; display: flex; align-items: center; font-size: 15px; font-weight: 800">Finish</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { i: 0, n: 2140, flash: false, skipped: 0 }; }
+  renderVals() {
+    var self = this, st = this.state;
+    var Q = [['Grey 4-drawer filing cabinet', 'AST-102118', 'Furniture', 'Left end of the shelf'], ['Bosch GSB 18V drill', 'AST-102119', 'Tools', 'Blue case, middle of the shelf'], ['Pallet jack 2.5 t', 'AST-102120', 'Equipment', 'On the floor below the shelf'], ['Step ladder 6-step', 'AST-102121', 'Equipment', 'Leaning on the rack upright'], ['Hand truck 300 kg', 'AST-102122', 'Equipment', 'Right end of the shelf']];
+    var a = Q[st.i % Q.length];
+    function fmt(n) { return Number(n).toLocaleString('en-US'); }
+    return { name: a[0], code: a[1] + ' · ' + a[2], hint: a[3], pos: 'Aisle A › Rack 03 › Shelf 2', left: (14 - (st.i % 14)) + ' left on this shelf',
+      count: fmt(st.n) + ' of 10,240 tagged', deg: Math.round(360 * st.n / 10240) + 'deg', flash: st.flash, flashText: 'Linked ' + Q[(st.i + Q.length - 1) % Q.length][0] + ' · tag …7E2' + (100 + st.i),
+      pull: function () { self.setState({ i: st.i + 1, n: st.n + 1, flash: true }); }, skip: function () { self.setState({ i: st.i + 1, flash: false, skipped: st.skipped + 1 }); },
+      next: [1, 2, 3].map(function (d) { var b = Q[(st.i + d) % Q.length]; return { t: b[0], s: b[1] + ' · ' + b[3] }; }), skippedText: st.skipped ? st.skipped + ' skipped · they come back at the end' : 'Skipped assets come back at the end' };
+  }
+}
+</script>
+</body>
+</html>

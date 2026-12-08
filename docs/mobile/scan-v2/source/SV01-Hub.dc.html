@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SV-01 Scan hub</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px 0 16px; background: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 20px; font-weight: 800">Scan</span><button type="button" style="align-self: flex-start; border: 0; background: transparent; padding: 0; font: 600 13px Inter, sans-serif; color: #4A5A78">Dubai HQ ▾</button></div>
+<a href="SY01-SyncCenter.dc.html" aria-label="Synced 2 minutes ago" style="position: relative; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #F5F7FB; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2M21 4v5h-5M3 20v-5h5"></path></svg><span style="position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 999px; background: #16A34A; border: 2px solid #F5F7FB"></span></a>
+<a href="N01-Notifications.dc.html" aria-label="Notifications, 3 new" style="position: relative; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #F5F7FB; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"></path></svg><span style="position: absolute; top: 5px; right: 4px; min-width: 18px; height: 18px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">3</span></a>
+<a href="MO02-Profile.dc.html" aria-label="My profile" style="width: 38px; height: 38px; border-radius: 999px; background: #0284C7; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700">RM</a>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SV01-Hub.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px">
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHAT DO YOU WANT TO DO?</span>
+<a href="SV02-Location-Audit.dc.html" style="flex: none; display: flex; align-items: center; gap: 14px; padding: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; border-left: 5px solid #16A34A; color: #0B1B3F">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: #E7F6EC; display: flex; align-items: center; justify-content: center; flex: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"></path></svg></span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">Audit a location</span><span style="font-size: 12.5px; color: #4A5A78; line-height: 1.35">Count every asset in a room or area, and sort out what is missing or out of place.</span></span>
+<span style="color: #A9B6CC; font-size: 18px">›</span></a>
+<a href="SV02-Location-Assign.dc.html" style="flex: none; display: flex; align-items: center; gap: 14px; padding: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; border-left: 5px solid #7C3AED; color: #0B1B3F">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: #F3EEFE; display: flex; align-items: center; justify-content: center; flex: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"></path></svg></span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">Assign tags</span><span style="font-size: 12.5px; color: #4A5A78; line-height: 1.35">Link new RFID tags to the assets of a location, or change a tag.</span></span>
+<span style="color: #A9B6CC; font-size: 18px">›</span></a>
+<a href="SV05-Verify-Ready.dc.html" style="flex: none; display: flex; align-items: center; gap: 14px; padding: 14px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; border-left: 5px solid #1F5EFF; color: #0B1B3F">
+<span style="width: 48px; height: 48px; border-radius: 14px; background: #EEF3FF; display: flex; align-items: center; justify-content: center; flex: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1F5EFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4"></path></svg></span>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">Verify an asset</span><span style="font-size: 12.5px; color: #4A5A78; line-height: 1.35">Check one asset you are standing next to. No location needed.</span><span style="margin-top: 4px; align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: #FEF9C3; color: #713F12; font-size: 11px; font-weight: 800">Or just pull the trigger</span></span>
+<span style="color: #A9B6CC; font-size: 18px">›</span></a>
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78; padding-top: 4px">CONTINUE</span>
+<a href="SV04-Assign-NotTagged.dc.html" style="flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; color: #0B1B3F">
+<span style="width: 44px; height: 44px; border-radius: 999px; background: conic-gradient(#7C3AED 0 340deg, #E3E8F0 340deg 360deg); display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 34px; height: 34px; border-radius: 999px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 800">95%</span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 800">Assign tags · Bay 1</span><span style="font-size: 12px; color: #4A5A78">605 of 640 tagged · paused 10:42</span></span>
+<span style="font-size: 12px; font-weight: 800; color: #6D28D9">Resume ›</span></a>
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78; padding-top: 4px">MY TASKS TODAY</span>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden">
+<a href="SV03-Audit-Ready.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #EEF1F6; color: #0B1B3F"><span style="width: 8px; height: 8px; border-radius: 999px; background: #16A34A; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">Audit · IT Store</span><span style="font-size: 12px; color: #4A5A78">Floor 3 · 1,003 assets · due 17:00</span></span><span style="font-size: 12px; font-weight: 800; color: #126B34">Start ›</span></a>
+<a href="SV02-Location-Audit.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; color: #0B1B3F"><span style="width: 8px; height: 8px; border-radius: 999px; background: #16A34A; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700">Audit · Room 304</span><span style="font-size: 12px; color: #4A5A78">Floor 3 · 486 assets · due 17:00</span></span><span style="font-size: 12px; font-weight: 800; color: #126B34">Start ›</span></a>
+</div>
+<span style="flex: none; text-align: center; font-size: 11.5px; color: #8E9BB8">A task already has its location, so it skips choosing one.</span>
+</main>
+<nav aria-label="Main" style="height: 76px; flex: none; background: #FFFFFF; border-top: 1px solid #E3E8F0; display: flex; align-items: center; justify-content: space-around; padding: 0 4px">
+<a href="D01-Dashboard.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg></span>Dashboard</a>
+<a href="I01-Inventory.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10"></path></svg></span>Inventory</a>
+<a href="SV01-Hub.dc.html" aria-current="page" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #1F5EFF"><span style="width: 52px; height: 52px; margin-top: -22px; border-radius: 16px; background: #1F5EFF; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg></span>Scan</a>
+<a href="T01-Tasks.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path></svg></span>Tasks</a>
+<a href="MO01-More.dc.html" style="flex: 1; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 700; color: #4A5A78"><span style="width: 34px; height: 34px; margin-top: 0; border-radius: 16px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"></path></svg></span>More</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = {}; }
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

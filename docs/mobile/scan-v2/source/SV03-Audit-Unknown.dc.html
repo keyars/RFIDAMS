@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SV-03 Audit · Unknown tags</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SV02-Location-Audit.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Audit · IT Store</h1><span style="font-size: 13px; color: #4A5A78">Floor 3 · LOC-0312 · 980 tagged</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SV01-Hub.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 10px 12px 0; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<button type="button" onClick="{{ringTap}}" aria-label="{{ringLabel}}" style="width: 72px; height: 72px; flex: none; border: 0; padding: 0; border-radius: 999px; background: conic-gradient({{arc}} 0 {{deg}}, #E3E8F0 {{deg}} 360deg); display: flex; align-items: center; justify-content: center">
+<span style="width: 58px; height: 58px; border-radius: 999px; background: #FACC15; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #0B1B3F; font-family: Inter, sans-serif">
+<sc-if value="{{showIcon}}" hint-placeholder-val="{{true}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="#0B1B3F" stroke="#0B1B3F" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="{{icon}}"></path></svg></sc-if>
+<sc-if value="{{showPct}}" hint-placeholder-val="{{false}}"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800; line-height: 1">{{pct}}</span></sc-if>
+<span style="font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em">{{ringWord}}</span>
+</span>
+</button>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; line-height: 1.15">{{line1}}</span>
+<span style="font-size: 12px; color: #4A5A78">{{line2}}</span>
+<span style="align-self: flex-start; margin-top: 3px; display: flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: {{stBg}}; color: {{stFg}}; font-size: 11px; font-weight: 800"><span style="width: 7px; height: 7px; border-radius: 999px; background: {{stFg}}"></span>{{stText}}</span>
+</div>
+</div>
+<div role="tablist" aria-label="Status" style="flex: none; display: grid; grid-template-columns: repeat({{tabCols}}, minmax(0, 1fr)); gap: 6px; padding: 10px 12px 8px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="6"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="position: relative; height: 46px; min-width: 0; padding: 0 8px; border-radius: 12px; border: 1.5px solid {{t.bd}}; background: {{t.bg}}; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; font-family: Inter, sans-serif"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 800; line-height: 1.1; color: {{t.vc}}">{{t.v}}</span><span style="font-size: 11px; font-weight: 700; color: {{t.fg}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{t.n}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{false}}"><span aria-label="Needs a decision" style="position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 999px; background: #DC2626"></span></sc-if></button></sc-for>
+</div>
+<sc-if value="{{hasBulk}}" hint-placeholder-val="{{false}}"><div style="flex: none; display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 8px 10px; border-radius: 12px; background: {{bulkBg}}"><span style="flex: 1; font-size: 12px; color: #33415C; line-height: 1.3">{{bulkNote}}</span><sc-if value="{{bulkShow}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{bulk}}" style="flex: none; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{bulkC}}; background: #FFFFFF; color: {{bulkC}}; font: 800 12px Inter, sans-serif; white-space: nowrap">{{bulkText}}</button></sc-if></div></sc-if>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding: 0 12px 10px">
+<sc-if value="{{hasPill}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{pillTap}}" style="align-self: center; flex: none; height: 28px; padding: 0 12px; border-radius: 999px; border: 0; background: #0B1B3F; color: #FFFFFF; font: 800 12px Inter, sans-serif">{{pillText}}</button></sc-if>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="7"><a href="{{r.href}}" onClick="{{r.tap}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: {{r.bg}}; border: 1px {{r.bs}} {{r.bd}}; color: #0B1B3F; opacity: {{r.op}}">
+<span style="width: 5px; align-self: stretch; border-radius: 999px; background: {{r.bar}}; flex: none"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 700; color: {{r.tc}}; font-family: {{r.ff}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}<sc-if value="{{r.hasBig}}" hint-placeholder-val="{{false}}"><span style="font-size: 17px; font-weight: 800; color: #0B1B3F; letter-spacing: 0.02em">{{r.big}}</span></sc-if></span><span style="font-size: 11.5px; color: {{r.sc}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.s}}</span></span>
+<sc-if value="{{r.hasChip}}" hint-placeholder-val="{{false}}"><span style="flex: none; padding: 2px 8px; border-radius: 999px; background: {{r.cbg}}; color: {{r.cfg}}; font-size: 11px; font-weight: 800; white-space: nowrap">{{r.chip}}</span></sc-if>
+<sc-if value="{{r.hasSig}}" hint-placeholder-val="{{false}}"><span aria-label="{{r.sigLabel}}" style="flex: none; display: flex; align-items: flex-end; gap: 2px; height: 16px"><span style="width: 4px; height: 5px; border-radius: 1px; background: {{r.s1}}"></span><span style="width: 4px; height: 8px; border-radius: 1px; background: {{r.s2}}"></span><span style="width: 4px; height: 11px; border-radius: 1px; background: {{r.s3}}"></span><span style="width: 4px; height: 15px; border-radius: 1px; background: {{r.s4}}"></span></span></sc-if>
+<sc-if value="{{r.done}}" hint-placeholder-val="{{false}}"><span aria-label="Decided" style="flex: none; width: 20px; height: 20px; border-radius: 999px; background: #16A34A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">✓</span></sc-if>
+<span style="flex: none; color: #A9B6CC; font-size: 16px">{{r.arrow}}</span>
+</a></sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 26px 18px; text-align: center; font-size: 13px; line-height: 1.45; color: #4A5A78">{{emptyText}}</div></sc-if>
+<sc-if value="{{hasMore}}" hint-placeholder-val="{{false}}"><span style="flex: none; text-align: center; font-size: 12px; color: #8E9BB8; padding: 4px">{{moreText}}</span></sc-if>
+</div>
+</main>
+<div style="flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0">
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 13px; font-weight: 800; color: {{footC}}">{{footText}}</span><span style="font-size: 11.5px; color: #4A5A78">{{footSub}}</span></span>
+<a href="{{finishHref}}" style="flex: none; height: 48px; padding: 0 18px; border-radius: 14px; background: {{finishBg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">{{finishText}}</a>
+</div>
+<sc-if value="{{sheetOpen}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11, 27, 63, 0.45); display: flex; align-items: flex-end; z-index: 5"><div role="dialog" aria-label="{{sheetTitle}}" style="width: 100%; box-sizing: border-box; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 8px">
+<span style="align-self: center; width: 40px; height: 4px; border-radius: 999px; background: #D5DCE8"></span>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">{{sheetTitle}}</span>
+<span style="font-size: 12.5px; color: #4A5A78; margin-top: -4px">{{sheetSub}}</span>
+<sc-for list="{{sheetOpts}}" as="o" hint-placeholder-count="2"><a href="{{o.href}}" onClick="{{o.tap}}" style="min-height: 54px; box-sizing: border-box; border-radius: 14px; border: 1.5px solid {{o.bd}}; background: {{o.bg}}; color: {{o.fg}}; display: flex; flex-direction: column; justify-content: center; padding: 8px 14px; gap: 1px"><span style="font-size: 15px; font-weight: 800">{{o.t}}</span><span style="font-size: 12px; color: {{o.sc}}">{{o.s}}</span></a></sc-for>
+<button type="button" onClick="{{closeSheet}}" style="height: 44px; border: 0; background: transparent; font: 800 14px Inter, sans-serif; color: #4A5A78">Cancel</button>
+</div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); var self = this; this.state = {"run": "paused", "f": 1, "tab": "unknown", "sheet": null, "fold": false, "dec": {}, "bulk": {}};
+    window.setInterval(function () { var s = self.state; if (s.run === 'scan' && s.f < 1) self.setState({ f: Math.min(1, Math.round((s.f + 0.04) * 100) / 100) }); }, 200); }
+  renderVals() {
+    var self = this, st = this.state, D = {"found": [["Dell Latitude 7450", "AST-001948 · Cabinet 1", "just now"], ["HP LaserJet M404", "AST-001947 · Shelf B", "just now"], ["Dell P2423 monitor", "AST-000528 · Shelf A", "2 s ago"], ["Jabra Evolve2 65 headset", "AST-001946 · Shelf A", "3 s ago"], ["APC Smart-UPS 1500", "AST-001944 · Floor", "5 s ago"], ["Lenovo ThinkCentre M70q", "AST-001940 · Cabinet 2", "6 s ago"], ["Cisco IP Phone 8845", "AST-001933 · Shelf C", "8 s ago"], ["Logitech MX Keys", "AST-001921 · Drawer 4", "9 s ago"]], "missing": [["Lenovo ThinkPad T14", "AST-001312", "Last seen 28 Oct · Cabinet 2"], ["Dell UltraSharp U2723QE", "AST-000877", "Last seen 14 Oct · Shelf A"], ["Microsoft Surface Pro 9", "AST-001505", "Last seen 3 Nov · Cabinet 1"], ["Epson EB-L200F projector", "AST-000207", "Last seen 15 Oct · Shelf D"], ["HP EliteDisplay E24", "AST-000912", "Last seen 1 Nov · Shelf B"], ["Apple iPad 10th gen", "AST-001660", "Last seen 30 Oct · Drawer 2"]], "nottagged": [["Brother QL-820 label printer", "AST-002101", "Added 2 Dec"], ["Dell WD19S docking station", "AST-002102", "Added 2 Dec"], ["Poly Studio USB camera", "AST-002095", "Added 28 Nov"], ["Samsung 27\" monitor S27R", "AST-002088", "Added 21 Nov"], ["Yealink T54W desk phone", "AST-002083", "Added 18 Nov"], ["HDMI switch 4-port", "AST-002090", "Added 21 Nov"]], "unknown": [["E280 6894 0000 4012 3F21", 4], ["E280 6894 0000 4012 3F2A", 4], ["E200 3412 0130 0B77 1A09", 3], ["E280 6894 0000 4012 40C3", 3], ["E200 3412 0130 0B77 1A0F", 2]], "far": ["E280 6894 0000 4013 0A11", "E280 6894 0000 4013 0A1C", "E200 3412 0130 0C02 77E4", "E280 6894 0000 4013 0B02", "E200 3412 0130 0C02 77F0", "E280 6894 0000 4013 0B19"], "misplaced": [["Dell Latitude 5440", "AST-000431", "Room 304"], ["Logitech Rally Bar", "AST-000655", "Meeting rooms"], ["HP Z2 Mini G9", "AST-001388", "Room 309"], ["Dell P2723D monitor", "AST-001402", "Room 301"], ["Netgear GS724T switch", "AST-000301", "Server room"]], "nextdoor": [["Dell OptiPlex 7010", "AST-001377", "Room 309"], ["HP ProDesk 400 G9", "AST-001381", "Room 309"], ["Dell P2422H monitor", "AST-001383", "Room 309"], ["Cisco IP Phone 8841", "AST-001390", "Server room"]], "fromlost": [["Canon EOS R50 camera", "AST-000734", "Missing since 3 Oct"], ["Bose 700 headset", "AST-000812", "Missing since 19 Oct"], ["WD My Passport 4 TB", "AST-000990", "Missing since 2 Nov"], ["Garmin GPSMAP 66i", "AST-000615", "Missing since 11 Sep"]]}, T = {"found": 950, "missing": 30, "nottagged": 23, "unknown": 10, "misplaced": 5, "fromlost": 8};
+    
+    function fmt(n) { return Number(n).toLocaleString('en-US'); }
+    function bars(n, c) { var o = {}; for (var i = 1; i <= 4; i++) o['s' + i] = i <= n ? c : '#D5DCE8'; o.hasSig = true; o.sigLabel = ['', 'Weak signal', 'Fair signal', 'Good signal', 'Strong signal'][n]; return o; }
+    function row(o) { return Object.assign({ href: '#', tap: null, bg: '#FFFFFF', bs: 'solid', bd: '#E3E8F0', op: 1, bar: 'transparent', tc: '#0B1B3F', ff: 'Inter, sans-serif', t: '', hasBig: false, big: '', s: '', sc: '#4A5A78', hasChip: false, chip: '', cbg: '', cfg: '', hasSig: false, sigLabel: '', s1: '', s2: '', s3: '', s4: '', done: false, arrow: '›' }, o); }
+    function opt(t, s, kind, tap, href) { var p = kind === 'primary', d = kind === 'danger', w = kind === 'warn'; return { t: t, s: s, tap: tap || null, href: href || '#', bd: p ? '#1F5EFF' : d ? '#F3B4B4' : w ? '#F0D9A8' : '#E3E8F0', bg: p ? '#1F5EFF' : '#FFFFFF', fg: p ? '#FFFFFF' : d ? '#A61B1B' : w ? '#8A4B00' : '#0B1B3F', sc: p ? '#DCE6FF' : '#4A5A78' }; }
+    function tab(key, n, v, c, tint, dot) { var on = st.tab === key; return { n: n, v: v, sel: on ? 'true' : 'false', bd: on ? c : '#E3E8F0', bg: on ? tint : '#FFFFFF', fg: on ? c : '#4A5A78', vc: on ? c : '#0B1B3F', dot: !!dot, pick: function () { self.setState({ tab: key, sheet: null, fold: false }); } }; }
+    function code(c) { var s = c.replace(/ /g, ''); return { head: '…', last: s.slice(-6), full: c }; }
+
+    var f = st.f, found = Math.round(T.found * f), pctN = Math.round(found / 980 * 100);
+    function n(k) { return k === 'found' ? found : k === 'missing' ? 980 - found : k === 'nottagged' ? T.nottagged : Math.round(T[k] * f); }
+    function dec(k) { return st.bulk[k] ? T[k] : (st.dec[k] || []).length; }
+    function pend(k) { return f < 1 || k === 'found' ? 0 : Math.max(0, T[k] - dec(k)); }
+    var keys = ['missing', 'nottagged', 'unknown', 'misplaced', 'fromlost'], pending = keys.reduce(function (a, k) { return a + pend(k); }, 0);
+    var tabs = [tab('found', 'Found', fmt(n('found')), '#16A34A', '#E7F6EC'), tab('missing', 'Missing', fmt(n('missing')), '#DC2626', '#FDEEEE', pend('missing')), tab('nottagged', 'Not tagged', n('nottagged'), '#6B7A96', '#EEF1F6', pend('nottagged')), tab('unknown', 'Unknown tags', n('unknown'), '#7C3AED', '#F3EEFE', pend('unknown')), tab('misplaced', 'Misplaced', n('misplaced'), '#CA8A04', '#FFF6E5', pend('misplaced')), tab('fromlost', 'From lost', n('fromlost'), '#1F5EFF', '#EEF3FF', pend('fromlost'))];
+    function isDone(k, i) { return !!st.bulk[k] || (st.dec[k] || []).indexOf(i) >= 0; }
+    function decide(k, i) { return function () { var d = Object.assign({}, st.dec); d[k] = (d[k] || []).concat([i]); self.setState({ dec: d, sheet: null }); }; }
+    function openS(i) { return function () { self.setState({ sheet: { k: st.tab, i: i } }); }; }
+    var rows = [], k = st.tab, more = '', empty = false, emptyText = '';
+    if (st.run === 'ready' && k !== 'nottagged' && k !== 'missing') { empty = true; emptyText = 'Nothing read yet. Pull the trigger or tap Start, then walk slowly past every shelf.'; }
+    else if (k === 'found') { D.found.forEach(function (r, i) { rows.push(row({ t: r[0], s: r[1] + ' · ' + r[2], bar: '#16A34A', tap: openS(i) })); }); more = '+ ' + fmt(found - D.found.length) + ' more found'; }
+    else if (k === 'missing') { D.missing.forEach(function (r, i) { var dn = isDone(k, i); rows.push(row({ t: r[0], s: r[1] + ' · ' + r[2], bar: '#DC2626', done: dn, hasChip: dn, chip: 'Confirmed', cbg: '#FDEEEE', cfg: '#A61B1B', tap: openS(i) })); }); more = st.run === 'ready' ? 'Not seen yet: everything starts here' : '+ ' + (n('missing') - D.missing.length) + ' more not seen'; }
+    else if (k === 'nottagged') { D.nottagged.forEach(function (r, i) { var dn = isDone(k, i); rows.push(row({ t: r[0], tc: '#5B6985', s: r[1] + ' · ' + r[2], sc: '#8E9BB8', bg: '#EEF1F6', bd: '#DCE2EC', bar: '#B4BFD2', hasChip: true, chip: dn ? (st.bulk[k] ? 'Not here' : 'Decided') : 'No tag', cbg: dn ? '#E7F6EC' : '#FFFFFF', cfg: dn ? '#126B34' : '#6B7A96', done: dn, tap: openS(i) })); }); more = '+ 17 more not tagged'; }
+    else if (k === 'unknown') {
+      D.unknown.forEach(function (r, i) { var c = code(r[0]), dn = isDone(k, i); rows.push(row(Object.assign({ t: c.head, hasBig: true, big: c.last, ff: "ui-monospace, 'Roboto Mono', monospace", tc: '#4A5A78', s: c.full + (dn ? ' · decided' : ' · not assigned'), bar: '#7C3AED', done: dn, tap: openS(i) }, bars(r[1], '#7C3AED')))); });
+      rows.push(row({ t: '…', hasBig: true, big: '5B2D07', ff: "ui-monospace, 'Roboto Mono', monospace", tc: '#8E9BB8', s: 'Old tag of Dell P2423 monitor · not counted', sc: '#8E9BB8', bg: '#F5F7FB', bs: 'dashed', bd: '#CBD3E1', arrow: '' }));
+      rows.push(row({ t: (st.fold ? '▾ ' : '▸ ') + 'Far away · ' + D.far.length + ' weak reads', s: 'Probably another room · not counted, no decision needed', bg: '#F5F7FB', bs: 'dashed', bd: '#CBD3E1', tc: '#4A5A78', arrow: '', tap: function () { self.setState({ fold: !st.fold }); } }));
+      if (st.fold) D.far.forEach(function (c0) { var c = code(c0); rows.push(row(Object.assign({ t: c.head, hasBig: true, big: c.last, ff: "ui-monospace, 'Roboto Mono', monospace", tc: '#8E9BB8', s: c.full + ' · weak', op: 0.7, arrow: '' }, bars(1, '#A9B6CC')))); });
+      more = '+ 5 more unknown tags';
+    }
+    else if (k === 'misplaced') {
+      D.misplaced.forEach(function (r, i) { var dn = isDone(k, i); rows.push(row(Object.assign({ t: r[0], s: r[1] + ' · belongs to ' + r[2], bar: '#CA8A04', done: dn, hasChip: dn, chip: st.bulk[k] ? 'To return' : 'Decided', cbg: '#FFF6E5', cfg: '#8A4B00', tap: openS(i) }, dn ? {} : bars(4, '#CA8A04')))); });
+      rows.push(row({ t: (st.fold ? '▾ ' : '▸ ') + 'Maybe next door · 12 weak reads', s: 'Read through a wall · not counted, no decision needed', bg: '#F5F7FB', bs: 'dashed', bd: '#CBD3E1', tc: '#4A5A78', arrow: '', tap: function () { self.setState({ fold: !st.fold }); } }));
+      if (st.fold) { D.nextdoor.forEach(function (r) { rows.push(row(Object.assign({ t: r[0], tc: '#5B6985', s: r[1] + ' · home: ' + r[2], sc: '#8E9BB8', op: 0.75, arrow: '' }, bars(1, '#A9B6CC')))); }); more = '+ 8 more weak reads'; }
+    }
+    else if (k === 'fromlost') { D.fromlost.forEach(function (r, i) { var dn = isDone(k, i); rows.push(row({ t: r[0], s: r[1] + ' · ' + r[2], bar: '#1F5EFF', done: dn, hasChip: dn, chip: 'Found here', cbg: '#EEF3FF', cfg: '#1F4FD6', tap: openS(i) })); }); more = '+ 4 more'; }
+    var BULK = { missing: ['Confirm the ones you have checked. Missing assets become missing cases.', 'Confirm all ' + T.missing, '#DC2626', '#FDEEEE'], nottagged: ['No tag, so these can’t be read. Each needs a decision before you submit.', 'Mark all not here', '#475569', '#EEF1F6'], unknown: ['Tags read that belong to no asset. Tap one to assign it.', 'Ignore all', '#7C3AED', '#F3EEFE'], misplaced: ['Read with a strong signal. Weak reads are folded below.', 'Flag all to return', '#CA8A04', '#FFF6E5'], fromlost: ['Marked missing earlier, now read here.', 'Mark all found here', '#1F5EFF', '#EEF3FF'] };
+    var B = BULK[k], showBulk = !!B && f === 1;
+    var run = st.run, scanning = run === 'scan' && f > 0;
+    var secs = Math.round(128 * f);
+    var sheet = st.sheet, so = [], stt = '', sts = '';
+    if (sheet) {
+      var sk = sheet.k, si = sheet.i, r = (D[sk] || [])[si] || [];
+      if (sk === 'found') { stt = r[0]; sts = r[1] + ' · found'; so = [opt('Change tag', 'The tag is damaged, lost or wrong', '', null, 'SV06-Link-ChangeTag.dc.html'), opt('Open asset', 'Details, history and photos', '', null, 'I08-Asset.dc.html')]; }
+      if (sk === 'missing') { stt = r[0]; sts = r[1] + ' · ' + r[2]; so = [opt('Confirm missing', 'Opens a missing case for it', 'danger', decide(sk, si)), opt('Find it', 'Walk with the signal finder', '', null, 'SC08-Finder.dc.html')]; }
+      if (sk === 'nottagged') { stt = r[0]; sts = r[1] + ' · no tag · decide before you submit'; so = [opt('Assign a tag', 'Stick a tag on it and link it now', 'primary', null, 'SV06-Link-AssetFirst.dc.html'), opt('Seen, no tag yet', 'Checked by eye or by its QR or barcode label', '', decide(sk, si)), opt('Not here', 'Counts as missing', 'danger', decide(sk, si))]; }
+      if (sk === 'unknown') { var c = code(r[0]); stt = 'Tag …' + c.last; sts = 'Not assigned to any asset · strong signal'; so = [opt('Assign to an asset', 'Choose the asset this tag is stuck on', 'primary', null, 'SV06-Link-TagFirst.dc.html'), opt('Not ours, ignore', 'Leaves it out of this audit', '', decide(sk, si))]; }
+      if (sk === 'misplaced') { stt = r[0]; sts = r[1] + ' · belongs to ' + r[2] + ' · strong signal'; so = [opt('Move it here', 'Its location becomes IT Store', 'primary', decide(sk, si)), opt('Flag to return', 'Keeps ' + r[2] + ' as its home', 'warn', decide(sk, si))]; }
+      if (sk === 'fromlost') { stt = r[0]; sts = r[1] + ' · ' + r[2]; so = [opt('Mark found here', 'Closes the missing case · location becomes IT Store', 'primary', decide(sk, si)), opt('Mark misplaced', 'Found, but it belongs somewhere else', 'warn', decide(sk, si))]; }
+    }
+    return { tabCols: 3, arc: '#16A34A', deg: Math.round(360 * found / 980) + 'deg', ringTap: function () { self.setState({ run: run === 'scan' ? 'paused' : 'scan', f: run === 'ready' ? 0.02 : st.f }); },
+      ringLabel: run === 'ready' ? 'Start audit' : run === 'scan' ? 'Pause' : 'Resume', showIcon: run !== 'scan', icon: run === 'ready' ? 'M8 5v14l11-7z' : 'M8 5v14l11-7z', showPct: run === 'scan', pct: pctN + '%', ringWord: run === 'ready' ? 'START' : run === 'scan' ? 'PAUSE' : 'RESUME',
+      line1: fmt(found) + ' of 980 found', line2: run === 'ready' ? 'Pull the trigger or tap Start' : fmt(Math.round(1007 * f)) + ' tags read · ' + Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2),
+      stText: run === 'ready' ? 'Ready' : scanning ? 'Scanning' : 'Paused', stBg: scanning ? '#E7F6EC' : run === 'ready' ? '#EEF1F6' : '#FFF6E5', stFg: scanning ? '#126B34' : run === 'ready' ? '#4A5A78' : '#8A4B00',
+      tabs: tabs, rows: rows, empty: empty, emptyText: emptyText, hasMore: !!more && !empty, moreText: more,
+      hasPill: k === 'found' && scanning && f === 1, pillText: '12 new · show', pillTap: function () {},
+      hasBulk: showBulk, bulkNote: st.bulk[k] ? 'All decided ✓' : B ? B[0] : '', bulkShow: !st.bulk[k], bulkText: B ? B[1] : '', bulkC: B ? B[2] : '', bulkBg: B ? B[3] : '', bulk: function () { var b = Object.assign({}, st.bulk); b[k] = true; self.setState({ bulk: b }); },
+      footText: run === 'ready' ? 'Not started' : pending ? pending + ' to decide' : 'Nothing left to decide', footC: run === 'ready' ? '#4A5A78' : pending ? '#B42318' : '#126B34', footSub: run === 'ready' ? '980 tagged assets expected' : pending ? 'Decide now, or on the report' : 'Ready for the report',
+      finishText: 'Finish audit', finishBg: run === 'ready' ? '#CBD3E1' : '#16A34A', finishHref: run === 'ready' ? '#' : pending ? 'SV07-Report-ToDecide.dc.html' : 'SV07-Report-Ready.dc.html',
+      sheetOpen: !!sheet, sheetTitle: stt, sheetSub: sts, sheetOpts: so, closeSheet: function () { self.setState({ sheet: null }); } };
+  }
+}
+</script>
+</body>
+</html>

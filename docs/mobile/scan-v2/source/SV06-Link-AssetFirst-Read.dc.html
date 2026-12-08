@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SV-06 Link tag · Asset first, read the tag</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SV02-Location-Assign.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Assign tags · Bay 1</h1><span style="font-size: 13px; color: #4A5A78">Building B › Warehouse · 640 assets</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SV01-Hub.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 10px 12px 0; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<button type="button" onClick="{{ringTap}}" aria-label="{{ringLabel}}" style="width: 72px; height: 72px; flex: none; border: 0; padding: 0; border-radius: 999px; background: conic-gradient({{arc}} 0 {{deg}}, #E3E8F0 {{deg}} 360deg); display: flex; align-items: center; justify-content: center">
+<span style="width: 58px; height: 58px; border-radius: 999px; background: #FACC15; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #0B1B3F; font-family: Inter, sans-serif">
+<sc-if value="{{showIcon}}" hint-placeholder-val="{{true}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="#0B1B3F" stroke="#0B1B3F" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="{{icon}}"></path></svg></sc-if>
+<sc-if value="{{showPct}}" hint-placeholder-val="{{false}}"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800; line-height: 1">{{pct}}</span></sc-if>
+<span style="font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em">{{ringWord}}</span>
+</span>
+</button>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800; line-height: 1.15">{{line1}}</span>
+<span style="font-size: 12px; color: #4A5A78">{{line2}}</span>
+<span style="align-self: flex-start; margin-top: 3px; display: flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: {{stBg}}; color: {{stFg}}; font-size: 11px; font-weight: 800"><span style="width: 7px; height: 7px; border-radius: 999px; background: {{stFg}}"></span>{{stText}}</span>
+</div>
+</div>
+<div role="tablist" aria-label="Status" style="flex: none; display: grid; grid-template-columns: repeat({{tabCols}}, minmax(0, 1fr)); gap: 6px; padding: 10px 12px 8px">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="6"><button type="button" role="tab" aria-selected="{{t.sel}}" onClick="{{t.pick}}" style="position: relative; height: 46px; min-width: 0; padding: 0 8px; border-radius: 12px; border: 1.5px solid {{t.bd}}; background: {{t.bg}}; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; font-family: Inter, sans-serif"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; font-weight: 800; line-height: 1.1; color: {{t.vc}}">{{t.v}}</span><span style="font-size: 11px; font-weight: 700; color: {{t.fg}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{t.n}}</span><sc-if value="{{t.dot}}" hint-placeholder-val="{{false}}"><span aria-label="Needs a decision" style="position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 999px; background: #DC2626"></span></sc-if></button></sc-for>
+</div>
+<sc-if value="{{hasBulk}}" hint-placeholder-val="{{false}}"><div style="flex: none; display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 8px 10px; border-radius: 12px; background: {{bulkBg}}"><span style="flex: 1; font-size: 12px; color: #33415C; line-height: 1.3">{{bulkNote}}</span><sc-if value="{{bulkShow}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{bulk}}" style="flex: none; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid {{bulkC}}; background: #FFFFFF; color: {{bulkC}}; font: 800 12px Inter, sans-serif; white-space: nowrap">{{bulkText}}</button></sc-if></div></sc-if>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; padding: 0 12px 10px">
+<sc-if value="{{hasPill}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{pillTap}}" style="align-self: center; flex: none; height: 28px; padding: 0 12px; border-radius: 999px; border: 0; background: #0B1B3F; color: #FFFFFF; font: 800 12px Inter, sans-serif">{{pillText}}</button></sc-if>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="7"><a href="{{r.href}}" onClick="{{r.tap}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: {{r.bg}}; border: 1px {{r.bs}} {{r.bd}}; color: #0B1B3F; opacity: {{r.op}}">
+<span style="width: 5px; align-self: stretch; border-radius: 999px; background: {{r.bar}}; flex: none"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 14px; font-weight: 700; color: {{r.tc}}; font-family: {{r.ff}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}<sc-if value="{{r.hasBig}}" hint-placeholder-val="{{false}}"><span style="font-size: 17px; font-weight: 800; color: #0B1B3F; letter-spacing: 0.02em">{{r.big}}</span></sc-if></span><span style="font-size: 11.5px; color: {{r.sc}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.s}}</span></span>
+<sc-if value="{{r.hasChip}}" hint-placeholder-val="{{false}}"><span style="flex: none; padding: 2px 8px; border-radius: 999px; background: {{r.cbg}}; color: {{r.cfg}}; font-size: 11px; font-weight: 800; white-space: nowrap">{{r.chip}}</span></sc-if>
+<sc-if value="{{r.hasSig}}" hint-placeholder-val="{{false}}"><span aria-label="{{r.sigLabel}}" style="flex: none; display: flex; align-items: flex-end; gap: 2px; height: 16px"><span style="width: 4px; height: 5px; border-radius: 1px; background: {{r.s1}}"></span><span style="width: 4px; height: 8px; border-radius: 1px; background: {{r.s2}}"></span><span style="width: 4px; height: 11px; border-radius: 1px; background: {{r.s3}}"></span><span style="width: 4px; height: 15px; border-radius: 1px; background: {{r.s4}}"></span></span></sc-if>
+<sc-if value="{{r.done}}" hint-placeholder-val="{{false}}"><span aria-label="Decided" style="flex: none; width: 20px; height: 20px; border-radius: 999px; background: #16A34A; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800">✓</span></sc-if>
+<span style="flex: none; color: #A9B6CC; font-size: 16px">{{r.arrow}}</span>
+</a></sc-for>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 26px 18px; text-align: center; font-size: 13px; line-height: 1.45; color: #4A5A78">{{emptyText}}</div></sc-if>
+<sc-if value="{{hasMore}}" hint-placeholder-val="{{false}}"><span style="flex: none; text-align: center; font-size: 12px; color: #8E9BB8; padding: 4px">{{moreText}}</span></sc-if>
+</div>
+</main>
+<div style="flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0">
+<span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 13px; font-weight: 800; color: {{footC}}">{{footText}}</span><span style="font-size: 11.5px; color: #4A5A78">{{footSub}}</span></span>
+<a href="{{finishHref}}" style="flex: none; height: 48px; padding: 0 18px; border-radius: 14px; background: {{finishBg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800">{{finishText}}</a>
+</div>
+<sc-if value="{{sheetOpen}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11, 27, 63, 0.45); display: flex; align-items: flex-end; z-index: 5"><div role="dialog" aria-label="{{sheetTitle}}" style="width: 100%; box-sizing: border-box; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 8px">
+<span style="align-self: center; width: 40px; height: 4px; border-radius: 999px; background: #D5DCE8"></span>
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">{{sheetTitle}}</span>
+<span style="font-size: 12.5px; color: #4A5A78; margin-top: -4px">{{sheetSub}}</span>
+<sc-for list="{{sheetOpts}}" as="o" hint-placeholder-count="2"><a href="{{o.href}}" onClick="{{o.tap}}" style="min-height: 54px; box-sizing: border-box; border-radius: 14px; border: 1.5px solid {{o.bd}}; background: {{o.bg}}; color: {{o.fg}}; display: flex; flex-direction: column; justify-content: center; padding: 8px 14px; gap: 1px"><span style="font-size: 15px; font-weight: 800">{{o.t}}</span><span style="font-size: 12px; color: {{o.sc}}">{{o.s}}</span></a></sc-for>
+<button type="button" onClick="{{closeSheet}}" style="height: 44px; border: 0; background: transparent; font: 800 14px Inter, sans-serif; color: #4A5A78">Cancel</button>
+</div></div></sc-if>
+<sc-if value="{{linkOpen}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11, 27, 63, 0.45); display: flex; align-items: flex-end; z-index: 6"><div role="dialog" aria-label="{{lkTitle}}" style="width: 100%; max-height: 640px; overflow-y: auto; box-sizing: border-box; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 10px">
+<span style="align-self: center; width: 40px; height: 4px; border-radius: 999px; background: #D5DCE8; flex: none"></span>
+<div style="display: flex; gap: 10px; align-items: flex-start; flex: none"><span style="width: 40px; height: 40px; border-radius: 12px; background: {{lkTint}}; display: flex; align-items: center; justify-content: center; flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{lkC}}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{lkIcon}}"></path></svg></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800; line-height: 1.25">{{lkTitle}}</span><span style="font-size: 12.5px; color: #4A5A78">{{lkSub}}</span></span></div>
+
+<sc-if value="{{showRead}}" hint-placeholder-val="{{false}}"><div style="flex: none; display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; background: #F5F7FB">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="14" y="6" width="26" height="46" rx="5" fill="#0B1B3F"></rect><rect x="18" y="12" width="18" height="26" rx="2" fill="#FFFFFF"></rect><rect x="22" y="44" width="10" height="16" rx="3" fill="#0B1B3F"></rect><rect x="23" y="45" width="7" height="6" rx="1.5" fill="#FACC15"></rect><path d="M46 22q5 6 0 12M52 17q9 11 0 22" stroke="#7C3AED" stroke-width="3" fill="none" stroke-linecap="round"></path></svg>
+<span style="flex: 1; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 14px; font-weight: 800">Hold the handheld close to the new tag and pull the trigger</span><span style="font-size: 12px; color: #4A5A78">Short range: only the nearest tag is read.</span></span></div>
+<button type="button" onClick="{{doRead}}" style="flex: none; height: 46px; border-radius: 14px; border: 1.5px solid #7C3AED; background: #FFFFFF; color: #6D28D9; font: 800 14px Inter, sans-serif">Or scan the QR or barcode printed on the tag</button><span style="flex: none; font-size: 11.5px; color: #4A5A78; text-align: center">The tag’s own code is an exact match: a neighbour’s tag can’t be picked up.</span></sc-if>
+
+<sc-if value="{{showTagCard}}" hint-placeholder-val="{{true}}"><div style="flex: none; padding: 12px; border-radius: 14px; border: 1.5px solid {{tcBd}}; background: {{tcBg}}; display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: {{tcLabelC}}">{{tcLabel}}</span>
+<div style="display: flex; align-items: center; gap: 10px"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-family: ui-monospace, 'Roboto Mono', 'SFMono-Regular', monospace; font-size: 26px; font-weight: 800; letter-spacing: 0.04em">…{{tcLast}}</span><span style="font-family: ui-monospace, 'Roboto Mono', 'SFMono-Regular', monospace; font-size: 11.5px; color: #4A5A78">{{tcFull}}</span></span>
+<button type="button" onClick="{{doLocate}}" aria-pressed="{{locOn}}" style="flex: none; height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid #7C3AED; background: {{locBg}}; color: {{locFg}}; display: flex; align-items: center; gap: 6px; font: 800 13px Inter, sans-serif"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{locFg}}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"></path></svg>{{locText}}</button></div>
+<span style="font-size: 12px; font-weight: 700; color: {{tcNoteC}}">{{tcNote}}</span>
+</div></sc-if>
+
+<sc-if value="{{showAlt}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">OR PICK A TAG ALREADY READ</span><sc-for list="{{alts}}" as="a" hint-placeholder-count="2"><button type="button" onClick="{{a.pick}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid #E3E8F0; background: #FFFFFF; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F"><span style="flex: 1; display: flex; flex-direction: column"><span style="font-family: ui-monospace, 'Roboto Mono', 'SFMono-Regular', monospace; font-size: 16px; font-weight: 800">…{{a.last}}</span><span style="font-size: 11.5px; color: #4A5A78">{{a.s}}</span></span><span style="font-size: 12px; font-weight: 800; color: #6D28D9">Use ›</span></button></sc-for></sc-if>
+
+<sc-if value="{{showPick}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">CHOOSE THE ASSET THIS TAG IS ON</span>
+<div style="flex: none; height: 42px; box-sizing: border-box; border-radius: 12px; border: 1px solid #D5DCE8; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13.5px; color: #8E9BB8"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35"></path></svg>Search any asset in Dubai HQ</div>
+<sc-for list="{{picks}}" as="p" hint-placeholder-count="5"><sc-if value="{{p.head}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11px; font-weight: 800; color: {{p.hc}}; padding-top: 2px">{{p.t}}</span></sc-if><sc-if value="{{p.item}}" hint-placeholder-val="{{true}}"><button type="button" role="radio" aria-checked="{{p.on}}" onClick="{{p.pick}}" style="flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 2px solid {{p.bd}}; background: {{p.bg}}; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F"><span style="width: 18px; height: 18px; border-radius: 999px; border: 2px solid {{p.rb}}; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 9px; height: 9px; border-radius: 999px; background: {{p.dot}}"></span></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 700; color: {{p.tc}}">{{p.t}}</span><span style="font-size: 11.5px; color: #4A5A78">{{p.s}}</span></span><span style="flex: none; padding: 2px 8px; border-radius: 999px; background: {{p.cbg}}; color: {{p.cfg}}; font-size: 10.5px; font-weight: 800">{{p.chip}}</span></button></sc-if></sc-for></sc-if>
+
+<sc-if value="{{showReason}}" hint-placeholder-val="{{false}}"><span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHY CHANGE IT?</span><div style="flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px"><sc-for list="{{reasons}}" as="c" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{c.on}}" onClick="{{c.pick}}" style="height: 42px; border-radius: 12px; border: 2px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif">{{c.n}}</button></sc-for></div></sc-if>
+
+<sc-if value="{{showWarn}}" hint-placeholder-val="{{false}}"><div role="note" style="flex: none; padding: 10px 12px; border-radius: 12px; background: {{wBg}}; border: 1px solid {{wBd}}; display: flex; flex-direction: column; gap: 3px"><span style="font-size: 13.5px; font-weight: 800; color: {{wC}}">{{wTitle}}</span><span style="font-size: 12.5px; color: #33415C; line-height: 1.4">{{wText}}</span></div></sc-if>
+
+<sc-if value="{{showDone}}" hint-placeholder-val="{{false}}"><div role="status" style="flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 8px; text-align: center"><span style="width: 60px; height: 60px; border-radius: 999px; background: #E7F6EC; color: #16A34A; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800">✓</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">{{doneTitle}}</span><span style="font-size: 13px; color: #4A5A78">{{doneText}}</span></div></sc-if>
+
+<div style="flex: none; position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 16px; background: #FFFFFF; border-top: 1px solid #EEF1F6; display: flex; gap: 8px"><sc-if value="{{hasB1}}" hint-placeholder-val="{{true}}"><a href="{{b1Href}}" onClick="{{b1}}" style="flex: 1; height: 50px; padding: 0 8px; text-align: center; border-radius: 14px; border: 1.5px solid {{b1Bd}}; background: #FFFFFF; color: {{b1Fg}}; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">{{b1Text}}</a></sc-if><a href="{{b2Href}}" onClick="{{b2}}" aria-disabled="{{b2Dis}}" style="flex: 1.6; height: 50px; border-radius: 14px; background: {{b2Bg}}; color: {{b2Fg}}; display: flex; align-items: center; justify-content: center; padding: 0 8px; text-align: center; font-size: 14px; font-weight: 800; line-height: 1.2">{{b2Text}}</a></div>
+</div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = {"run": "paused", "tab": "nottagged", "sheet": null, "link": "asset", "ls": "read", "who": 0, "tagI": 0, "pick": -1, "loc": false, "reason": 0, "added": 0, "undone": []}; }
+  renderVals() {
+    var self = this, st = this.state, D = {"nottagged": [["HP ProBook 450 G10", "AST-002208", "Laptops"], ["Lenovo ThinkPad E14", "AST-002210", "Laptops"], ["Zebra ZT411 label printer", "AST-002215", "Printers"], ["Steel cabinet 4-door", "AST-002230", "Furniture"], ["Pallet jack 2.5 t", "AST-002241", "Equipment"], ["Honeywell CT45 scanner", "AST-002244", "Handhelds"]], "newtags": [["E280 6894 0000 4012 3F21", 4], ["E280 6894 0000 4012 3F2A", 3], ["E280 6894 0000 4012 40C3", 2], ["E280 6894 0000 4012 40D8", 2]], "tagged": [["Dell OptiPlex 7010", "AST-002150", "7A0C19"], ["Toyota 8FBE15 forklift", "AST-000118", "0B71E2"], ["Racking upright 4.2 m", "AST-000564", "1D09A4"], ["Dell P2422H monitor", "AST-002152", "7A0C2B"], ["Fire extinguisher CO2 5 kg", "AST-000731", "33E810"], ["HP LaserJet M507", "AST-002144", "7A0B98"]], "assigned": [["Lenovo ThinkPad E14", "AST-002209", "3F1E07", "10:38"], ["Dell WD19S dock", "AST-002212", "3F1E10", "10:37"], ["Zebra TC52 scanner", "AST-002217", "3F1E15", "10:35"], ["Office chair ErgoPro", "AST-002233", "3F1E1C", "10:33"], ["Pallet scale 2 t", "AST-002240", "3F1E22", "10:31"], ["Ladder 3-step", "AST-002245", "3F1E29", "10:30"]]};
+    
+    function fmt(n) { return Number(n).toLocaleString('en-US'); }
+    function bars(n, c) { var o = {}; for (var i = 1; i <= 4; i++) o['s' + i] = i <= n ? c : '#D5DCE8'; o.hasSig = true; o.sigLabel = ['', 'Weak signal', 'Fair signal', 'Good signal', 'Strong signal'][n]; return o; }
+    function row(o) { return Object.assign({ href: '#', tap: null, bg: '#FFFFFF', bs: 'solid', bd: '#E3E8F0', op: 1, bar: 'transparent', tc: '#0B1B3F', ff: 'Inter, sans-serif', t: '', hasBig: false, big: '', s: '', sc: '#4A5A78', hasChip: false, chip: '', cbg: '', cfg: '', hasSig: false, sigLabel: '', s1: '', s2: '', s3: '', s4: '', done: false, arrow: '›' }, o); }
+    function opt(t, s, kind, tap, href) { var p = kind === 'primary', d = kind === 'danger', w = kind === 'warn'; return { t: t, s: s, tap: tap || null, href: href || '#', bd: p ? '#1F5EFF' : d ? '#F3B4B4' : w ? '#F0D9A8' : '#E3E8F0', bg: p ? '#1F5EFF' : '#FFFFFF', fg: p ? '#FFFFFF' : d ? '#A61B1B' : w ? '#8A4B00' : '#0B1B3F', sc: p ? '#DCE6FF' : '#4A5A78' }; }
+    function tab(key, n, v, c, tint, dot) { var on = st.tab === key; return { n: n, v: v, sel: on ? 'true' : 'false', bd: on ? c : '#E3E8F0', bg: on ? tint : '#FFFFFF', fg: on ? c : '#4A5A78', vc: on ? c : '#0B1B3F', dot: !!dot, pick: function () { self.setState({ tab: key, sheet: null, fold: false }); } }; }
+    function code(c) { var s = c.replace(/ /g, ''); return { head: '…', last: s.slice(-6), full: c }; }
+
+    var extra = st.added || 0, tagged = 605 + extra, notTagged = 35 - extra, assigned = 6 + extra;
+    var tabs = [tab('nottagged', 'Not tagged', notTagged, '#6B7A96', '#EEF1F6'), tab('newtags', 'New tags', 4, '#7C3AED', '#F3EEFE'), tab('tagged', 'Tagged', tagged, '#16A34A', '#E7F6EC'), tab('assigned', 'Assigned now', assigned, '#6D28D9', '#F3EEFE')];
+    tabs = tabs.slice(0, 3).concat([tabs[3]]);
+    var rows = [], k = st.tab, more = '';
+    function go(mode, extraSt) { return function () { self.setState(Object.assign({ link: mode, ls: mode === 'asset' ? 'read' : 'pick', pick: -1, loc: false, confirm: false }, extraSt || {})); }; }
+    if (k === 'nottagged') { D.nottagged.forEach(function (r, i) { rows.push(row({ t: r[0], tc: '#5B6985', s: r[1] + ' · ' + r[2], sc: '#8E9BB8', bg: '#EEF1F6', bd: '#DCE2EC', bar: '#B4BFD2', hasChip: true, chip: 'No tag', cbg: '#FFFFFF', cfg: '#6B7A96', tap: go('asset', { who: i }) })); }); more = '+ ' + (notTagged - D.nottagged.length) + ' more · tap one to assign a tag'; }
+    if (k === 'newtags') { D.newtags.forEach(function (r, i) { var c = code(r[0]); rows.push(row(Object.assign({ t: '…', hasBig: true, big: c.last, ff: "ui-monospace, 'Roboto Mono', monospace", tc: '#4A5A78', s: c.full + ' · not assigned', bar: '#7C3AED', tap: go('tag', { tagI: i }) }, bars(r[1], '#7C3AED')))); }); more = 'Nearest first · tap a tag to choose its asset'; }
+    if (k === 'tagged') { D.tagged.forEach(function (r, i) { rows.push(row({ t: r[0], s: r[1] + ' · tag …' + r[2], bar: '#16A34A', hasChip: true, chip: 'Tagged', cbg: '#E7F6EC', cfg: '#126B34', tap: go('change', { who: i, reason: 0 }) })); }); more = '+ ' + (tagged - D.tagged.length) + ' more · tap one to change its tag'; }
+    if (k === 'assigned') { D.assigned.forEach(function (r, i) { var un = (st.undone || []).indexOf(i) >= 0; rows.push(row({ t: r[0], tc: un ? '#8E9BB8' : '#0B1B3F', s: r[1] + ' · tag …' + r[2] + ' · ' + r[3], bar: un ? '#CBD3E1' : '#7C3AED', hasChip: true, chip: un ? 'Undone' : 'Assigned now', cbg: un ? '#EEF1F6' : '#F3EEFE', cfg: un ? '#6B7A96' : '#6D28D9', tap: un ? null : function () { self.setState({ sheet: { i: i } }); } })); }); more = 'Undo is possible until you finish'; }
+    var run = st.run, scanning = run === 'scan';
+    // ---- link sheet ----
+    var L = st.link, ls = st.ls, v = { linkOpen: !!L };
+    var who = D.nottagged[st.who || 0], tg = D.tagged[st.who || 0], tagC = code(D.newtags[st.tagI || 0][0]);
+    var newC = code('E280 6894 0000 4012 3F21');
+    function base() { return { showRead: false, showTagCard: false, showAlt: false, showPick: false, showReason: false, showWarn: false, showDone: false, hasB1: true, b1Href: '#', b1: close, b1Text: 'Cancel', b1Bd: '#D5DCE8', b1Fg: '#0B1B3F', b2Href: '#', b2: null, b2Text: '', b2Bg: '#7C3AED', b2Fg: '#FFFFFF', b2Dis: 'false', alts: [], picks: [], reasons: [], tcBd: '#E3E8F0', tcBg: '#FFFFFF', tcLabel: '', tcLabelC: '#4A5A78', tcLast: '', tcFull: '', tcNote: '', tcNoteC: '#4A5A78', wBg: '', wBd: '', wC: '', wTitle: '', wText: '', doneTitle: '', doneText: '', lkTint: '#F3EEFE', lkC: '#7C3AED', lkIcon: 'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z', lkTitle: '', lkSub: '' }; }
+    var close = function () { self.setState({ link: null }); };
+    var loc = { locOn: st.loc ? 'true' : 'false', locBg: st.loc ? '#7C3AED' : '#FFFFFF', locFg: st.loc ? '#FFFFFF' : '#6D28D9', locText: st.loc ? 'Beeping' : 'Locate', doLocate: function () { self.setState({ loc: !st.loc }); } };
+    function done(title, text) { return { showDone: true, doneTitle: title, doneText: text, b1: close, b1Text: 'Close', b2Text: 'Next untagged asset', b2: function () { self.setState({ link: null, tab: 'nottagged' }); } }; }
+    if (L === 'asset') {
+      Object.assign(v, base(), loc, { doRead: null, lkTitle: 'Assign a tag to ' + who[0], lkSub: who[1] + ' · ' + who[2] + ' · no tag' });
+      if (ls === 'read') Object.assign(v, { showRead: true, doRead: function () { self.setState({ ls: 'result', viaQr: true }); }, b2Text: 'Read nearest tag', b2Bg: '#FACC15', b2Fg: '#0B1B3F', b2: function () { self.setState({ ls: 'result' }); }, hasB1: true });
+      if (ls === 'read') v.b2Text = 'Pull the trigger';
+      if (ls === 'result') Object.assign(v, { showTagCard: true, tcLabel: st.viaQr ? 'TAG · FROM ITS QR CODE' : 'NEAREST TAG', tcLabelC: '#126B34', tcBd: '#16A34A', tcBg: '#F4FBF6', tcLast: newC.last, tcFull: newC.full, tcNote: st.viaQr ? '✓ Exact match from the label’s own code' : '✓ Much stronger than any other tag nearby · Locate beeps on it to be sure', tcNoteC: '#126B34', showAlt: true,
+        alts: [['3F2A', 'Read 40 s ago · fair signal'], ['40C3', 'Read 2 min ago · weak signal']].map(function (a) { return { last: '12' + a[0], s: a[1], pick: function () {} }; }),
+        b1Text: 'Read again', b1: function () { self.setState({ ls: 'read', loc: false }); }, b2Text: 'Assign tag …' + newC.last, b2: function () { self.setState({ ls: 'done', added: (st.added || 0) + 1 }); } });
+      if (ls === 'done') Object.assign(v, done('Tag linked', who[0] + ' now has tag …' + newC.last + '. It moved to Assigned now.'));
+      if (ls === 'read') v.alts = [];
+    }
+    if (L === 'tag') {
+      Object.assign(v, base(), loc, { lkTitle: 'Assign tag …' + tagC.last, lkSub: 'Read near you · not assigned to any asset', showTagCard: true, tcLabel: 'THE TAG · AS PRINTED ON ITS LABEL', tcLast: tagC.last, tcFull: tagC.full, tcNote: st.loc ? 'Signal getting stronger · it’s within a metre' : 'Not sure which label it is? Scan the QR or barcode printed on it, or tap Locate and walk.', tcNoteC: st.loc ? '#126B34' : '#4A5A78' });
+      if (ls === 'pick' || ls === 'replace') {
+        var P = [{ head: true, item: false, t: 'NO TAG YET · IN BAY 1', hc: '#6B7A96' }];
+        D.nottagged.slice(0, 3).forEach(function (r, i) { var on = st.pick === i; P.push({ head: false, item: true, t: r[0], s: r[1] + ' · ' + r[2], tc: '#5B6985', on: on ? 'true' : 'false', bd: on ? '#7C3AED' : '#DCE2EC', bg: on ? '#F3EEFE' : '#EEF1F6', rb: on ? '#7C3AED' : '#A9B6CC', dot: on ? '#7C3AED' : 'transparent', chip: 'No tag', cbg: '#FFFFFF', cfg: '#6B7A96', pick: function () { self.setState({ pick: i, ls: 'pick' }); } }); });
+        P.push({ head: true, item: false, t: 'HAS A TAG · WILL BE REPLACED', hc: '#8A4B00' });
+        D.tagged.slice(0, 2).forEach(function (r, j) { var i = 10 + j, on = st.pick === i; P.push({ head: false, item: true, t: r[0], s: r[1] + ' · tag …' + r[2], tc: '#0B1B3F', on: on ? 'true' : 'false', bd: on ? '#CA8A04' : '#E3E8F0', bg: on ? '#FFF6E5' : '#FFFFFF', rb: on ? '#CA8A04' : '#A9B6CC', dot: on ? '#CA8A04' : 'transparent', chip: 'Will be replaced', cbg: '#FFF6E5', cfg: '#8A4B00', pick: function () { self.setState({ pick: i, ls: 'pick' }); } }); });
+        var pk = st.pick, isRep = pk >= 10, nm = pk < 0 ? '' : isRep ? D.tagged[pk - 10][0] : D.nottagged[pk][0];
+        Object.assign(v, { showPick: ls === 'pick', picks: P, b1: close,
+          b2Text: pk < 0 ? 'Choose an asset' : isRep ? (ls === 'replace' ? 'Replace tag' : 'Replace tag on ' + nm) : 'Assign to ' + nm, b2Bg: pk < 0 ? '#E3E8F0' : isRep ? '#CA8A04' : '#7C3AED', b2Fg: pk < 0 ? '#8E9BB8' : '#FFFFFF', b2Dis: pk < 0 ? 'true' : 'false',
+          b2: function () { if (pk < 0) return; if (isRep && ls !== 'replace') self.setState({ ls: 'replace' }); else self.setState({ ls: 'done', added: (st.added || 0) + 1 }); } });
+        if (ls === 'replace') Object.assign(v, { showWarn: true, wBg: '#FFF6E5', wBd: '#F0D9A8', wC: '#8A4B00', wTitle: 'Replace the tag on ' + nm + '?', wText: 'Its old tag …' + D.tagged[pk - 10][2] + ' stops working for it and is kept in its history. Peel the old label off.', b1Text: 'Back', b1: function () { self.setState({ ls: 'pick' }); } });
+      }
+      if (ls === 'done') Object.assign(v, done('Tag linked', 'Tag …' + tagC.last + ' is now on ' + (st.pick >= 10 ? D.tagged[st.pick - 10][0] : D.nottagged[Math.max(0, st.pick)][0]) + '.'));
+    }
+    if (L === 'change') {
+      Object.assign(v, base(), loc, { lkTitle: 'Change tag on ' + tg[0], lkSub: tg[1] + ' · current tag …' + tg[2], lkTint: '#FFF6E5', lkC: '#CA8A04', showReason: ls !== 'done',
+        reasons: ['Damaged', 'Fell off or lost', 'Wrong tag', 'Other'].map(function (n, i) { var on = st.reason === i; return { n: n, on: on ? 'true' : 'false', bd: on ? '#CA8A04' : '#E3E8F0', bg: on ? '#FFF6E5' : '#FFFFFF', fg: on ? '#8A4B00' : '#33415C', pick: function () { self.setState({ reason: i }); } }; }) });
+      if (ls !== 'done') Object.assign(v, { showTagCard: true, tcLabel: 'NEW TAG · NEAREST', tcLabelC: '#126B34', tcBd: '#16A34A', tcBg: '#F4FBF6', tcLast: newC.last, tcFull: newC.full, tcNote: '✓ Much stronger than any other tag nearby', tcNoteC: '#126B34',
+        showWarn: true, wBg: '#FFF6E5', wBd: '#F0D9A8', wC: '#8A4B00', wTitle: 'The old tag …' + tg[2] + ' stops working', wText: 'It stays in the asset’s history. Peel the old label off so it isn’t read again; if it is, it shows as “Old tag” and isn’t counted.',
+        b1: close, b2Text: 'Replace tag', b2Bg: '#CA8A04', b2: function () { self.setState({ ls: 'done' }); } });
+      if (ls === 'done') Object.assign(v, done('Tag changed', tg[0] + ' now has tag …' + newC.last + '. Reason: ' + ['Damaged', 'Fell off or lost', 'Wrong tag', 'Other'][st.reason || 0] + '.'));
+    }
+    if (L === 'blocked') {
+      Object.assign(v, base(), loc, { lkTitle: 'This tag is already on another asset', lkSub: 'While assigning a tag to ' + who[0], lkTint: '#FDEEEE', lkC: '#DC2626', lkIcon: 'M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+        showTagCard: true, tcLabel: 'TAG READ', tcBd: '#F3B4B4', tcBg: '#FFF8F8', tcLast: '19C41E', tcFull: 'E280 6894 0000 4019 C41E', tcNote: 'Belongs to HP LaserJet M507 · AST-002144 · Bay 1', tcNoteC: '#A61B1B' });
+      if (ls !== 'confirm' && ls !== 'done') Object.assign(v, { showWarn: true, wBg: '#F5F7FB', wBd: '#E3E8F0', wC: '#0B1B3F', wTitle: 'Most likely the wrong label', wText: 'Labels stuck on nearby assets can be read first. Use another tag, or move this tag only if it was stuck on the wrong asset.',
+        b1Text: 'Move tag here', b1Bd: '#F3B4B4', b1Fg: '#A61B1B', b1: function () { self.setState({ ls: 'confirm' }); }, b2Text: 'Use another tag', b2: function () { self.setState({ link: 'asset', ls: 'read' }); } });
+      if (ls === 'confirm') Object.assign(v, { showWarn: true, wBg: '#FDEEEE', wBd: '#F3B4B4', wC: '#A61B1B', wTitle: 'Move tag …19C41E to ' + who[0] + '?', wText: 'HP LaserJet M507 will have no tag and moves to Not tagged. This is recorded with your name.', b1Text: 'Back', b1: function () { self.setState({ ls: 'first' }); }, b2Text: 'Move tag', b2Bg: '#DC2626', b2: function () { self.setState({ ls: 'done' }); } });
+      if (ls === 'done') Object.assign(v, done('Tag moved', 'Tag …19C41E is now on ' + who[0] + '. HP LaserJet M507 is in Not tagged.'));
+    }
+    var sheet = st.sheet, sr = sheet ? D.assigned[sheet.i] : null;
+    return Object.assign({ doRead: null, tabCols: 2, arc: '#7C3AED', deg: Math.round(360 * tagged / 640) + 'deg', ringTap: function () { self.setState({ run: scanning ? 'paused' : 'scan' }); }, ringLabel: scanning ? 'Pause reading' : 'Read tags around me',
+      showIcon: !scanning, icon: 'M8 5v14l11-7z', showPct: scanning, pct: Math.round(tagged / 640 * 100) + '%', ringWord: scanning ? 'PAUSE' : 'READ',
+      line1: fmt(tagged) + ' of 640 tagged', line2: assigned + ' assigned now · 4 new tags read', stText: scanning ? 'Reading new tags' : 'Paused', stBg: scanning ? '#F3EEFE' : '#FFF6E5', stFg: scanning ? '#6D28D9' : '#8A4B00',
+      tabs: tabs, rows: rows, empty: false, emptyText: '', hasMore: true, moreText: more, hasPill: false, pillText: '', pillTap: null,
+      hasBulk: k === 'nottagged' || k === 'newtags', bulkNote: k === 'nottagged' ? 'Grey = no tag yet. Tap an asset, then read the tag you stuck on it.' : 'Unassigned tags read near you, nearest first.', bulkShow: false, bulkText: '', bulkC: '#7C3AED', bulkBg: k === 'nottagged' ? '#EEF1F6' : '#F3EEFE', bulk: null,
+      footText: notTagged + ' still not tagged', footC: '#33415C', footSub: 'Finish any time; the rest stay here', finishText: 'Finish', finishBg: '#7C3AED', finishHref: 'SV08-Summary.dc.html',
+      sheetOpen: !!sheet, sheetTitle: sr ? sr[0] : '', sheetSub: sr ? sr[1] + ' · tag …' + sr[2] + ' · linked ' + sr[3] : '', closeSheet: function () { self.setState({ sheet: null }); },
+      sheetOpts: sr ? [opt('Undo this link', 'The asset goes back to Not tagged; the tag is free again', 'danger', function () { self.setState({ sheet: null, undone: (st.undone || []).concat([sheet.i]) }); })] : [] }, v);
+  }
+}
+</script>
+</body>
+</html>

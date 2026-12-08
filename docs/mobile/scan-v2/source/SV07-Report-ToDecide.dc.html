@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SV-07 Audit report · Items to decide</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SV03-Audit-Scanning.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Audit report</h1><span style="font-size: 13px; color: #4A5A78">IT Store · Floor 3 · Tue 8 Dec 2026</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SV01-Hub.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 10px">
+<sc-if value="{{onHold}}" hint-placeholder-val="{{true}}"><div role="status" style="flex: none; padding: 10px 12px; border-radius: 12px; background: #FFF6E5; border: 1px solid #F0D9A8; color: #8A4B00; font-size: 12.5px; font-weight: 700; line-height: 1.4">{{holdText}}</div></sc-if>
+<sc-if value="{{done}}" hint-placeholder-val="{{false}}"><div role="status" style="flex: none; padding: 10px 12px; border-radius: 12px; background: #E7F6EC; border: 1px solid #BFE5CB; color: #126B34; font-size: 13px; font-weight: 800; line-height: 1.4">✓ Submitted for review. Aisha Khan reviews it in the web admin; it uploads as soon as you are online.</div></sc-if>
+<div style="flex: none; display: flex; align-items: center; gap: 14px; padding: 12px; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px">
+<span style="width: 76px; height: 76px; border-radius: 999px; background: conic-gradient(#16A34A 0 349deg, #E3E8F0 349deg 360deg); display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 60px; height: 60px; border-radius: 999px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 800">97%</span></span>
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">962 of 992 found</span><span style="font-size: 12px; color: #4A5A78">1,019 tags read · 2:14 scanning</span><span style="font-size: 12px; color: #4A5A78">Ravi Menon · CW-C72-014</span><span style="font-size: 11.5px; color: #6D28D9; font-weight: 700">Includes 12 assets tagged during this audit</span></span></div>
+<span style="flex: none; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">WHAT WAS DECIDED</span>
+<div style="flex: none; background: #FFFFFF; border: 1px solid #E3E8F0; border-radius: 14px; overflow: hidden"><sc-for list="{{rows}}" as="r" hint-placeholder-count="7"><a href="{{r.href}}" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid #EEF1F6; color: #0B1B3F"><span style="width: 9px; height: 9px; border-radius: 999px; background: {{r.c}}; flex: none"></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 800">{{r.t}} · {{r.n}}</span><span style="font-size: 11.5px; color: #4A5A78; line-height: 1.35">{{r.s}}</span></span><sc-if value="{{r.ok}}" hint-placeholder-val="{{true}}"><span style="color: #16A34A; font-weight: 800">✓</span></sc-if><sc-if value="{{r.todo}}" hint-placeholder-val="{{false}}"><span style="flex: none; padding: 3px 8px; border-radius: 999px; background: #FDEEEE; color: #A61B1B; font-size: 11.5px; font-weight: 800">{{r.todoText}}</span></sc-if></a></sc-for></div>
+<div style="flex: none; min-height: 56px; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; font-size: 13px; color: #8E9BB8">Note for the reviewer (optional)…</div>
+<button type="button" role="checkbox" aria-checked="{{tickOn}}" onClick="{{tick}}" style="flex: none; display: flex; align-items: center; gap: 10px; border: 0; background: transparent; padding: 4px 0; text-align: left; font: 700 14px Inter, sans-serif; color: #0B1B3F"><span style="width: 24px; height: 24px; border-radius: 7px; border: 2px solid {{tickBd}}; background: {{tickBg}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; flex: none">{{tickMark}}</span>I confirm this report is correct</button>
+<a href="SV03-Audit-Scanning.dc.html" style="flex: none; align-self: center; font-size: 13px; font-weight: 800; color: #1F4FD6">‹ Back to scanning</a>
+</main>
+<div style="flex: none; padding: 10px 12px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0; display: flex; flex-direction: column; gap: 6px">
+<sc-if value="{{notDone}}" hint-placeholder-val="{{true}}"><span style="font-size: 11.5px; color: #4A5A78; text-align: center">{{footNote}}</span><div style="display: flex; gap: 8px"><a href="SV01-Hub.dc.html" style="flex: 1; height: 50px; border-radius: 14px; border: 1.5px solid #D5DCE8; background: #FFFFFF; color: #0B1B3F; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">Keep on hold</a><button type="button" onClick="{{submit}}" aria-disabled="{{subDis}}" style="flex: 1.5; height: 50px; border-radius: 14px; border: 0; background: {{subBg}}; color: #FFFFFF; font: 800 14px Inter, sans-serif">Confirm and submit</button></div></sc-if>
+<sc-if value="{{done}}" hint-placeholder-val="{{false}}"><a href="SV01-Hub.dc.html" style="height: 50px; border-radius: 14px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800">Back to Scan</a></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = {"ready": false, "tick": false, "done": false}; }
+  renderVals() {
+    var self = this, st = this.state, ready = st.ready;
+    var R = [
+      ['#16A34A', 'Found', '962', '950 read + 12 tagged during this audit', 0, ''],
+      ['#DC2626', 'Missing', '30', ready ? '30 confirmed missing · missing cases opened' : '28 confirmed missing', ready ? 0 : 2, 'SV03-Audit-Missing.dc.html'],
+      ['#6B7A96', 'Not tagged', '11', ready ? '8 seen with no tag · 3 not here (count as missing)' : '6 seen with no tag · 3 not here', ready ? 0 : 2, 'SV03-Audit-NotTagged.dc.html'],
+      ['#7C3AED', 'Unknown tags', '10', '6 assigned to assets · 4 ignored · 6 far-away reads not counted', 0, ''],
+      ['#CA8A04', 'Misplaced', '5', '3 moved here · 2 flagged to return · 12 weak reads not counted', 0, ''],
+      ['#1F5EFF', 'From lost', '8', '6 found here · 2 marked misplaced', 0, ''],
+      ['#475569', 'Tags changed', '1', 'Dell P2423 monitor · damaged', 0, '']
+    ].map(function (r) { return { c: r[0], t: r[1], n: r[2], s: r[3], todo: r[4] > 0, ok: r[4] === 0, todoText: r[4] + ' to decide ›', href: r[5] || '#' }; });
+    var pending = ready ? 0 : 4, can = pending === 0 && st.tick && !st.done;
+    return { rows: R, onHold: !st.done, done: !!st.done, notDone: !st.done,
+      holdText: pending ? 'Not submitted · 4 items still need a decision. The audit stays on hold until you confirm.' : 'Not submitted yet · the audit stays on hold until you confirm.',
+      tickOn: st.tick ? 'true' : 'false', tickBg: st.tick ? '#16A34A' : '#FFFFFF', tickBd: st.tick ? '#16A34A' : '#A9B6CC', tickMark: st.tick ? '✓' : '', tick: function () { self.setState({ tick: !st.tick }); },
+      subBg: can ? '#16A34A' : '#CBD3E1', subDis: can ? 'false' : 'true', submit: function () { if (can) self.setState({ done: true }); },
+      footNote: pending ? 'Decide the 4 open items first' : st.tick ? 'Ready to submit' : 'Tick the box to submit' };
+  }
+}
+</script>
+</body>
+</html>

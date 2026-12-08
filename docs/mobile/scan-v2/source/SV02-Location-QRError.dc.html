@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SV-02 Choose location · QR error</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F5EFF;text-decoration:none}a:hover{color:#1747C7}
+</style>
+</helmet>
+<div style="position: relative; width: 360px; height: 720px; box-sizing: border-box; background: #F5F7FB; color: #0B1B3F; font-family: Inter, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+<header style="height: 64px; flex: none; box-sizing: border-box; padding: 0 12px; background: #FFFFFF; display: flex; align-items: center; gap: 6px">
+<a href="SV01-Hub.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></a>
+<div style="flex: 1; display: flex; flex-direction: column; min-width: 0"><h1 style="margin: 0; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 19px; font-weight: 800">Choose location</h1><span style="font-size: 13px; color: #4A5A78">For Audit</span></div>
+</header>
+<div style="height: 52px; flex: none; box-sizing: border-box; padding: 0 8px 0 12px; background: #0B1B3F; color: #FFFFFF; display: flex; align-items: center; gap: 8px">
+<a href="SD02-Panel.dc.html" aria-label="Scanner connected, battery 76 percent. Open scanner panel" style="flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 10px; color: #FFFFFF">
+<span style="position: relative; width: 30px; height: 30px; border-radius: 9px; background: #13285A; display: flex; align-items: center; justify-content: center; flex: none"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2M10 6h4"></path></svg><span style="position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 999px; background: #22C55E; border: 2px solid #0B1B3F"></span></span>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 14px; font-weight: 700">Connected</span><span style="font-size: 12px; color: #A9B6D3">C72 · RFID mode</span></span>
+<span style="margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700"><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><rect x="1" y="1" width="19" height="12" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1.6"></rect><rect x="3" y="3" width="11.5" height="8" rx="1.5" fill="#22C55E"></rect><rect x="21" y="4.5" width="2" height="5" rx="1" fill="#FFFFFF"></rect></svg>76%</span>
+</a>
+<a href="SV01-Hub.dc.html" aria-label="Open scanner" style="height: 40px; padding: 0 12px; border-radius: 12px; background: #FACC15; color: #0B1B3F; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; flex: none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1B3F" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2M7 12h10"></path></svg>Scan</a>
+</div>
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+<div style="flex: none; display: flex; gap: 8px; padding: 10px 12px 6px">
+<div style="flex: 1; height: 46px; box-sizing: border-box; border-radius: 12px; border: 1.5px solid #D5DCE8; background: #FFFFFF; display: flex; align-items: center; gap: 8px; padding: 0 12px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4A5A78" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35"></path></svg><sc-if value="{{hasQuery}}" hint-placeholder-val="{{false}}"><span style="font-size: 15px; font-weight: 600">{{query}}</span><span style="width: 2px; height: 20px; background: #1F5EFF"></span></sc-if><span style="font-size: 14px; color: #8E9BB8">{{placeholder}}</span></div>
+<button type="button" onClick="{{openQr}}" aria-label="Scan location QR code" style="flex: none; width: 46px; height: 46px; border-radius: 12px; border: 0; background: #0B1B3F; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"></path></svg></button>
+</div>
+<div style="flex: none; display: flex; gap: 6px; padding: 0 12px 6px; overflow-x: auto"><sc-for list="{{chips}}" as="c" hint-placeholder-count="3"><button type="button" onClick="{{c.pick}}" style="height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid {{c.bd}}; background: {{c.bg}}; color: {{c.fg}}; font: 700 13px Inter, sans-serif; white-space: nowrap">{{c.n}}</button></sc-for></div>
+<sc-if value="{{hasQr}}" hint-placeholder-val="{{false}}"><div role="status" style="flex: none; margin: 0 12px 6px; padding: 8px 10px; border-radius: 12px; background: #E7F6EC; color: #126B34; font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#126B34" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"></path></svg>{{qrText}}</div></sc-if>
+<sc-if value="{{hasQuery}}" hint-placeholder-val="{{false}}"><span style="flex: none; padding: 0 14px 4px; font-size: 12px; color: #4A5A78">{{resultsNote}}</span></sc-if>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; display: block">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="8"><sc-if value="{{r.head}}" hint-placeholder-val="{{false}}"><div style="position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 2px 6px; background: #F5F7FB">
+<sc-if value="{{r.quick}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; font-weight: 800; letter-spacing: 0.04em; color: #4A5A78">{{r.t}}</span></sc-if>
+<sc-if value="{{r.chooseAll}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{r.toggle}}" aria-expanded="{{r.folded}}" style="flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; display: flex; align-items: center; gap: 6px; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F"><span style="font-size: 12px; color: #4A5A78; width: 12px">{{r.arrow}}</span><span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}</span><span style="font-size: 11px; color: #4A5A78">{{r.n}}</span></span></button><button type="button" onClick="{{r.pickAll}}" style="flex: none; height: 30px; padding: 0 10px; border-radius: 999px; border: 0; background: {{r.gbg}}; color: {{r.gfg}}; font: 800 12px Inter, sans-serif">{{r.gtxt}}</button></sc-if>
+</div></sc-if>
+<sc-if value="{{r.item}}" hint-placeholder-val="{{true}}"><div style="display: flex; align-items: stretch; margin-bottom: 6px; border-radius: 12px; background: {{r.bg}}; border: {{r.bw}} solid {{r.bd}}; overflow: hidden">
+<button type="button" role="radio" aria-checked="{{r.on}}" onClick="{{r.pick}}" style="flex: 1; min-width: 0; border: 0; background: transparent; padding: 9px 10px; display: flex; align-items: center; gap: 10px; text-align: left; font-family: Inter, sans-serif; color: #0B1B3F">
+<span style="width: 18px; height: 18px; border-radius: 999px; border: 2px solid {{r.radio}}; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 9px; height: 9px; border-radius: 999px; background: {{r.dot}}"></span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px"><sc-if value="{{r.hasPath}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; font-weight: 600; color: #4A5A78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.path}}</span></sc-if><span style="font-size: 14.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}</span><span style="font-size: 11.5px; color: {{r.subC}}">{{r.code}} · {{r.sub}}</span><sc-if value="{{r.hasTask}}" hint-placeholder-val="{{false}}"><span style="align-self: flex-start; margin-top: 2px; padding: 1px 7px; border-radius: 999px; background: #EEF3FF; color: #1F4FD6; font-size: 10.5px; font-weight: 800">{{r.task}}</span></sc-if></span>
+<span style="flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px"><span style="font-size: 12.5px; font-weight: 800">{{r.count}}</span><sc-if value="{{r.cloud}}" hint-placeholder-val="{{false}}"><span aria-label="Not on this handheld" style="display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F5EFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10zM12 12v6M9 15l3 3 3-3"></path></svg></span></sc-if></span>
+</button>
+<sc-if value="{{r.kids}}" hint-placeholder-val="{{false}}"><button type="button" aria-label="Show what is inside" style="flex: none; width: 40px; border: 0; border-left: 1px solid #EEF1F6; background: transparent; color: #4A5A78; font-size: 18px">›</button></sc-if>
+</div></sc-if></sc-for>
+</div>
+</main>
+<div style="flex: none; padding: 10px 12px 12px; background: #FFFFFF; border-top: 1px solid #E3E8F0; display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{noBar}}" hint-placeholder-val="{{false}}"><span style="font-size: 12.5px; color: #4A5A78">Choose a location, search, or scan the QR code on its door.</span></sc-if>
+<sc-if value="{{hasBar}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 800">{{barName}}</span><span style="font-size: 12px; color: #4A5A78">{{barLine}}</span><sc-if value="{{hasNote}}" hint-placeholder-val="{{false}}"><span style="margin-top: 4px; font-size: 11.5px; color: #8A4B00">{{barNote}}</span></sc-if></div></sc-if>
+<a href="{{startHref}}" onClick="{{startTap}}" style="height: 50px; border-radius: 14px; background: {{startBg}}; color: {{startFg}}; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 800">{{startText}}</a>
+</div>
+<sc-if value="{{qrOpen}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11, 27, 63, 0.55); display: flex; align-items: flex-end; z-index: 5"><div role="dialog" aria-label="Scan location QR code" style="width: 100%; box-sizing: border-box; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; align-items: center">
+<span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">Scan the location QR code</span>
+<span style="font-size: 12.5px; color: #4A5A78; text-align: center">Aim at the QR label on the door or rack and pull the trigger.</span>
+<button type="button" onClick="{{readQr}}" aria-label="Read the QR code" style="width: 180px; height: 150px; border: 0; border-radius: 16px; background: #0B1B3F; position: relative; display: flex; align-items: center; justify-content: center"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"></path></svg><span style="position: absolute; left: 14px; right: 14px; top: 74px; height: 2px; background: #FACC15"></span></button>
+<button type="button" onClick="{{closeCam}}" style="height: 44px; width: 100%; border: 0; background: transparent; font: 800 14px Inter, sans-serif; color: #4A5A78">Cancel</button>
+</div></div></sc-if>
+<sc-if value="{{qrErr}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: rgba(11, 27, 63, 0.55); display: flex; align-items: flex-end; z-index: 6"><div role="alertdialog" aria-label="Location not available" style="width: 100%; box-sizing: border-box; background: #FFFFFF; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 12px; align-items: flex-start"><span style="width: 44px; height: 44px; border-radius: 12px; background: #FDEEEE; display: flex; align-items: center; justify-content: center; flex: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"></path></svg></span><span style="display: flex; flex-direction: column; gap: 3px"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 17px; font-weight: 800">This location isn’t in your branch</span><span style="font-size: 13px; color: #33415C; line-height: 1.4">{{qrErrText}}</span></span></div>
+
+<div style="display: flex; gap: 8px"><button type="button" onClick="{{closeQr}}" style="flex: 1; height: 48px; border-radius: 12px; border: 1px solid #D5DCE8; background: #FFFFFF; font: 800 14px Inter, sans-serif; color: #0B1B3F">Choose from list</button><button type="button" onClick="{{openQr}}" style="flex: 1; height: 48px; border-radius: 12px; border: 0; background: #0B1B3F; color: #FFFFFF; font: 800 14px Inter, sans-serif">Scan again</button></div>
+</div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); var self = this; this.state = {"sel": null, "fold": {}, "chip": 0, "qr": "", "qrErr": "Sharjah DC › Store 2 belongs to Sharjah DC. You can only audit locations in Dubai HQ.", "qrOpen": false, "dl": 0};
+    window.setInterval(function () { var s = self.state; if (s.dl > 0 && s.dl < 100) self.setState({ dl: Math.min(100, s.dl + 10) }); }, 250); }
+  renderVals() {
+    var self = this, st = this.state, MODE = 'audit';
+    var L = [["Building A › Ground floor", "rec", "Reception", "LOC-0101", 64, 64, 18, "", false, false], ["Building A › Ground floor", "lob", "Lobby store", "LOC-0102", 112, 104, 52, "", false, false], ["Building A › Ground floor", "sec", "Security room", "LOC-0103", 38, 38, 9, "", false, false], ["Building A › Floor 1", "fin", "Finance", "LOC-0110", 210, 201, 24, "", false, false], ["Building A › Floor 1", "hr", "HR", "LOC-0111", 96, 96, 33, "", false, false], ["Building A › Floor 1", "meet", "Meeting rooms", "LOC-0112", 48, 44, 61, "", false, true], ["Building A › Floor 3", "its", "IT Store", "LOC-0312", 1003, 980, 41, "Task · due 17:00", false, false], ["Building A › Floor 3", "r301", "Room 301", "LOC-0301", 126, 126, 12, "", false, false], ["Building A › Floor 3", "r304", "Room 304", "LOC-0304", 486, 471, 35, "Task · due 17:00", false, false], ["Building A › Floor 3", "r309", "Room 309", "LOC-0309", 142, 139, 6, "", false, false], ["Building A › Floor 3", "srv", "Server room", "LOC-0315", 88, 88, 20, "", false, false], ["Building B › Warehouse", "bay1", "Bay 1", "LOC-0501", 640, 599, 15, "Task · in progress", false, true], ["Building B › Warehouse", "bay2", "Bay 2", "LOC-0502", 512, 470, 44, "", true, true], ["Building B › Warehouse", "bay3", "Bay 3", "LOC-0503", 10240, 0, 0, "Task · due Fri", false, true]];
+    function fmt(n) { return Number(n).toLocaleString('en-US'); }
+    var audit = MODE !== 'assign', col = audit ? '#16A34A' : '#7C3AED', tint = audit ? '#E7F6EC' : '#F3EEFE', txt = audit ? '#126B34' : '#6D28D9';
+    function info(l) {
+      var untag = l[4] - l[5];
+      if (audit) { var od = l[6] > 30; return { sub: l[6] ? 'Audited ' + l[6] + ' days ago' : 'Never audited', subC: od || !l[6] ? '#B42318' : '#4A5A78', count: fmt(l[4]) + ' assets' }; }
+      return { sub: untag ? fmt(untag) + ' not tagged of ' + fmt(l[4]) : 'All tagged', subC: untag ? '#6B7A96' : '#126B34', count: untag ? fmt(untag) + ' to tag' : '✓' };
+    }
+    function filt(l) {
+      if (st.chip === 1) return !!l[7];
+      if (st.chip === 2) return audit ? l[6] > 30 : l[4] > l[5];
+      return true;
+    }
+    function item(l, opts) {
+      var i = info(l), on = st.sel === l[1];
+      return { head: false, item: true, t: l[2], code: l[3], path: opts && opts.path ? l[0] : '', hasPath: !!(opts && opts.path), count: i.count, sub: l[8] ? 'Not on this handheld · download to start' : i.sub, subC: l[8] ? '#1F4FD6' : i.subC,
+        hasTask: !!l[7], task: l[7], cloud: l[8], kids: l[9], bg: on ? tint : '#FFFFFF', bd: on ? col : '#E3E8F0', bw: on ? '2px' : '1px', radio: on ? col : '#A9B6CC', dot: on ? col : 'transparent', on: on ? 'true' : 'false',
+        pick: function () { self.setState({ sel: l[1], dl: 0 }); } };
+    }
+    var rows = [], vis = L.filter(filt);
+    if (MODE !== 'search') {
+      if (st.chip === 0 && !st.noQuick) {
+        rows.push({ head: true, item: false, quick: true, t: 'MY TASK LOCATIONS', n: '', folded: false, arrow: '', toggle: null, chooseAll: false });
+        L.filter(function (l) { return l[7]; }).forEach(function (l) { rows.push(item(l, { path: true })); });
+      }
+      var groups = [];
+      vis.forEach(function (l) { if (groups.indexOf(l[0]) < 0) groups.push(l[0]); });
+      groups.forEach(function (g) {
+        var inG = vis.filter(function (l) { return l[0] === g; }), folded = !!st.fold[g], gsel = st.sel === 'g:' + g;
+        var tot = inG.reduce(function (a, l) { return a + l[4]; }, 0);
+        rows.push({ head: true, item: false, quick: false, t: g, n: inG.length + (inG.length === 1 ? ' location · ' : ' locations · ') + fmt(tot) + ' assets', folded: folded, arrow: folded ? '▸' : '▾', chooseAll: true, gsel: gsel, gbg: gsel ? tint : '#F5F7FB', gfg: gsel ? txt : '#1F4FD6', gtxt: gsel ? 'Chosen ✓' : 'Choose all',
+          toggle: function () { var f = Object.assign({}, st.fold); f[g] = !folded; self.setState({ fold: f }); },
+          pickAll: function () { self.setState({ sel: 'g:' + g, dl: 0 }); } });
+        if (!folded) inG.forEach(function (l) { rows.push(item(l)); });
+      });
+    } else {
+      L.filter(function (l) { return l[2].indexOf('30') >= 0 || l[3].indexOf('030') >= 0; }).forEach(function (l) { rows.push(item(l, { path: true })); });
+    }
+    // bottom bar
+    var chosen = null, bar = { has: false };
+    if (st.sel && st.sel.indexOf('g:') === 0) {
+      var g = st.sel.slice(2), inG = L.filter(function (l) { return l[0] === g; }), tot = inG.reduce(function (a, l) { return a + l[4]; }, 0);
+      bar = { has: true, name: g.split(' › ').pop(), line: inG.length + ' rooms · ' + fmt(tot) + ' assets · everything inside it', note: 'Swaps between rooms inside it can’t be caught. Audit room by room for that.', cloud: false };
+    } else if (st.sel) {
+      chosen = L.filter(function (l) { return l[1] === st.sel; })[0];
+      var i2 = info(chosen);
+      bar = { has: true, name: chosen[2], line: chosen[0].split(' › ').pop() + ' · ' + (audit ? fmt(chosen[5]) + ' tagged of ' + fmt(chosen[4]) : i2.sub), note: '', cloud: chosen[8] };
+    }
+    var needDl = bar.has && bar.cloud && st.dl < 100;
+    var startText = !bar.has ? (audit ? 'Start audit' : 'Start assigning') : needDl ? (st.dl > 0 ? 'Downloading ' + st.dl + '%' : 'Download · 21 MB') : (audit ? 'Start audit' : 'Start assigning');
+    return { rows: rows, chips: [['All', 0], ['My tasks', 1], [audit ? 'Not audited 30+ days' : 'Has untagged assets', 2]].map(function (c) { var on = st.chip === c[1]; return { n: c[0], bg: on ? tint : '#FFFFFF', bd: on ? col : '#D5DCE8', fg: on ? txt : '#33415C', pick: function () { self.setState({ chip: c[1] }); } }; }),
+      hasBar: bar.has, noBar: !bar.has, barName: bar.name || '', barLine: bar.line || '', hasNote: !!bar.note, barNote: bar.note || '',
+      startText: startText, startBg: !bar.has ? '#E3E8F0' : needDl ? '#1F5EFF' : '#FACC15', startFg: !bar.has ? '#8E9BB8' : needDl ? '#FFFFFF' : '#0B1B3F',
+      startHref: bar.has && !needDl ? (audit ? 'SV03-Audit-Ready.dc.html' : 'SV04-Assign-Method.dc.html') : '#',
+      startTap: function () { if (needDl && st.dl === 0) self.setState({ dl: 10 }); },
+      hasQr: !!st.qr, qrText: st.qr || '', qrErr: !!st.qrErr, qrErrText: st.qrErr || '',
+      closeQr: function () { self.setState({ qrErr: '' }); }, openQr: function () { self.setState({ qrErr: '', qrOpen: true }); }, qrOpen: !!st.qrOpen, closeCam: function () { self.setState({ qrOpen: false }); },
+      readQr: function () { self.setState({ qrOpen: false, sel: 'r304', qr: 'Room 304 chosen from its QR code' }); },
+      hasQuery: MODE === 'search', query: '30', placeholder: MODE === 'search' ? '' : 'Search name or code', resultsNote: MODE === 'search' ? rows.length + ' locations match “30”' : '' };
+  }
+}
+</script>
+</body>
+</html>
