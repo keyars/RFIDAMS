@@ -51,9 +51,10 @@ export interface ProfileRow {
   auto_lock_minutes: number;
   allowed_branch_ids: string[];
   offline_limit_hours: number;
+  weak_read_dbm?: number | null;
 }
 
-export const PROFILE_COLUMNS = `rfid_power_dbm, gen2_session, default_scan_mode, auto_lock_minutes, allowed_branch_ids, offline_limit_hours`;
+export const PROFILE_COLUMNS = `rfid_power_dbm, gen2_session, default_scan_mode, auto_lock_minutes, allowed_branch_ids, offline_limit_hours, weak_read_dbm`;
 
 const DEFAULTS: ProfileRow = { rfid_power_dbm: 20, gen2_session: 'S1', default_scan_mode: 'rfid', auto_lock_minutes: 5, allowed_branch_ids: [], offline_limit_hours: 72 };
 
@@ -93,7 +94,7 @@ export async function settingsFor(client: PoolClient, deviceId: string): Promise
       ...(typeof limit === 'number' ? { offlineLimitHours: Math.min(base.offlineLimitHours, limit) } : {}),
       autoCompleteIdleSeconds: typeof company.audit?.auto_complete_idle_seconds === 'number' ? company.audit.auto_complete_idle_seconds : 10,
       badgeSignIn: company.security?.handheld?.badge_sign_in === true,
-      weakReadDbm: typeof company.security?.handheld?.weak_read_dbm === 'number' ? company.security.handheld.weak_read_dbm : -70,
+      weakReadDbm: typeof r?.weak_read_dbm === 'number' ? r.weak_read_dbm : (typeof company.security?.handheld?.weak_read_dbm === 'number' ? company.security.handheld.weak_read_dbm : -65),
     },
     version: r.settings_version,
   };
