@@ -52,7 +52,13 @@ export const useDevice = create<Store>((set, get) => ({
   loaded: false,
   load: async () => {
     const raw = await SecureStore.getItemAsync(KEY);
-    set({ ...(raw ? { ...empty, ...JSON.parse(raw) } : empty), loaded: true });
+    const data: DeviceData = raw ? { ...empty, ...JSON.parse(raw) } : { ...empty };
+    const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
+    if (envUrl && data.server && data.server !== envUrl) {
+      data.server = envUrl;
+      await persist(data);
+    }
+    set({ ...data, loaded: true });
   },
   update: async (p) => { set(p); await persist(pick(get())); },
   /** Ends the person's session but keeps the handheld's identity and the recent-users list. */
