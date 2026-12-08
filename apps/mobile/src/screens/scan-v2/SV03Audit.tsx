@@ -31,7 +31,7 @@ import {
   decideAuditItemV2,
   finishAuditSessionV2,
   loadAuditSnapshotV2,
-  loadAuditTagLookupMap,
+  lookupEpcsOnDemand,
   recordAuditReadsBatch,
   startAuditSessionV2,
   type AuditItemRow,
@@ -117,9 +117,8 @@ export function SV03Audit() {
   } | null>(null);
 
   const readBufferRef = useRef<TagRead[]>([]);
-  const pendingClassifyRef = useRef<TagRead[]>([]);
   const flushingRef = useRef(false);
-  const tagLookupRef = useRef<Map<string, TagLookupEntry> | null>(null);
+  const tagCacheRef = useRef<Map<string, TagLookupEntry>>(new Map());
   const seenEpcsRef = useRef<Set<string>>(new Set());
   const sessionIdRef = useRef<string | null>(sessionId);
   sessionIdRef.current = sessionId;
@@ -171,12 +170,7 @@ export function SV03Audit() {
         // Fresh audit session: clear native hardware duplicate-beep cache once
         void reader.clearCache?.().catch(() => {});
       }
-      const [lookup] = await Promise.all([loadAuditTagLookupMap(db), refresh(id)]);
-      if (!alive) return;
-      tagLookupRef.current = lookup;
-      // Classify any reads that arrived during the ~30ms startup window
-      const early = pendingClassifyRef.current.splice(0);
-      if (early.length > 0) applyReadsInMemory(early);
+      await refresh(id);
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -199,7 +193,7 @@ export function SV03Audit() {
     const batch = readBufferRef.current.splice(0);
     try {
       const db = await openDb();
-      await recordAuditReadsBatch(db, id, batch, weakReadDbm, tagLookupRef.current ?? undefined);
+      await recordAuditReadsBatch(db, id, batch, weakReadDbm, tagCacheRef.current);
     } finally {
       flushingRef.current = false;
     }
@@ -210,16 +204,10 @@ export function SV03Audit() {
     return () => clearInterval(iv);
   }, [flushReads]);
 
-  // Synchronous 0ms in-memory classification for instant live counts & rows on the C72!
+  // On-demand ~2ms indexed lookup + live UI update for every brand-new EPC batch while trigger is held!
   const applyReadsInMemory = useCallback(
-    (reads: TagRead[]) => {
+    async (reads: TagRead[]) => {
       if (reads.length === 0) return;
-      const lookup = tagLookupRef.current;
-      // If tagLookup is still loading (~30ms on first open), queue reads instead of dropping or misclassifying them!
-      if (!lookup) {
-        pendingClassifyRef.current.push(...reads);
-        return;
-      }
       const seen = seenEpcsRef.current;
       const freshReads: TagRead[] = [];
       for (const r of reads) {
@@ -230,6 +218,11 @@ export function SV03Audit() {
       }
       if (freshReads.length === 0) return;
       setLiveReadPulse(seen.size);
+
+      // Query ONLY these brand-new EPCs on demand via indexed `WHERE epc IN (...)` (~2ms!)
+      const db = await openDb();
+      const lookup = await lookupEpcsOnDemand(db, freshReads.map((r) => r.epc));
+      for (const [k, v] of lookup) tagCacheRef.current.set(k, v);
 
       setSnap((prev) => {
         const subtreePrefix = `${prev.locationPath}.`;
@@ -432,7 +425,7 @@ export function SV03Audit() {
       const unsubTags = reader.onTags((reads) => {
         if (reads.length > 0) {
           readBufferRef.current.push(...reads);
-          applyReadsInMemory(reads);
+          void applyReadsInMemory(reads);
         }
       });
       const unsubTrig = reader.onTrigger((e) => {

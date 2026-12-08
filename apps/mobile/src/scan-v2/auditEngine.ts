@@ -156,37 +156,39 @@ export type TagLookupEntry = {
   replaceReason: string | null;
 };
 
-/** Preloads an in-memory EPC lookup Map once on audit open (~30ms) for 0ms live classification (§7). */
-export async function loadAuditTagLookupMap(db: Db): Promise<Map<string, TagLookupEntry>> {
-  const [tags, openMissing] = await Promise.all([
-    db.all<{
-      epc: string;
-      asset_id: string;
-      state: string;
-      replace_reason: string | null;
-      asset_code: string | null;
-      asset_name: string | null;
-      location_id: string | null;
-      location_path: string | null;
-      location_name: string | null;
-      missing_since: string | null;
-    }>(
-      `SELECT t.epc, t.asset_id, t.state, t.replace_reason,
-              a.asset_code, a.name AS asset_name, a.location_id, a.location_path,
-              l.name AS location_name, a.missing_since
-         FROM asset_tags t
-         JOIN assets a ON a.id = t.asset_id
-         LEFT JOIN locations l ON l.id = a.location_id
-        WHERE t.state IN ('active', 'replaced')
-        ORDER BY CASE WHEN t.state = 'active' THEN 0 ELSE 1 END`,
-    ),
-    db.all<{ asset_id: string }>(`SELECT asset_id FROM missing_cases WHERE status = 'open'`),
-  ]);
-  const missingSet = new Set(openMissing.map((m) => m.asset_id));
+/** On-demand indexed lookup for ONLY the newly read EPCs (~2ms via ix_asset_tags_0, zero 15k-row preload!). */
+export async function lookupEpcsOnDemand(db: Db, epcs: string[]): Promise<Map<string, TagLookupEntry>> {
+  const unique = [...new Set(epcs.map((e) => e.trim().toUpperCase()).filter(Boolean))];
   const map = new Map<string, TagLookupEntry>();
+  if (unique.length === 0) return map;
+
+  const placeholders = unique.map(() => '?').join(', ');
+  const tags = await db.all<{
+    epc: string;
+    asset_id: string;
+    state: string;
+    replace_reason: string | null;
+    asset_code: string | null;
+    asset_name: string | null;
+    location_id: string | null;
+    location_path: string | null;
+    location_name: string | null;
+    missing_since: string | null;
+    is_lost: number;
+  }>(
+    `SELECT t.epc, t.asset_id, t.state, t.replace_reason,
+            a.asset_code, a.name AS asset_name, a.location_id, a.location_path,
+            l.name AS location_name, a.missing_since,
+            EXISTS (SELECT 1 FROM missing_cases m WHERE m.asset_id = t.asset_id AND m.status = 'open') AS is_lost
+       FROM asset_tags t
+       JOIN assets a ON a.id = t.asset_id
+       LEFT JOIN locations l ON l.id = a.location_id
+      WHERE t.epc IN (${placeholders}) AND t.state IN ('active', 'replaced')
+      ORDER BY CASE WHEN t.state = 'active' THEN 0 ELSE 1 END`,
+    unique,
+  );
   for (const t of tags) {
     const key = t.epc.toUpperCase();
-    // Active wins over replaced because of ORDER BY
     if (map.has(key)) continue;
     map.set(key, {
       assetId: t.asset_id,
@@ -197,7 +199,7 @@ export async function loadAuditTagLookupMap(db: Db): Promise<Map<string, TagLook
       locationPath: t.location_path,
       locationName: t.location_name,
       missingSince: t.missing_since,
-      hasOpenMissing: missingSet.has(t.asset_id),
+      hasOpenMissing: t.is_lost === 1,
       replaceReason: t.replace_reason,
     });
   }
