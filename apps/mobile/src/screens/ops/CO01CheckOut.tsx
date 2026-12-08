@@ -54,7 +54,7 @@ export function CO01CheckOut() {
     setAssets((cur) => (cur.some((x) => x.id === a.id) ? cur : [...cur, a])); setMsg(null);
   };
   const tags = useTagReads('checkout-assets', (epc) => { void openDb().then((db) => findAssets(db, epc, 1)).then((r) => { const a = r[0]; if (!a) setMsg('That tag is not an asset on this handheld.'); else add(a); }); });
-  const badge = useTagReads('checkout-badge', () => setMsg('Badge reading needs the scanner’s badge mode. Pick the person instead.'), { once: true });
+  const badge = useTagReads('checkout-badge', () => setMsg('Badge reading needs the scanner’s badge mode. Pick the person instead.'), { once: true, trigger: false });
 
   const signed = hasInk(strokes);
   const ready = !!person && assets.length > 0 && signed;

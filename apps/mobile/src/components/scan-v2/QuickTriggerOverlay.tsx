@@ -18,9 +18,10 @@ const OWNER = 'quick-trigger';
 /** Screens that are pre-unlock or own the C72 physical trigger themselves. */
 const EXCLUDED_ROUTES = new Set([
   'S-01', 'S-02', 'S-03', 'S-04', 'S-05', 'S-06', 'S-07', 'S-08',
-  'SV-01', 'SV-02', 'SV-03', 'SV-04-METHOD', 'SV-04-ASSIGN', 'SV-04-SWEEP', 'SV-04-CODE-TAG', 'SV-04-QUEUE', 'SV-05', 'SV-DEV-READER',
+  'SV-01', 'SV-02', 'SV-03', 'SV-04-METHOD', 'SV-04-ASSIGN', 'SV-04-SWEEP', 'SV-04-CODE-THEN-TAG', 'SV-04-QUEUE', 'SV-05', 'SV-DEV-READER',
   'SC-01', 'SC-02', 'SC-03', 'SC-04', 'SC-05', 'SC-06', 'SC-07', 'SC-08',
   'A-01', 'A-02', 'A-03', 'TA-01', 'TA-02', 'TA-03', 'TA-06',
+  'MV-01', 'CO-01', 'CO-02',
   'F-02', 'TR-02', 'TR-03', 'SD-03', 'SD-05',
 ]);
 

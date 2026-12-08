@@ -171,7 +171,16 @@ export class ChainwayReader implements ReaderDriver {
   }
 
   async claim(owner: string): Promise<boolean> {
-    if (this.owner && this.owner !== owner) return false;
+    if (this.owner && this.owner !== owner) {
+      // Seamless foreground handoff: stop any prior screen's inventory and release it so the active screen never hits "busy with another screen"
+      const prevOwner = this.owner;
+      this.reading = false;
+      this.seen.clear();
+      this.patch({ readingTags: undefined });
+      try { await this.native.stopInventory(); } catch { /* ignore */ }
+      try { await this.native.revokeWorkflow(prevOwner); } catch { /* ignore */ }
+      this.owner = null;
+    }
     try {
       if (!this.opened) await this.reconnect();
       await this.native.claimWorkflow(owner);

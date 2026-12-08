@@ -124,7 +124,7 @@ export function SC08Finder() {
           .catch(() => {});
       }
     },
-    { repeats: true, keepClaim: true },
+    { repeats: true, keepClaim: true, trigger: false },
   );
   const tagsRef = useRef(tags);
   tagsRef.current = tags;

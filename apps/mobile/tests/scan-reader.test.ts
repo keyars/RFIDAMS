@@ -53,14 +53,14 @@ describe('Chainway driver', () => {
     expect(got).toHaveLength(1);
   });
 
-  it('refuses a second owner, and frees the reader when the first lets go', async () => {
+  it('hands off seamlessly to a new foreground owner and revokes the previous owner', async () => {
     const f = fake(); const r = new ChainwayReader(f.native, f.events);
     expect(await r.claim('a')).toBe(true);
-    expect(await r.claim('b')).toBe(false);
-    await r.release('b'); // not the owner: nothing happens
-    expect(f.calls).not.toContain('revoke b');
-    await r.release('a');
+    expect(await r.claim('b')).toBe(true);
     expect(f.calls).toContain('revoke a');
+    await r.release('a'); // no longer the owner: nothing happens
+    await r.release('b');
+    expect(f.calls).toContain('revoke b');
     expect(await r.claim('b')).toBe(true);
     await expect(r.startInventory().then(() => r.release('b'))).resolves.toBeUndefined();
   });
@@ -219,10 +219,10 @@ describe('scan controller: trigger, tags and sound events', () => {
     expect(c.isReading).toBe(false);
   });
 
-  it('cannot attach when the reader is taken, and the no-scanner driver never attaches', async () => {
+  it('takes over cleanly when another screen held the reader, while the no-scanner driver never attaches', async () => {
     const { reader, c, session } = await rig();
     await reader.claim('someone else');
-    expect(await c.attach()).toBe(false);
+    expect(await c.attach()).toBe(true);
     const { noScannerReader } = await import('../src/reader/NoScannerReader');
     expect(await new ScanController(noScannerReader, session, { tags: async () => new Map(), locationTag: () => null }).attach()).toBe(false);
     expect(noScannerReader.integrated).toBe(false);
