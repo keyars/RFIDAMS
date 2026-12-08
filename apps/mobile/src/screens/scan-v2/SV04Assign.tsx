@@ -126,7 +126,7 @@ export function SV04Assign() {
         setReading(false);
       }
       snapState = await reader.pauseForSheet();
-      const res = await reader.readNearest({ powerDbm: 12, windowMs: 650, marginDb: 6 });
+      const res = await reader.readNearest({ powerDbm: 15, windowMs: 650, marginDb: 6 });
       if (!res.best) {
         setNearestError('No tag detected nearby. Hold the handheld closer to the tag and try again.');
         return;

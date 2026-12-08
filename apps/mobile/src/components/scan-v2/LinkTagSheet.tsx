@@ -114,8 +114,14 @@ export function LinkTagSheet({
   const verifyUnsubRef = useRef<(() => void) | null>(null);
   const verifyTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const verifyOtherRef = useRef<Map<string, { pct: number; at: number }>>(new Map());
+  const claimedBySheetRef = useRef(false);
 
   const snapshotRef = useRef<InventorySnapshot | null>(null);
+
+  const ensureClaimed = useCallback(async () => {
+    const ok = await reader.claim('SV-06-LINK');
+    if (ok) claimedBySheetRef.current = true;
+  }, []);
 
   const stopVerify = useCallback(async () => {
     verifyUnsubRef.current?.();
@@ -132,12 +138,14 @@ export function LinkTagSheet({
     async (targetEpc: string) => {
       if (!targetEpc) return;
       await stopVerify();
+      setErrorMsg(null);
       const target = targetEpc.toUpperCase();
       verifyBoardRef.current = new SignalBoard();
       verifyOtherRef.current.clear();
       setVerifying(true);
       try {
-        await reader.setPower(12).catch(() => {});
+        await ensureClaimed();
+        await reader.setPower(18).catch(() => {});
         await reader.clearCache?.().catch(() => {});
         verifyUnsubRef.current = reader.onTags((reads) => {
           const now = Date.now();
@@ -152,7 +160,14 @@ export function LinkTagSheet({
             }
           }
         });
-        await reader.startInventory();
+        try {
+          await reader.startInventory();
+        } catch {
+          await reader.reconnect?.().catch(() => {});
+          await ensureClaimed();
+          await reader.setPower(18).catch(() => {});
+          await reader.startInventory();
+        }
         verifyTimerRef.current = setInterval(() => {
           const now = Date.now();
           const p = verifyBoardRef.current.percent(target, now);
@@ -164,11 +179,12 @@ export function LinkTagSheet({
           }
           setNextClosestPct(bestOther > 0 ? bestOther : null);
         }, 200);
-      } catch {
+      } catch (e) {
+        setErrorMsg(e instanceof Error ? e.message : 'Could not start signal verify.');
         await stopVerify();
       }
     },
-    [stopVerify],
+    [ensureClaimed, stopVerify],
   );
 
   // Reset internal state whenever sheet opens
@@ -201,10 +217,15 @@ export function LinkTagSheet({
     });
     return () => {
       active = false;
-      void stopVerify();
-      const snap = snapshotRef.current;
-      snapshotRef.current = null;
-      if (snap) void reader.resumeFromSheet(snap);
+      void stopVerify().then(() => {
+        const snap = snapshotRef.current;
+        snapshotRef.current = null;
+        if (snap) void reader.resumeFromSheet(snap);
+        if (claimedBySheetRef.current) {
+          claimedBySheetRef.current = false;
+          void reader.release('SV-06-LINK').catch(() => {});
+        }
+      });
     };
   }, [visible, stopVerify]);
 
@@ -251,12 +272,15 @@ export function LinkTagSheet({
     setReading(true);
     setErrorMsg(null);
     try {
+      await ensureClaimed();
       await reader.setTriggerMode('rfid-nearest');
-      const res = await reader.readNearest({ powerDbm: 12, windowMs: 650, marginDb: 6 });
+      const res = await reader.readNearest({ powerDbm: 15, windowMs: 650, marginDb: 6 });
       if (!res.best) {
         setErrorMsg('No tag read nearby. Hold the handheld closer and try again.');
         return;
       }
+      setVerifyPct(signalPercent(res.best.rssi));
+      setVerifyDbm(res.best.rssi !== null ? Math.round(res.best.rssi) : null);
       await evaluateCandidate(
         {
           epc: res.best.epc.toUpperCase(),
@@ -273,7 +297,7 @@ export function LinkTagSheet({
     } finally {
       setReading(false);
     }
-  }, [reading, evaluateCandidate, asset?.id, pickedAsset?.id]);
+  }, [reading, ensureClaimed, evaluateCandidate, asset?.id, pickedAsset?.id]);
 
   const handleScanLabelCode = useCallback(async () => {
     if (reading) return;
@@ -635,16 +659,56 @@ export function LinkTagSheet({
               <AppText size={24} weight={800} color={SV.ink}>{formatEpcShort(candidate.epc)}</AppText>
               <AppText size={12} color={SV.muted}>{formatEpcGrouped(candidate.epc)}</AppText>
             </View>
-            {onLocate ? (
-              <Pressable onPress={() => onLocate(candidate.epc)} style={styles.locateBtn}>
-                <AppText size={13} weight={800} color={SV.assignPurple}>Locate</AppText>
-              </Pressable>
-            ) : null}
+            <Pressable
+              onPress={() => (verifying ? void stopVerify() : void startVerify(candidate.epc))}
+              style={[
+                styles.locateBtn,
+                verifying && { backgroundColor: SV.auditGreen, borderColor: SV.auditGreen },
+              ]}
+            >
+              <AppText size={13} weight={800} color={verifying ? '#FFFFFF' : SV.assignPurple}>
+                {verifying ? 'Stop %' : 'Verify %'}
+              </AppText>
+            </Pressable>
           </View>
           <AppText size={13} weight={700} color={candidate.clear ? SV.auditGreenDark : SV.amberDark} style={{ marginTop: 8 }}>
             {candidate.clear ? '✓ ' : '⚠ '}
             {candidate.confidenceLabel}
           </AppText>
+          <View style={styles.verifyBox}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+              <AppText
+                size={14}
+                weight={800}
+                color={verifyPct !== null ? LEVEL_COLOR[levelOf(verifyPct)] : SV.muted}
+              >
+                {verifyPct !== null
+                  ? `${verifyPct}% · ${verifyPct >= 95 ? 'Nearest tag confirmed' : LEVEL_WORD[levelOf(verifyPct)]}`
+                  : verifying
+                    ? 'Hold close to tag…'
+                    : 'Tap Verify % to confirm signal'}
+              </AppText>
+              {verifyDbm !== null ? (
+                <AppText size={12} weight={700} color={SV.muted}>{verifyDbm} dBm</AppText>
+              ) : null}
+            </View>
+            <View style={styles.verifyTrack}>
+              <View
+                style={[
+                  styles.verifyFill,
+                  {
+                    width: `${Math.max(0, Math.min(100, verifyPct ?? 0))}%`,
+                    backgroundColor: verifyPct !== null ? LEVEL_COLOR[levelOf(verifyPct)] : SV.mutedLight,
+                  },
+                ]}
+              />
+            </View>
+            {nextClosestPct !== null ? (
+              <AppText size={11} weight={700} color={SV.muted}>
+                Next closest tag nearby: {nextClosestPct}%
+              </AppText>
+            ) : null}
+          </View>
         </View>
       ) : null}
 

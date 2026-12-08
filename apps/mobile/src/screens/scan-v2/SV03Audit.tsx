@@ -643,7 +643,7 @@ export function SV03Audit() {
     try {
       if (scanningRef.current) await pauseScanning();
       snapState = await reader.pauseForSheet();
-      const res = await reader.readNearest({ powerDbm: 12, windowMs: 650, marginDb: 6 });
+      const res = await reader.readNearest({ powerDbm: 15, windowMs: 650, marginDb: 6 });
       const unknownEpcs = new Set(snap.unknown.map((u) => (u.epc ?? u.key).toUpperCase()));
       const matchedCandidate =
         res.candidates.find((c) => unknownEpcs.has(c.epc.toUpperCase())) ??
