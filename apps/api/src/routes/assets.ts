@@ -3124,4 +3124,266 @@ export async function registerAssetRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  // ---- POST /api/assets/:id/duplicate (quickly add 1..50 identical copies of an existing asset) ----
+  const duplicateAssetSchema = z.object({
+    quantity: z.number().int().min(1, 'Quantity must be at least 1').max(50, 'Maximum 50 copies at once'),
+    codePrefix: z.string().trim().max(48).optional().or(z.literal('')),
+    locationId: z.string().uuid().optional().nullable().or(z.literal('')),
+  });
+
+  app.post(
+    '/api/assets/:id/duplicate',
+    { preHandler: [requireAuth, requirePermission('asset.create')] },
+    async (request, reply) => {
+      const auth = request.auth!;
+      const { id } = request.params as { id: string };
+      if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid asset ID.' });
+
+      const parsed = duplicateAssetSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: parsed.error.issues[0]?.message ?? 'Invalid duplicate request.',
+        });
+      }
+
+      const { quantity, codePrefix, locationId } = parsed.data;
+      const ip = request.ip || null;
+
+      try {
+        const result = await withTenantContext(
+          {
+            companyId: auth.companyId,
+            userId: auth.userId,
+            scopeAll: auth.scopeAll,
+            scopePaths: auth.scopePaths,
+          },
+          async (client) => {
+            const srcRes = await client.query<{
+              id: string;
+              asset_code: string;
+              name: string;
+              description: string | null;
+              category_id: string;
+              sub_category_id: string | null;
+              manufacturer_id: string | null;
+              model_id: string | null;
+              branch_id: string;
+              location_id: string;
+              location_path: string;
+              status: string;
+              condition: string | null;
+              vendor_id: string | null;
+              po_number: string | null;
+              invoice_number: string | null;
+              purchase_date: string | null;
+              in_service_date: string | null;
+              cost: string | null;
+              currency: string;
+              gl_account_id: string | null;
+              cost_centre_id: string | null;
+              depreciation_method: string;
+              useful_life_months: number | null;
+              salvage_value: string | null;
+              book_value: string | null;
+              warranty_start: string | null;
+              warranty_end: string | null;
+              amc_end: string | null;
+              custom: Record<string, unknown> | null;
+            }>(
+              `SELECT id, asset_code, name, description,
+                      category_id, sub_category_id, manufacturer_id, model_id,
+                      branch_id, location_id, location_path::text AS location_path,
+                      status::text AS status, condition,
+                      vendor_id, po_number, invoice_number,
+                      purchase_date::text AS purchase_date, in_service_date::text AS in_service_date,
+                      cost::text AS cost, currency, gl_account_id, cost_centre_id,
+                      depreciation_method::text AS depreciation_method, useful_life_months,
+                      salvage_value::text AS salvage_value, book_value::text AS book_value,
+                      warranty_start::text AS warranty_start, warranty_end::text AS warranty_end,
+                      amc_end::text AS amc_end, custom
+                 FROM app.assets
+                WHERE id = $1 AND is_active = true`,
+              [id],
+            );
+            const src = srcRes.rows[0];
+            if (!src) {
+              throw Object.assign(new Error('Source asset not found or outside your permitted scope.'), {
+                statusCode: 404,
+              });
+            }
+
+            let targetBranchId = src.branch_id;
+            let targetLocationId = src.location_id;
+            let targetLocationPath = src.location_path;
+
+            const overrideLocId = cleanOptionalUuid(locationId);
+            if (overrideLocId && overrideLocId !== src.location_id) {
+              const locRes = await client.query<{ id: string; branch_id: string; path: string }>(
+                `SELECT id, branch_id, path::text FROM app.locations WHERE id = $1 AND is_active = true`,
+                [overrideLocId],
+              );
+              const loc = locRes.rows[0];
+              if (!loc) {
+                throw Object.assign(new Error('Selected location not found or outside your permitted scope.'), {
+                  statusCode: 400,
+                });
+              }
+              targetBranchId = loc.branch_id;
+              targetLocationId = loc.id;
+              targetLocationPath = loc.path;
+            }
+
+            // Use a clean operational default if source is in a managed/lifecycle state
+            const safeStatus = ['in_use', 'in_store'].includes(src.status) ? src.status : 'in_use';
+
+            // If a custom prefix is supplied (e.g. "MON" or "BCHAIR"), find the next free sequential suffix
+            const cleanPrefix = codePrefix?.trim().replace(/-+$/, '').toUpperCase() || '';
+            let nextSeq = 1;
+            let padWidth = 2;
+            if (cleanPrefix) {
+              const existing = await client.query<{ asset_code: string }>(
+                `SELECT asset_code FROM app.assets WHERE asset_code LIKE $1`,
+                [`${cleanPrefix}-%`],
+              );
+              for (const r of existing.rows) {
+                const m = r.asset_code.slice(cleanPrefix.length + 1).match(/^(\d+)$/);
+                if (m) {
+                  const n = Number(m[1]);
+                  if (Number.isFinite(n) && n >= nextSeq) nextSeq = n + 1;
+                  if (m[1].length > padWidth) padWidth = m[1].length;
+                }
+              }
+            }
+
+            const createdRows: Array<{ id: string; assetCode: string; name: string }> = [];
+            for (let i = 0; i < quantity; i++) {
+              let code: string;
+              if (cleanPrefix) {
+                let candidate = '';
+                for (let tries = 0; tries < 200; tries++) {
+                  const c = `${cleanPrefix}-${String(nextSeq).padStart(padWidth, '0')}`;
+                  nextSeq++;
+                  const dup = await client.query(`SELECT 1 FROM app.assets WHERE asset_code = $1`, [c]);
+                  if (!dup.rowCount) {
+                    candidate = c;
+                    break;
+                  }
+                }
+                if (!candidate) {
+                  throw Object.assign(new Error(`Could not find a free code for prefix "${cleanPrefix}".`), {
+                    statusCode: 409,
+                  });
+                }
+                code = candidate;
+              } else {
+                code = await generateNextAssetCode(client, targetBranchId);
+              }
+
+              const insRes = await client.query<{ id: string; asset_code: string; name: string }>(
+                `INSERT INTO app.assets (
+                   company_id, asset_code, name, description,
+                   category_id, sub_category_id, manufacturer_id, model_id, serial_number,
+                   branch_id, location_id, location_path, custodian_employee_id,
+                   status, condition, tag_state, barcode_value, qr_value,
+                   vendor_id, po_number, invoice_number, purchase_date, in_service_date,
+                   cost, currency, gl_account_id, cost_centre_id,
+                   depreciation_method, useful_life_months, salvage_value, book_value,
+                   warranty_start, warranty_end, amc_end, custom,
+                   is_active, created_by, updated_by
+                 ) VALUES (
+                   $1, $2, $3, $4,
+                   $5, $6, $7, $8, NULL,
+                   $9, $10, $11::ltree, NULL,
+                   $12, $13, 'not_tagged', $2, $2,
+                   $14, $15, $16, $17::date, $18::date,
+                   $19, $20, $21, $22,
+                   $23::app.depreciation_method, $24, $25, $26,
+                   $27::date, $28::date, $29::date, $30::jsonb,
+                   true, $31, $31
+                 ) RETURNING id, asset_code, name`,
+                [
+                  auth.companyId,
+                  code,
+                  src.name,
+                  src.description,
+                  src.category_id,
+                  src.sub_category_id,
+                  src.manufacturer_id,
+                  src.model_id,
+                  targetBranchId,
+                  targetLocationId,
+                  targetLocationPath,
+                  safeStatus,
+                  src.condition,
+                  src.vendor_id,
+                  src.po_number,
+                  src.invoice_number,
+                  src.purchase_date,
+                  src.in_service_date,
+                  src.cost,
+                  src.currency,
+                  src.gl_account_id,
+                  src.cost_centre_id,
+                  src.depreciation_method || 'straight_line',
+                  src.useful_life_months,
+                  src.salvage_value,
+                  src.book_value ?? src.cost,
+                  src.warranty_start,
+                  src.warranty_end,
+                  src.amc_end,
+                  JSON.stringify(src.custom ?? {}),
+                  auth.userId,
+                ],
+              );
+
+              const row = insRes.rows[0];
+              createdRows.push({ id: row.id, assetCode: row.asset_code, name: row.name });
+              await emitEvent(client, auth.companyId, 'asset.created', {
+                id: row.id,
+                code: row.asset_code,
+                name: row.name,
+              });
+
+              await client.query(
+                `INSERT INTO app.asset_history (
+                   company_id, asset_id, event_type, payload, actor_user_id
+                 ) VALUES ($1, $2, 'created', $3::jsonb, $4)`,
+                [
+                  auth.companyId,
+                  row.id,
+                  JSON.stringify({ summary: `Added copy ${row.asset_code} from ${src.asset_code} (${row.name})` }),
+                  auth.userId,
+                ],
+              );
+            }
+
+            await client.query(
+              `INSERT INTO app.activity_log (
+                 company_id, actor_user_id, branch_id, ip, category, module, action, entity_type, entity_id, summary
+               ) VALUES ($1, $2, $3, $4::inet, 'data', 'assets', 'asset.duplicate', 'asset', $5, $6)`,
+              [
+                auth.companyId,
+                auth.userId,
+                targetBranchId,
+                ip,
+                src.id,
+                `Added ${createdRows.length} cop${createdRows.length === 1 ? 'y' : 'ies'} of ${src.asset_code} (${src.name}): ${createdRows.map((r) => r.assetCode).join(', ')}`,
+              ],
+            );
+
+            return { count: createdRows.length, created: createdRows, sourceCode: src.asset_code, sourceName: src.name };
+          },
+        );
+
+        return reply.status(201).send(result);
+      } catch (err) {
+        const e = err as { statusCode?: number; code?: string; message?: string };
+        if (e.statusCode) return reply.status(e.statusCode).send({ error: e.message });
+        if (e.code === '23505') return reply.status(409).send({ error: 'Duplicate asset code conflict. Try again.' });
+        request.log.error(err, 'POST /api/assets/:id/duplicate failed');
+        return reply.status(500).send({ error: 'Could not duplicate asset.' });
+      }
+    },
+  );
 }

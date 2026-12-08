@@ -12,6 +12,7 @@ import { EmptyState } from '../../components/feedback/EmptyState';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { TableSkeleton } from '../../components/feedback/Skeleton';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
+import { AddCopiesModal, type DuplicateSourceAsset } from './AddCopiesModal';
 import {
   formatDateTime,
   formatMoney,
@@ -115,6 +116,9 @@ export function AssetsPage() {
   >(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [mutating, setMutating] = useState(false);
+
+  // Add copies (duplicate) modal state
+  const [duplicateTarget, setDuplicateTarget] = useState<DuplicateSourceAsset | null>(null);
 
   // Bulk edit fields modal state
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
@@ -1621,6 +1625,36 @@ export function AssetsPage() {
                               )
                             ) : (
                               <>
+                                {canCreate && (
+                                  <button
+                                    type="button"
+                                    title={`Add more copies of ${row.name}`}
+                                    aria-label={`Add more copies of ${row.assetCode}`}
+                                    onClick={() =>
+                                      setDuplicateTarget({
+                                        id: row.id,
+                                        assetCode: row.assetCode,
+                                        name: row.name,
+                                        locationName: row.location.name,
+                                        categoryName: row.category.name,
+                                      })
+                                    }
+                                    style={{
+                                      height: 28,
+                                      padding: '0 9px',
+                                      borderRadius: 'var(--r-sm)',
+                                      border: '1px solid #C5D7F7',
+                                      background: '#EEF4FF',
+                                      color: '#1D4ED8',
+                                      fontSize: 12,
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    + Add more
+                                  </button>
+                                )}
                                 {canUpdate && (
                                   <Link
                                     to={`/assets/${row.id}/edit`}
@@ -2567,6 +2601,20 @@ export function AssetsPage() {
           )}
         </div>
       </ModalWindow>
+
+      <AddCopiesModal
+        open={!!duplicateTarget}
+        source={duplicateTarget}
+        onClose={() => setDuplicateTarget(null)}
+        onSuccess={(res) => {
+          const codes = res.created.slice(0, 5).map((r) => r.assetCode).join(', ');
+          const extra = res.created.length > 5 ? ` +${res.created.length - 5} more` : '';
+          showToast(
+            `Added ${res.count} cop${res.count === 1 ? 'y' : 'ies'} of ${res.sourceName}: ${codes}${extra}`,
+          );
+          void loadAssets();
+        }}
+      />
     </AppShell>
   );
 }
