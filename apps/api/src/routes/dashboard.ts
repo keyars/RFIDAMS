@@ -277,12 +277,12 @@ async function loadDashboardSnapshot(
 
   // 5. Audit activity · last 14 days from app.summary_audit_daily (full 14-day calendar spine)
   const dailyRows = (
-    await client.query<{ day: Date; found: number; missing: number; sessions: number }>(
+    await client.query<{ day: string; found: number; missing: number; sessions: number }>(
       `WITH days AS (
          SELECT generate_series(current_date - 13, current_date, interval '1 day')::date AS day
        )
        SELECT
-         d.day,
+         d.day::text AS day,
          COALESCE(sum(s.found), 0)::int AS found,
          COALESCE(sum(s.missing), 0)::int AS missing,
          COALESCE(sum(s.sessions), 0)::int AS sessions
@@ -298,7 +298,7 @@ async function loadDashboardSnapshot(
 
   const todayAudit = dailyRows[dailyRows.length - 1] ?? { found: 0, missing: 0, sessions: 0 };
   const auditDays = dailyRows.map((d) => ({
-    label: String(new Date(d.day).getUTCDate()),
+    label: String(Number(String(d.day).slice(8, 10))),
     found: Number((d.found / 1000).toFixed(2)),
     missing: Number((d.missing / 1000).toFixed(2)),
     foundRaw: d.found,
