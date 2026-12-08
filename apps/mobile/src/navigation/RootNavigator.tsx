@@ -18,6 +18,8 @@ import { PlaceholderScreen } from '../screens/PlaceholderScreen';
 import { DevIndexScreen } from '../screens/DevIndexScreen';
 import { SVDevReader } from '../screens/scan-v2/SVDevReader';
 import { SVDevComponents } from '../screens/scan-v2/SVDevComponents';
+import { SV01Hub } from '../screens/scan-v2/SV01Hub';
+import { SV02Location } from '../screens/scan-v2/SV02Location';
 import { routes, tabs } from './routes';
 import { S01Splash } from '../screens/start/S01Splash';
 import { S02Enrol } from '../screens/start/S02Enrol';
@@ -150,6 +152,8 @@ export function RootNavigator() {
         {routes.filter((r) => r.frame !== 'tab').map((r) => (
           <Stack.Screen key={r.id} name={r.id} component={screenFor(r.id)} />
         ))}
+        <Stack.Screen name="SV-01" component={SV01Hub} />
+        <Stack.Screen name="SV-02" component={SV02Location} />
         {__DEV__ ? <Stack.Screen name="DEV" component={DevIndexScreen} /> : null}
         {__DEV__ ? <Stack.Screen name="SV-DEV-READER" component={SVDevReader} /> : null}
         {__DEV__ ? <Stack.Screen name="SV-DEV-COMPONENTS" component={SVDevComponents} /> : null}
