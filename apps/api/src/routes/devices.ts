@@ -35,6 +35,7 @@ const codeSchema = z.object({
   branchId: uuid,
   name: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{1,39}$/, 'Use 2 to 40 letters, numbers, spaces or - . _ for the name.'),
   profileId: uuid,
+  forDeviceId: uuid.optional(),
 });
 const settingsShape = z.object({
   rfidPowerDbm: z.number().int().min(5).max(30),
@@ -381,7 +382,7 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
       requireState(r.status === 'disabled', 'Only a disabled handheld can be enabled.');
       await client.query(
         `UPDATE app.devices
-            SET status = 'active', disabled_reason = NULL, wipe_requested_at = NULL, wipe_requested_by = NULL, wipe_approved_at = NULL, wipe_approved_by = NULL, updated_by = $2
+            SET status = 'active', disabled_reason = NULL, wipe_requested_at = NULL, wipe_approved_at = NULL, updated_by = $2
           WHERE id = $1`,
         [id, auth.userId],
       );
@@ -400,11 +401,11 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
       await client.query(
         `UPDATE app.devices
             SET status = 'wiped', wiped_at = now(), disabled_reason = $2, current_user_id = NULL,
-                wipe_requested_at = NULL, wipe_requested_by = NULL, wipe_approved_at = NULL, wipe_approved_by = NULL, updated_by = $3
+                wipe_requested_at = NULL, wipe_approved_at = NULL, updated_by = $3
           WHERE id = $1`,
         [id, reason, auth.userId],
       );
-      await client.query(`UPDATE app.device_sessions SET revoked_at = now() WHERE device_id = $1 AND revoked_at IS NULL`, [id]);
+      await endHandheldSessions(client, id, 'Handheld removed');
       await client.query(`DELETE FROM app.approvals WHERE entity_type = 'device_wipe' AND entity_id = $1`, [id]);
       await logDevice(client, who(auth, request), 'wiped', `${r.name} removed (${reason})`, { id, branchId: r.branch_id });
       return { ok: true };
@@ -515,10 +516,21 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
       requireBranch(auth, b.branchId);
       await branchNames(client, [b.branchId]);
       await requireProfile(client, b.profileId);
-      if ((await client.query(`SELECT 1 FROM app.devices WHERE name = $1 AND status <> 'wiped'`, [b.name])).rowCount) throw new AuditHttpError(409, 'A handheld already has that name.');
-      if ((await client.query(`SELECT 1 FROM app.device_enrolment_codes WHERE device_name = $1 AND status = 'active' AND expires_at > now()`, [b.name])).rowCount) {
-        throw new AuditHttpError(409, 'There is already a live code for that name. Cancel it first.');
+      if (
+        (
+          await client.query(
+            `SELECT 1 FROM app.devices WHERE name = $1 AND status NOT IN ('wiped', 'disabled') AND ($2::uuid IS NULL OR id <> $2::uuid)`,
+            [b.name, b.forDeviceId ?? null],
+          )
+        ).rowCount
+      ) {
+        throw new AuditHttpError(409, 'An active handheld already has that name.');
       }
+      // Replace any previous live code for the same name so re-generating a QR / one-time code always works cleanly
+      await client.query(
+        `UPDATE app.device_enrolment_codes SET status = 'cancelled', updated_by = $2 WHERE device_name = $1 AND status = 'active'`,
+        [b.name, auth.userId],
+      );
       let code = newEnrolCode();
       while ((await client.query(`SELECT 1 FROM app.device_enrolment_codes WHERE code_hash = $1`, [sha256Hex(normalizeEnrolCode(code))])).rowCount) code = newEnrolCode();
       const row = (

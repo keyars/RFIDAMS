@@ -9,6 +9,7 @@ import { ago, api, plural, shortDate, sizeGb, type ActivityItem, type DeviceDeta
 import { cardGrid, INDIGO, INDIGO_TINT, noteStyle, Pill, STATE } from './devicesUi';
 import { DisableWipeModal } from './DisableWipeModal';
 import { EditDeviceModal } from './EditDeviceModal';
+import { EnrolModal } from './EnrolModal';
 import { SettingsFields } from './SettingsFields';
 
 const MODULE_DOT: Record<string, string> = { audits: '#16A34A', devices: INDIGO, tags: '#7C3AED', missing: '#DC2626', operations: '#EA580C', auth: '#0284C7' };
@@ -16,7 +17,7 @@ const MODULE_DOT: Record<string, string> = { audits: '#16A34A', devices: INDIGO,
 export function HandheldDetailView({ id, summary, tick, onChanged }: { id: string; summary: DeviceSummary; tick: number; onChanged: (message: string) => void }) {
   const device = useLoad(() => api<DeviceDetail>(`/api/devices/${id}`), id, tick);
   const activity = useLoad(() => api<{ items: ActivityItem[] }>(`/api/devices/${id}/activity`), `activity:${id}`, tick);
-  const [modal, setModal] = useState<'disable' | 'edit' | null>(null);
+  const [modal, setModal] = useState<'disable' | 'edit' | 'qr' | null>(null);
   const action = useSubmit();
   const d = device.data;
 
@@ -77,11 +78,16 @@ export function HandheldDetailView({ id, summary, tick, onChanged }: { id: strin
           {d.state === 'disabled' && d.reason && <p style={{ margin: '4px 0 0', fontSize: 13, color: '#A61B1B' }}>Disabled: {d.reason}</p>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {summary.can.enrol && d.state !== 'pending' && (
+            <button type="button" style={primaryBtn} onClick={() => setModal('qr')}>
+              QR / One-Time Code
+            </button>
+          )}
           {summary.can.manage && !removed && d.state !== 'pending' && (
             <>
               <button type="button" style={secondaryBtn} onClick={() => setModal('edit')}>Edit</button>
               {d.user && <button type="button" style={disabledStyle(secondaryBtn, action.busy)} disabled={action.busy} onClick={() => act('sign-out', `${d.user} was signed out of ${d.name}.`)}>Sign user out</button>}
-              {d.state === 'disabled' && <button type="button" style={disabledStyle(primaryBtn, action.busy)} disabled={action.busy} onClick={() => act('enable', `${d.name} is enabled again.`)}>Enable</button>}
+              {d.state === 'disabled' && <button type="button" style={disabledStyle(secondaryBtn, action.busy)} disabled={action.busy} onClick={() => act('enable', `${d.name} is enabled again.`)}>Enable</button>}
               {!d.wipeRequest && <button type="button" style={dangerOutlineBtn} onClick={() => setModal('disable')}>{d.state === 'disabled' ? 'Wipe' : 'Disable or wipe'}</button>}
               <button
                 type="button"
@@ -165,6 +171,16 @@ export function HandheldDetailView({ id, summary, tick, onChanged }: { id: strin
 
       {modal === 'disable' && <DisableWipeModal device={d} canWipeOnly={d.state === 'disabled'} onClose={() => setModal(null)} onDone={changed} />}
       {modal === 'edit' && <EditDeviceModal device={d} summary={summary} onClose={() => setModal(null)} onDone={changed} />}
+      {modal === 'qr' && (
+        <EnrolModal
+          summary={summary}
+          defaultBranchId={d.branchId}
+          initialDevice={{ id: d.id, name: d.name, branchId: d.branchId, profileId: d.profileId }}
+          autoCreate
+          onClose={() => setModal(null)}
+          onChanged={changed}
+        />
+      )}
     </>
   );
 }
