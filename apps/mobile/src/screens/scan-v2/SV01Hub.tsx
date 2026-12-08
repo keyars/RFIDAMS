@@ -134,13 +134,15 @@ export function SV01Hub() {
 
   useFocusEffect(useCallback(() => { void loadHub(); }, [loadHub]));
 
-  // §9 SV-01: Pulling the physical trigger on the Hub opens SV-05 Verify immediately.
-  useEffect(() => {
-    const unsub = reader.onTrigger((e) => {
-      if (e.pressed) nav.navigate('SV-05');
-    });
-    return unsub;
-  }, [nav]);
+  // §9 SV-01: Pulling the physical trigger on the Hub opens SV-05 Verify — ONLY while SV-01 is focused!
+  useFocusEffect(
+    useCallback(() => {
+      const unsub = reader.onTrigger((e) => {
+        if (e.pressed) nav.navigate('SV-05');
+      });
+      return unsub;
+    }, [nav]),
+  );
 
   const openContinue = () => {
     if (!cont) return;

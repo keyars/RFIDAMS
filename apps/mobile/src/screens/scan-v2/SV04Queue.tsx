@@ -79,12 +79,14 @@ export function SV04Queue() {
     }
   }, [current, busy]);
 
-  useEffect(() => {
-    const unsub = reader.onTrigger((e) => {
-      if (e.pressed && current && !busy) void linkCurrentNearest();
-    });
-    return unsub;
-  }, [current, busy, linkCurrentNearest]);
+  useFocusEffect(
+    useCallback(() => {
+      const unsub = reader.onTrigger((e) => {
+        if (e.pressed && current && !busy) void linkCurrentNearest();
+      });
+      return unsub;
+    }, [current, busy, linkCurrentNearest]),
+  );
 
   const skipCurrent = () => {
     if (!current) return;

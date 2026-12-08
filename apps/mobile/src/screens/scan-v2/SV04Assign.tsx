@@ -80,27 +80,29 @@ export function SV04Assign() {
     setReading(true);
   }, [reading]);
 
-  useEffect(() => {
-    const unsubTags = reader.onTags((reads) => {
-      setNewTags((prev) => {
-        const map = new Map(prev.map((x) => [x.epc, x]));
-        for (const r of reads) {
-          const epc = r.epc.toUpperCase();
-          map.set(epc, { epc, rssi: r.rssi });
-        }
-        return [...map.values()].slice(0, 100);
+  useFocusEffect(
+    useCallback(() => {
+      const unsubTags = reader.onTags((reads) => {
+        setNewTags((prev) => {
+          const map = new Map(prev.map((x) => [x.epc, x]));
+          for (const r of reads) {
+            const epc = r.epc.toUpperCase();
+            map.set(epc, { epc, rssi: r.rssi });
+          }
+          return [...map.values()].slice(0, 100);
+        });
       });
-    });
-    const unsubTrig = reader.onTrigger((e) => {
-      if (e.pressed && !linkModal) void toggleRead();
-    });
-    return () => {
-      unsubTags();
-      unsubTrig();
-      void reader.stopInventory();
-      void reader.release(OWNER);
-    };
-  }, [linkModal, toggleRead]);
+      const unsubTrig = reader.onTrigger((e) => {
+        if (e.pressed && !linkModal) void toggleRead();
+      });
+      return () => {
+        unsubTags();
+        unsubTrig();
+        void reader.stopInventory().catch(() => {});
+        void reader.release(OWNER);
+      };
+    }, [linkModal, toggleRead]),
+  );
 
   const handleUndo = async () => {
     if (!undoItem) return;

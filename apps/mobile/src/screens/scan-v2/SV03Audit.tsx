@@ -72,7 +72,9 @@ export function SV03Audit() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [pendingNewReads, setPendingNewReads] = useState(0);
   const [weakExpanded, setWeakExpanded] = useState(false);
+  const [readerError, setReaderError] = useState<string | null>(null);
   const [sheetItem, setSheetItem] = useState<{ tab: AuditTabKey; item: AuditItemRow } | null>(null);
+  const lastTriggerAtRef = useRef(0);
   const [linkModal, setLinkModal] = useState<{
     mode: LinkSheetMode;
     asset?: { id: string; name: string; code: string; subtitle?: string; currentEpc?: string | null };
@@ -154,43 +156,78 @@ export function SV03Audit() {
   }, [flushReads]);
 
   const startScanning = useCallback(async () => {
-    const ok = await reader.claim(OWNER);
-    if (!ok) return;
-    reader.setWeakReadDbm?.(weakReadDbm);
-    await reader.setTriggerMode('rfid-continuous');
-    await reader.startInventory();
-    setHasStarted(true);
-    setScanning(true);
+    setReaderError(null);
+    try {
+      let ok = await reader.claim(OWNER);
+      if (!ok) {
+        // Recover if another screen or earlier error left the reader unclaimed/disconnected
+        await reader.reconnect().catch(() => {});
+        ok = await reader.claim(OWNER);
+      }
+      if (!ok) {
+        setReaderError('Scanner is not ready or busy. Tap Start again or Reconnect in the top bar.');
+        return;
+      }
+      reader.setWeakReadDbm?.(weakReadDbm);
+      await reader.setTriggerMode('rfid-continuous');
+      try {
+        await reader.startInventory();
+      } catch {
+        // Recover from Chainway HAL ERROR state (e.g. after a failed stopInventory)
+        await reader.resetToRfid?.().catch(() => {});
+        await reader.reconnect().catch(() => {});
+        await reader.claim(OWNER);
+        await reader.startInventory();
+      }
+      setHasStarted(true);
+      setScanning(true);
+    } catch (e) {
+      setReaderError(e instanceof Error ? e.message : 'Could not start RFID scanning.');
+      setScanning(false);
+    }
   }, [weakReadDbm]);
 
   const pauseScanning = useCallback(async () => {
-    await reader.stopInventory();
+    try {
+      await reader.stopInventory();
+    } catch { /* ignore */ }
     setScanning(false);
     await flushReads();
     setPendingNewReads(0);
   }, [flushReads]);
 
   const toggleScanning = useCallback(() => {
+    const now = Date.now();
+    if (now - lastTriggerAtRef.current < 350) return;
+    lastTriggerAtRef.current = now;
     if (scanningRef.current) void pauseScanning();
     else void startScanning();
   }, [pauseScanning, startScanning]);
 
-  // Subscribe to RFID batches & physical trigger
-  useEffect(() => {
-    const unsubTags = reader.onTags((reads) => {
-      if (reads.length > 0) readBufferRef.current.push(...reads);
-    });
-    const unsubTrig = reader.onTrigger((e) => {
-      if (e.pressed) toggleScanning();
-    });
-    return () => {
-      unsubTags();
-      unsubTrig();
-      void flushReads();
-      void reader.stopInventory();
-      void reader.release(OWNER);
-    };
-  }, [flushReads, toggleScanning]);
+  // Subscribe to RFID batches & physical trigger ONLY while SV-03 is focused!
+  useFocusEffect(
+    useCallback(() => {
+      void reader.claim(OWNER).catch(() => {});
+      const unsubTags = reader.onTags((reads) => {
+        if (reads.length > 0) readBufferRef.current.push(...reads);
+      });
+      const unsubTrig = reader.onTrigger((e) => {
+        if (e.pressed && !linkModal) toggleScanning();
+      });
+      const unsubProb = reader.onProblem((p) => {
+        setReaderError(p.message);
+      });
+      return () => {
+        unsubTags();
+        unsubTrig();
+        unsubProb();
+        void flushReads();
+        void reader.stopInventory().catch(() => {});
+        void reader.release(OWNER);
+        setScanning(false);
+      };
+    }, [flushReads, toggleScanning, linkModal]),
+  );
 
   const handleBulkAction = async () => {
     if (!sessionId) return;
@@ -325,6 +362,12 @@ export function SV03Audit() {
             }
             onRingPress={toggleScanning}
           />
+
+          {readerError ? (
+            <View style={{ backgroundColor: SV.redSoft, borderRadius: 10, padding: 10, borderWidth: 1, borderColor: SV.redBorder }}>
+              <AppText size={12} weight={700} color={SV.redDark}>{readerError}</AppText>
+            </View>
+          ) : null}
 
           <TabGrid
             columns={3}

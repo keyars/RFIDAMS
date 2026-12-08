@@ -165,13 +165,15 @@ export function SV05Verify() {
     }
   }, [busy, workingBranchId, finishResolve]);
 
-  // §6: Trigger on SV-05 drives rfid-nearest
-  useEffect(() => {
-    const unsub = reader.onTrigger((e) => {
-      if (e.pressed && !busy && !assignEpc) void handleReadNearest();
-    });
-    return unsub;
-  }, [busy, assignEpc, handleReadNearest]);
+  // §6: Trigger on SV-05 drives rfid-nearest ONLY while focused
+  useFocusEffect(
+    useCallback(() => {
+      const unsub = reader.onTrigger((e) => {
+        if (e.pressed && !busy && !assignEpc) void handleReadNearest();
+      });
+      return unsub;
+    }, [busy, assignEpc, handleReadNearest]),
+  );
 
   const confirmHere = async (assetId: string, locationId: string | null, source: 'rfid' | 'label_code' | 'asset_code', label: string) => {
     const db = await openDb();

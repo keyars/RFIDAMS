@@ -84,37 +84,39 @@ export function SV04Sweep() {
     setScanning(true);
   }, [scanning, flushNow]);
 
-  useEffect(() => {
-    const unsubTags = reader.onTags((reads) => {
-      const s = snapRef.current;
-      if (!s) return;
-      const newUnknown: string[] = [];
-      for (const r of reads) {
-        const epc = r.epc.toUpperCase();
-        if (s.plannedEpcSet.has(epc)) {
-          if (!s.appliedEpcSet.has(epc)) {
-            s.appliedEpcSet.add(epc);
-            pendingFlushRef.current.add(epc);
+  useFocusEffect(
+    useCallback(() => {
+      const unsubTags = reader.onTags((reads) => {
+        const s = snapRef.current;
+        if (!s) return;
+        const newUnknown: string[] = [];
+        for (const r of reads) {
+          const epc = r.epc.toUpperCase();
+          if (s.plannedEpcSet.has(epc)) {
+            if (!s.appliedEpcSet.has(epc)) {
+              s.appliedEpcSet.add(epc);
+              pendingFlushRef.current.add(epc);
+            }
+          } else {
+            newUnknown.push(epc);
           }
-        } else {
-          newUnknown.push(epc);
         }
-      }
-      if (newUnknown.length > 0) {
-        setUnknownEpcs((prev) => [...new Set([...newUnknown, ...prev])].slice(0, 100));
-      }
-    });
-    const unsubTrig = reader.onTrigger((e) => {
-      if (e.pressed) void toggleScan();
-    });
-    return () => {
-      unsubTags();
-      unsubTrig();
-      void flushNow();
-      void reader.stopInventory();
-      void reader.release(OWNER);
-    };
-  }, [flushNow, toggleScan]);
+        if (newUnknown.length > 0) {
+          setUnknownEpcs((prev) => [...new Set([...newUnknown, ...prev])].slice(0, 100));
+        }
+      });
+      const unsubTrig = reader.onTrigger((e) => {
+        if (e.pressed) void toggleScan();
+      });
+      return () => {
+        unsubTags();
+        unsubTrig();
+        void flushNow();
+        void reader.stopInventory().catch(() => {});
+        void reader.release(OWNER);
+      };
+    }, [flushNow, toggleScan]),
+  );
 
   const appliedCount = snap?.appliedCount ?? 0;
   const totalCount = snap?.totalCount ?? 0;

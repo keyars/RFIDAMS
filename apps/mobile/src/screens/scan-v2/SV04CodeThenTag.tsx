@@ -157,14 +157,16 @@ export function SV04CodeThenTag() {
     }
   }, [busy, currentAsset, step2Mode, reloadCounts]);
 
-  useEffect(() => {
-    const unsub = reader.onTrigger((e) => {
-      if (!e.pressed || keypadOpen || busy) return;
-      if (!currentAsset) void scanStep1Asset();
-      else void scanStep2Tag();
-    });
-    return unsub;
-  }, [keypadOpen, busy, currentAsset, scanStep1Asset, scanStep2Tag]);
+  useFocusEffect(
+    useCallback(() => {
+      const unsub = reader.onTrigger((e) => {
+        if (!e.pressed || keypadOpen || busy) return;
+        if (!currentAsset) void scanStep1Asset();
+        else void scanStep2Tag();
+      });
+      return unsub;
+    }, [keypadOpen, busy, currentAsset, scanStep1Asset, scanStep2Tag]),
+  );
 
   const handleUndo = async (item: LinkedItem) => {
     const db = await openDb();

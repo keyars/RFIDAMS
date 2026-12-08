@@ -122,12 +122,14 @@ export function SV02Location() {
     }
   }, [qrScanning, workingBranch, isAudit]);
 
-  useEffect(() => {
-    const unsub = reader.onTrigger((e) => {
-      if (e.pressed && !qrScanning) void scanLocationQr();
-    });
-    return unsub;
-  }, [qrScanning, scanLocationQr]);
+  useFocusEffect(
+    useCallback(() => {
+      const unsub = reader.onTrigger((e) => {
+        if (e.pressed && !qrScanning) void scanLocationQr();
+      });
+      return unsub;
+    }, [qrScanning, scanLocationQr]),
+  );
 
   const selected = selectedId ? allById.get(selectedId) ?? null : null;
 
