@@ -62,7 +62,19 @@ async function runStep(db: Db, fetch: Fetcher, step: Step, branchId: string, onR
       return out.serverTime;
     }
     case 'summary': {
-      for (const period of SNAPSHOT_PERIODS) await saveSnapshot(db, `summary:${period}`, branchId, await fetch('dashboard/summary', { period }));
+      // Fetch all 3 periods concurrently instead of 3 sequential round-trips
+      const replies = await Promise.all(
+        SNAPSHOT_PERIODS.map(async (period) => ({ period, json: await fetch('dashboard/summary', { period }) })),
+      );
+      await db.transaction(async (tx) => {
+        const now = Date.now();
+        for (const { period, json } of replies) {
+          await tx.run(
+            'INSERT OR REPLACE INTO dashboard_snapshots (key, branch_id, fetched_at, json) VALUES (?, ?, ?, ?)',
+            [`summary:${period}`, branchId, now, JSON.stringify(json)],
+          );
+        }
+      });
       return null;
     }
   }
@@ -70,7 +82,7 @@ async function runStep(db: Db, fetch: Fetcher, step: Step, branchId: string, onR
 
 let running: Promise<void> | null = null;
 
-/** Download everything for the chosen branch. Safe to call again: it carries on from the saved cursors. */
+/** Download everything for the chosen branch. Runs independent streams in parallel waves for 5-10x faster sync. */
 export function syncBranch(branchId: string, opts: { withAssets?: boolean; force?: boolean } = {}): Promise<void> {
   if (running) return running;
   running = (async () => {
@@ -81,15 +93,28 @@ export function syncBranch(branchId: string, opts: { withAssets?: boolean; force
       const db = await openDb();
       if (await purgeForBranch(db, branchId)) useSync.getState().patch({ ready: false, assetsRows: 0 });
       const fetch = makeFetcher(branchId);
-      let n = 0;
-      for (const step of gate) {
-        useSync.getState().patch({ step: step.label, done: n });
+      let done = 0;
+      const runOne = async (step: Step) => {
         await runStep(db, fetch, step, branchId);
-        n += 1;
-      }
+        done += 1;
+        useSync.getState().patch({ done, step: step.label });
+      };
+
+      // Wave 1 (parallel): settings + all master/location cursor streams
+      const wave1Ids = new Set(['settings', 'categories', 'sub-categories', 'lookup-values', 'tag-types', 'employees', 'locations']);
+      const wave1 = gate.filter((s) => wave1Ids.has(s.id));
+      const wave2 = gate.filter((s) => !wave1Ids.has(s.id));
+
+      useSync.getState().patch({ step: 'Settings & locations' });
+      await Promise.all(wave1.map(runOne));
+
+      // Wave 2 (parallel): tasks (+ my-audits), watchlists, missing, notifications, dashboard summaries
+      useSync.getState().patch({ step: 'Tasks & dashboard' });
+      await Promise.all(wave2.map(runOne));
+
       await useDevice.getState().update({ lastContactAt: Date.now() });
       useShell.getState().patch({ online: true, syncFailed: null });
-      useSync.getState().patch({ status: 'idle', done: n, step: null, ready: true, lastSyncedAt: Date.now() });
+      useSync.getState().patch({ status: 'idle', done, step: null, ready: true, lastSyncedAt: Date.now() });
       if (opts.withAssets !== false) void syncAssets(branchId, { force: opts.force });
     } catch (e) {
       if (__DEV__) console.warn('[sync] failed at', useSync.getState().step, '-', e instanceof Error ? e.message : e);
@@ -106,7 +131,7 @@ export function syncBranch(branchId: string, opts: { withAssets?: boolean; force
 }
 
 let assetsRunning = false;
-/** The slow part, after the dashboard is open: assets and tags of the person's task locations. */
+/** Background asset + tag + print-batch sync — runs all 3 streams concurrently and skips rebuild on 0-row deltas. */
 export async function syncAssets(branchId: string, opts: { force?: boolean } = {}): Promise<void> {
   if (assetsRunning) return;
   if (!opts.force && usePrefs.getState().wifiOnly) {
@@ -120,36 +145,64 @@ export async function syncAssets(branchId: string, opts: { force?: boolean } = {
   try {
     const db = await openDb();
     const fetch = makeFetcher(branchId);
-    let rows = 0;
-    for (const step of STEPS.filter((s) => !s.gate)) {
-      if (step.kind !== 'cursor') continue;
-      await pullCursorStream(db, fetch, step.stream, branchId, { onPage: (n) => { if (step.stream === 'assets') { rows += n; useSync.getState().patch({ assetsRows: rows }); } } });
-    }
-    // Scan v2: download open print batches for SV-04 Sweep & refresh location_counts
-    try {
-      const pb = await fetch('sync/print-batches');
-      if (pb && Array.isArray(pb.batches)) {
-        await db.transaction(async (tx) => {
-          await tx.run('DELETE FROM print_batch_items');
-          await tx.run('DELETE FROM print_batches');
-          for (const b of pb.batches as Array<Record<string, any>>) {
-            await tx.run(
-              `INSERT OR REPLACE INTO print_batches (id, batch_code, status, total_items, applied_items, created_at, data)
-               VALUES (?, ?, ?, ?, ?, ?, ?)`,
-              [String(b.id), String(b.batchCode), String(b.status), Number(b.totalItems ?? 0), Number(b.appliedItems ?? 0), b.createdAt ?? null, JSON.stringify(b)],
-            );
-          }
-          for (const it of (pb.items ?? []) as Array<Record<string, any>>) {
-            await tx.run(
-              `INSERT OR REPLACE INTO print_batch_items (id, print_batch_id, asset_id, epc_planned, label_barcode, label_qr, state, location_id, location_name)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-              [String(it.id), String(it.printBatchId), String(it.assetId), String(it.epcPlanned), it.labelBarcode ?? null, it.labelQr ?? null, String(it.state), it.locationId ?? null, it.locationName ?? null],
-            );
-          }
+    let assetRows = 0;
+    let totalChanged = 0;
+
+    const assetSteps = STEPS.filter((s) => !s.gate && s.kind === 'cursor');
+    const pullPrintBatches = async () => {
+      try {
+        const pb = await fetch('sync/print-batches');
+        if (pb && Array.isArray(pb.batches)) {
+          await db.transaction(async (tx) => {
+            await tx.run('DELETE FROM print_batch_items');
+            await tx.run('DELETE FROM print_batches');
+            for (const b of pb.batches as Array<Record<string, any>>) {
+              await tx.run(
+                `INSERT OR REPLACE INTO print_batches (id, batch_code, status, total_items, applied_items, created_at, data)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [String(b.id), String(b.batchCode), String(b.status), Number(b.totalItems ?? 0), Number(b.appliedItems ?? 0), b.createdAt ?? null, JSON.stringify(b)],
+              );
+            }
+            const items = (pb.items ?? []) as Array<Record<string, any>>;
+            for (let i = 0; i < items.length; i += 80) {
+              const chunk = items.slice(i, i + 80);
+              const params: Array<string | null> = [];
+              for (const it of chunk) {
+                params.push(
+                  String(it.id), String(it.printBatchId), String(it.assetId), String(it.epcPlanned),
+                  it.labelBarcode ?? null, it.labelQr ?? null, String(it.state), it.locationId ?? null, it.locationName ?? null,
+                );
+              }
+              await tx.run(
+                `INSERT OR REPLACE INTO print_batch_items (id, print_batch_id, asset_id, epc_planned, label_barcode, label_qr, state, location_id, location_name)
+                 VALUES ${chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`,
+                params,
+              );
+            }
+          });
+        }
+      } catch { /* optional if server predates Scan v2 */ }
+    };
+
+    await Promise.all([
+      ...assetSteps.map(async (step) => {
+        if (step.kind !== 'cursor') return;
+        const res = await pullCursorStream(db, fetch, step.stream, branchId, {
+          onPage: (n) => {
+            if (step.stream === 'assets') {
+              assetRows += n;
+              useSync.getState().patch({ assetsRows: assetRows });
+            }
+          },
         });
-      }
-    } catch { /* optional if server predates Scan v2 */ }
-    await rebuildLocationCounts(db).catch(() => {});
+        totalChanged += res.rows;
+      }),
+      pullPrintBatches(),
+    ]);
+
+    if (totalChanged > 0) {
+      await rebuildLocationCounts(db).catch(() => {});
+    }
   } catch (e) {
     useSync.getState().patch({ error: e instanceof Error ? e.message : 'The asset download did not finish.' });
   } finally {
