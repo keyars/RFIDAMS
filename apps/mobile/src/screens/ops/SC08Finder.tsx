@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Platform, Vibration, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
@@ -13,6 +14,7 @@ import { useLocal } from '../../inventory/hooks';
 import { assetBadge } from '../../inventory/badges';
 import { useSync, serverNow } from '../../sync/syncStore';
 import { SignalBoard, readMissing, type Hunted } from '../../ops/finder';
+import { SignalDirectionTracker, useCompassHeading } from '../../ops/compass';
 import { beepGapMs, beepWord, LEVEL_COLOR, LEVEL_WORD, levelOf, percentToDbm } from '../../ops/rules';
 import { useClock } from '../../inventory/hooks';
 import { ScanButton } from './parts';
@@ -42,6 +44,7 @@ export function SC08Finder() {
   const [now, setNow] = useState(Date.now());
   const [msg, setMsg] = useState<string | null>(null);
   const board = useRef(new SignalBoard()).current;
+  const dirTracker = useRef(new SignalDirectionTracker()).current;
 
   // Instant synchronous target when route params already carry epc + name (0ms open, no SQLite wait!)
   const instantTarget = useMemo<Hunted | null>(() => {
@@ -103,6 +106,13 @@ export function SC08Finder() {
   const tagsRef = useRef(tags);
   tagsRef.current = tags;
   const targetEpc = target?.epc ?? null;
+  const compassDeg = useCompassHeading(tab === 'one' && !!targetEpc);
+  const compassRef = useRef<number | null>(null);
+  compassRef.current = compassDeg;
+
+  useEffect(() => {
+    dirTracker.reset();
+  }, [targetEpc, dirTracker]);
 
   // Auto-start immediately in singleMode + wire C72 physical trigger while focused
   useFocusEffect(
@@ -135,6 +145,13 @@ export function SC08Finder() {
   const pct = pctOf(target);
   const level = levelOf(pct);
   const gap = beepGapMs(pct, sound);
+
+  useEffect(() => {
+    if (tab === 'one' && targetEpc) {
+      dirTracker.record(pct, compassRef.current, now);
+    }
+  }, [tab, targetEpc, pct, now, dirTracker]);
+  const dir = dirTracker.snapshot(pct, compassDeg, now);
 
   // Beeps: faster the closer you are. The sound player itself is added with the scan sounds; this keeps the rhythm (and a buzz on Android).
   useEffect(() => {
@@ -205,13 +222,73 @@ export function SC08Finder() {
               {!target.epc ? (
                 <EmptyState title="This asset has no tag" hint="The finder looks for a tag. Find it by place instead." />
               ) : (
-                <View style={{ alignItems: 'center', gap: 8, paddingVertical: 6 }}>
-                  <ProgressRing fraction={pct / 100} size={210} stroke={22} color={LEVEL_COLOR[level]}>
-                    <AppText head weight={800} size={46} color={LEVEL_COLOR[level]} accessibilityLiveRegion="polite">{pct}%</AppText>
-                    <AppText size={15} color={c.muted}>{pct ? `${percentToDbm(pct)} dBm` : '—'}</AppText>
+                <View style={{ alignItems: 'center', gap: 8, paddingVertical: 4 }}>
+                  <ProgressRing fraction={pct / 100} size={204} stroke={20} color={LEVEL_COLOR[level]}>
+                    {dir.relativeAngle !== null ? (
+                      <View
+                        style={{
+                          marginBottom: 2,
+                          transform: [{ rotate: `${dir.relativeAngle}deg` }],
+                        }}
+                      >
+                        <Svg width={32} height={32} viewBox="0 0 24 24" fill="none">
+                          <Path
+                            d="M12 2L19 19L12 15L5 19L12 2Z"
+                            fill={LEVEL_COLOR[level]}
+                          />
+                        </Svg>
+                      </View>
+                    ) : null}
+                    <AppText head weight={800} size={44} color={LEVEL_COLOR[level]} accessibilityLiveRegion="polite">{pct}%</AppText>
+                    <AppText size={14} color={c.muted}>{pct ? `${percentToDbm(pct)} dBm` : '—'}</AppText>
                   </ProgressRing>
-                  <AppText head weight={800} size={20} color={LEVEL_COLOR[level]}>{wasFound ? 'Found ✓' : tags.on || preview !== null ? LEVEL_WORD[level] : 'Press Start and walk'}</AppText>
-                  <AppText size={14} color={c.muted}>Beeps get faster as you get closer · {beepWord(pct, sound)}</AppText>
+
+                  {/* Warmer / Colder + Peak badge */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
+                    <View
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                        backgroundColor:
+                          dir.trend === 'closer'
+                            ? '#DCFCE7'
+                            : dir.trend === 'farther'
+                              ? '#FEE2E2'
+                              : '#F1F5F9',
+                      }}
+                    >
+                      <AppText
+                        size={13}
+                        weight={800}
+                        color={
+                          dir.trend === 'closer'
+                            ? '#15803D'
+                            : dir.trend === 'farther'
+                              ? '#B91C1C'
+                              : c.muted
+                        }
+                      >
+                        {dir.trendLabel}
+                      </AppText>
+                    </View>
+                    {dir.peakPct > 0 ? (
+                      <Pressable
+                        onPress={() => dirTracker.reset()}
+                        style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#F1F5F9' }}
+                      >
+                        <AppText size={12} weight={700} color={c.muted}>Peak {dir.peakPct}% · Reset</AppText>
+                      </Pressable>
+                    ) : null}
+                  </View>
+
+                  {/* Compass + RSSI directional hint */}
+                  <AppText head weight={800} size={17} color={LEVEL_COLOR[level]}>
+                    {wasFound ? 'Found ✓' : tags.on || preview !== null ? dir.label : 'Press Start and walk'}
+                  </AppText>
+                  <AppText size={13} color={c.muted}>
+                    {tags.on || preview !== null ? `${LEVEL_WORD[level]} · ${beepWord(pct, sound)}` : `Beeps get faster as you get closer · ${beepWord(pct, sound)}`}
+                  </AppText>
                 </View>
               )}
             </>
