@@ -16,3 +16,5 @@ export { KeypadSheet } from './KeypadSheet';
 export type { KeypadMatchItem, KeypadSheetProps } from './KeypadSheet';
 export { NewReadsPill } from './NewReadsPill';
 export type { NewReadsPillProps } from './NewReadsPill';
+export { LinkTagSheet } from './LinkTagSheet';
+export type { LinkTagSheetProps, LinkSheetMode } from './LinkTagSheet';

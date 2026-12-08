@@ -14,7 +14,9 @@ import {
   BulkBar,
   FoldRow,
   formatElapsed,
+  LinkTagSheet,
   NewReadsPill,
+  type LinkSheetMode,
   ProgressStrip,
   SCAN_ROW_HEIGHT,
   ScanListRow,
@@ -71,6 +73,11 @@ export function SV03Audit() {
   const [pendingNewReads, setPendingNewReads] = useState(0);
   const [weakExpanded, setWeakExpanded] = useState(false);
   const [sheetItem, setSheetItem] = useState<{ tab: AuditTabKey; item: AuditItemRow } | null>(null);
+  const [linkModal, setLinkModal] = useState<{
+    mode: LinkSheetMode;
+    asset?: { id: string; name: string; code: string; subtitle?: string; currentEpc?: string | null };
+    initialEpc?: string;
+  } | null>(null);
 
   const readBufferRef = useRef<TagRead[]>([]);
   const sessionIdRef = useRef<string | null>(sessionId);
@@ -480,6 +487,19 @@ export function SV03Audit() {
 
           {sheetItem?.tab === 'not_tagged' ? (
             <>
+              <SheetOptionButton
+                title="Assign a tag"
+                subtitle="Stick a tag on it and link it now"
+                variant="primary"
+                onPress={() => {
+                  const it = sheetItem.item;
+                  setSheetItem(null);
+                  setLinkModal({
+                    mode: 'asset-first',
+                    asset: { id: it.assetId ?? it.key, name: it.title, code: it.subtitle.split(' · ')[0] ?? '', subtitle: `${it.subtitle} · no tag` },
+                  });
+                }}
+              />
               <SheetOptionButton title="Seen, no tag yet" subtitle="Checked by eye or by its QR or barcode label" variant="outline" onPress={() => void handleDecision('seen_no_tag')} />
               <SheetOptionButton title="Not here" subtitle="Counts as missing" variant="danger" onPress={() => void handleDecision('not_here')} />
             </>
@@ -487,6 +507,16 @@ export function SV03Audit() {
 
           {sheetItem?.tab === 'unknown' ? (
             <>
+              <SheetOptionButton
+                title="Assign to an asset"
+                subtitle="Pick the asset this tag is stuck on"
+                variant="purple"
+                onPress={() => {
+                  const epc = sheetItem.item.epc ?? sheetItem.item.key;
+                  setSheetItem(null);
+                  setLinkModal({ mode: 'tag-first', initialEpc: epc });
+                }}
+              />
               <SheetOptionButton title="Ignore this tag" subtitle="Not an asset in this audit" variant="outline" onPress={() => void handleDecision('ignored')} />
             </>
           ) : null}
@@ -516,18 +546,54 @@ export function SV03Audit() {
           ) : null}
 
           {sheetItem?.tab === 'found' ? (
-            <SheetOptionButton
-              title="Find signal"
-              subtitle="Locate this asset with the RFID signal meter"
-              variant="outline"
-              onPress={() => {
-                const epc = sheetItem.item.epc;
-                setSheetItem(null);
-                if (epc) nav.navigate('SC-08', { epc, name: sheetItem.item.title });
-              }}
-            />
+            <>
+              <SheetOptionButton
+                title="Change tag"
+                subtitle="Replace a damaged or wrong tag on this asset"
+                variant="outline"
+                onPress={() => {
+                  const it = sheetItem.item;
+                  setSheetItem(null);
+                  setLinkModal({
+                    mode: 'change',
+                    asset: { id: it.assetId ?? it.key, name: it.title, code: it.subtitle.split(' · ')[0] ?? '', currentEpc: it.epc },
+                  });
+                }}
+              />
+              <SheetOptionButton
+                title="Find signal"
+                subtitle="Locate this asset with the RFID signal meter"
+                variant="outline"
+                onPress={() => {
+                  const epc = sheetItem.item.epc;
+                  setSheetItem(null);
+                  if (epc) nav.navigate('SC-08', { epc, name: sheetItem.item.title });
+                }}
+              />
+            </>
           ) : null}
         </ActionSheet>
+
+        {/* SV-06 Link Tag Sheet (4 modes, §6 pause/resume + §8.4 in-audit linking) */}
+        <LinkTagSheet
+          visible={!!linkModal}
+          onClose={() => {
+            setLinkModal(null);
+            setScanning(false);
+            void refresh();
+          }}
+          mode={linkModal?.mode ?? 'asset-first'}
+          asset={linkModal?.asset}
+          initialEpc={linkModal?.initialEpc}
+          nearbyTags={(snap?.unknown ?? []).map((u) => ({ epc: u.epc ?? u.key, subtitle: u.subtitle }))}
+          locationPath={snap?.locationPath}
+          sessionId={sessionId}
+          onLinked={() => void refresh()}
+          onLocate={(epc) => {
+            setLinkModal(null);
+            nav.navigate('SC-08', { epc, name: epc });
+          }}
+        />
       </View>
     </ScreenFrame>
   );
