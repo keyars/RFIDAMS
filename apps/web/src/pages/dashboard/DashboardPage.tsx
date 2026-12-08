@@ -402,11 +402,15 @@ export function DashboardPage() {
     }
   }
 
-  const maxY = data?.auditMaxY ?? 20;
+  const maxRaw = Math.max(...(data?.auditDays.map((d) => (d.foundRaw ?? 0) + (d.missingRaw ?? 0)) ?? [0]), 0);
+  const useRawScale = maxRaw < 1000;
+  const maxY = useRawScale
+    ? Math.max(10, Math.ceil(maxRaw / 10) * 10)
+    : (data?.auditMaxY ?? 20);
   const stepY = Math.max(1, Math.round(maxY / 4));
   const yTicks = [0, stepY, stepY * 2, stepY * 3, maxY].map((v) => ({
     value: v,
-    label: `${v}k`,
+    label: useRawScale ? String(v) : `${v}k`,
   }));
 
   return (
@@ -684,8 +688,8 @@ export function DashboardPage() {
                     yTicks={yTicks}
                     data={data.auditDays.map((d) => ({
                       label: d.label,
-                      primary: d.found,
-                      secondary: d.missing,
+                      primary: useRawScale ? (d.foundRaw ?? 0) : d.found,
+                      secondary: useRawScale ? (d.missingRaw ?? 0) : d.missing,
                     }))}
                   />
                 </section>
