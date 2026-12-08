@@ -82,7 +82,6 @@ export async function uploadAudit(call: Call, s: AuditSession, progress: Progres
     const before = await call<ServerResult>('GET', `audit-sessions/${sid}/result`);
     if (before.status === 'on_hold') {
       const note = s.note?.trim() || undefined;
-      if (before.pendingDecisions > 0 && !note) throw new NeedsDecisions(before.pendingDecisions, before);
       await call('POST', `audit-sessions/${sid}/confirm`, { note });
     }
     await step({ confirmed: true });

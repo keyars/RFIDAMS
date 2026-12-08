@@ -768,9 +768,6 @@ export async function submitAuditSessionV2(
   const snap = await loadAuditSnapshotV2(db, sessionId);
   if (!snap) return { ok: false, error: 'Audit session not found.' };
   const trimmedNote = opts.note?.trim() ?? '';
-  if (snap.pending > 0 && trimmedNote.length === 0) {
-    return { ok: false, error: `Add a note explaining the ${snap.pending} open items before submitting.` };
-  }
 
   const now = Date.now();
   const nowIso = new Date(now).toISOString();

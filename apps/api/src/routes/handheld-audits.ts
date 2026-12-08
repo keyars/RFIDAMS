@@ -566,9 +566,13 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
         const s = await loadSession(client, id, auth.userId);
         if (s.status !== 'on_hold') throw new HttpError(409, `Session is ${s.status}; only an on-hold final report can be confirmed.`);
         const cleanNote = body.note?.trim() || null;
-        if (s.pending_action_count > 0 && !cleanNote) {
-          throw new HttpError(409, `${s.pending_action_count} item(s) still need a decision, or provide a note to confirm a partial audit.`);
-        }
+        // Default any undecided unknown tags to 'ignored' so far-away/stray reads never block audit submission
+        await client.query(
+          `UPDATE app.audit_results
+              SET action_taken = 'ignored', updated_by = $2
+            WHERE session_id = $1 AND result = 'unknown' AND action_taken = 'none'`,
+          [id, auth.userId],
+        );
         await client.query(
           `UPDATE app.scan_sessions
               SET status = 'submitted', submitted_at = now(), report_confirmed_by = $2, report_confirmed_at = now(), counter_note = $3

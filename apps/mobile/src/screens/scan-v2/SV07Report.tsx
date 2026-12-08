@@ -45,11 +45,6 @@ export function SV07Report() {
 
   const handleSubmit = async () => {
     if (!snap || submitting) return;
-    if (snap.pending > 0 && note.trim().length === 0) {
-      noteInputRef.current?.focus();
-      Alert.alert('Note required', `Add a short note explaining the ${snap.pending.toLocaleString()} open items, then tap Confirm & save.`);
-      return;
-    }
     if (!confirmed) {
       Alert.alert('Confirm audit', 'Please tick the confirmation box before saving.');
       return;
@@ -73,8 +68,7 @@ export function SV07Report() {
   };
 
   const pending = snap?.pending ?? 0;
-  const hasNote = note.trim().length > 0;
-  const canSubmit = confirmed && (pending === 0 || hasNote) && !submitting;
+  const canSubmit = confirmed && !submitting;
   const r = snap?.report;
 
   const lineRow = (
@@ -118,7 +112,7 @@ export function SV07Report() {
           <View style={styles.holdBanner}>
             <AppText size={13} weight={800} color={SV.amberDark} style={{ lineHeight: 19 }}>
               {pending > 0
-                ? `Partial audit · ${pending.toLocaleString()} open ${pending === 1 ? 'item' : 'items'}. Add a note below and tap Confirm & save to record this audit in history.`
+                ? `Partial audit · ${pending.toLocaleString()} open ${pending === 1 ? 'item' : 'items'}. Tap Confirm & save to record this audit in history (note is optional).`
                 : 'Ready to finish · review the counts below and tap Confirm & save.'}
             </AppText>
           </View>
@@ -145,7 +139,7 @@ export function SV07Report() {
           {/* Reviewer note — placed near top so it's immediately visible without scrolling */}
           <View style={styles.noteCard}>
             <AppText size={13} weight={700} color={SV.ink}>
-              {pending > 0 ? 'Note (required to save partial audit)' : 'Note for reviewer (optional)'}
+              Note (optional)
             </AppText>
             <TextInput
               ref={noteInputRef}
@@ -232,13 +226,11 @@ export function SV07Report() {
         {/* Sticky footer */}
         <View style={[styles.footer, { paddingBottom: Math.max(14, insets.bottom + 6) }]}>
           <AppText size={13} weight={700} color={canSubmit ? SV.auditGreenDark : SV.muted} style={{ textAlign: 'center' }}>
-            {pending > 0 && !hasNote
-              ? `Add a note above to save with ${pending.toLocaleString()} open ${pending === 1 ? 'item' : 'items'}`
-              : !confirmed
-                ? 'Tick the confirmation box above to save'
-                : pending > 0
-                  ? 'Ready to save partial audit'
-                  : 'Ready to submit'}
+            {!confirmed
+              ? 'Tick the confirmation box above to save'
+              : pending > 0
+                ? 'Ready to save partial audit'
+                : 'Ready to submit'}
           </AppText>
           <View style={styles.footerBtns}>
             <Pressable onPress={() => nav.navigate('SV-01')} style={styles.holdBtn}>
