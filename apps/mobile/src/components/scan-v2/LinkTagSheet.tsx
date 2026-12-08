@@ -114,6 +114,7 @@ export function LinkTagSheet({
   const verifyUnsubRef = useRef<(() => void) | null>(null);
   const verifyTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const verifyOtherRef = useRef<Map<string, { pct: number; at: number }>>(new Map());
+  const verifyingRef = useRef(false);
   const claimedBySheetRef = useRef(false);
 
   const snapshotRef = useRef<InventorySnapshot | null>(null);
@@ -124,6 +125,8 @@ export function LinkTagSheet({
   }, []);
 
   const stopVerify = useCallback(async () => {
+    const wasVerifying = verifyingRef.current;
+    verifyingRef.current = false;
     verifyUnsubRef.current?.();
     verifyUnsubRef.current = null;
     if (verifyTimerRef.current) {
@@ -131,7 +134,9 @@ export function LinkTagSheet({
       verifyTimerRef.current = null;
     }
     setVerifying(false);
-    await reader.stopInventory().catch(() => {});
+    if (wasVerifying) {
+      await reader.stopInventory().catch(() => {});
+    }
   }, []);
 
   const startVerify = useCallback(
@@ -142,11 +147,11 @@ export function LinkTagSheet({
       const target = targetEpc.toUpperCase();
       verifyBoardRef.current = new SignalBoard();
       verifyOtherRef.current.clear();
+      verifyingRef.current = true;
       setVerifying(true);
       try {
         await ensureClaimed();
         await reader.setPower(18).catch(() => {});
-        await reader.clearCache?.().catch(() => {});
         verifyUnsubRef.current = reader.onTags((reads) => {
           const now = Date.now();
           for (const r of reads) {
