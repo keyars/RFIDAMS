@@ -15,6 +15,8 @@ function fail(reply: FastifyReply, err: unknown) {
 }
 
 const UUID = z.string().uuid();
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CLIENT_ID = z.string().trim().min(1).max(120);
 const EPC = z.string().trim().min(4).max(64).transform((s) => s.toUpperCase());
 const REPLACE_REASON = z.enum(['damaged', 'lost', 'wrong_tag', 'other']);
 const TAG_METHOD = z.enum(['batch_confirm', 'scan_to_bind', 'range_assign', 'guided_queue', 'write_in_field', 'code_then_tag', 'label_code_scan']);
@@ -22,20 +24,20 @@ const TAG_METHOD = z.enum(['batch_confirm', 'scan_to_bind', 'range_assign', 'gui
 const batchItemSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('tag_link'),
-    clientId: UUID,
+    clientId: CLIENT_ID,
     assetId: UUID,
     epc: EPC,
     labelCode: z.string().trim().max(120).optional(),
     method: TAG_METHOD.default('scan_to_bind'),
     source: z.enum(['rfid', 'label_code']).default('rfid'),
-    sessionId: UUID.optional(),
+    sessionId: CLIENT_ID.optional(),
     moveFromAssetId: UUID.optional(),
     replaceReason: REPLACE_REASON.optional(),
     replaceNote: z.string().trim().max(300).optional(),
   }),
   z.object({
     kind: z.literal('tag_replace'),
-    clientId: UUID.optional(),
+    clientId: CLIENT_ID.optional(),
     assetId: UUID,
     oldTagId: UUID.optional(),
     epc: EPC,
@@ -45,32 +47,32 @@ const batchItemSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('tag_link_undo'),
-    tagLinkClientId: UUID,
-    sessionId: UUID.optional(),
+    tagLinkClientId: CLIENT_ID,
+    sessionId: CLIENT_ID.optional(),
   }),
   z.object({
     kind: z.literal('tag_move'),
-    clientId: UUID.optional(),
+    clientId: CLIENT_ID.optional(),
     epc: EPC,
     fromAssetId: UUID,
     toAssetId: UUID,
   }),
   z.object({
     kind: z.literal('labels_applied'),
-    clientId: UUID.optional(),
+    clientId: CLIENT_ID.optional(),
     printBatchId: UUID,
     epcs: z.array(EPC).min(1).max(500),
   }),
   z.object({
     kind: z.literal('untagged_decision'),
-    clientId: UUID.optional(),
-    sessionId: UUID,
+    clientId: CLIENT_ID.optional(),
+    sessionId: CLIENT_ID,
     assetId: UUID,
     action: z.enum(['seen_no_tag', 'not_here']),
   }),
   z.object({
     kind: z.literal('asset_verified'),
-    clientId: UUID.optional(),
+    clientId: CLIENT_ID.optional(),
     assetId: UUID,
     locationId: UUID.optional(),
     source: z.enum(['rfid', 'label_code', 'asset_code']).default('rfid'),
@@ -135,11 +137,17 @@ async function applyTagLink(
 
   const labelBarcode = item.source === 'label_code' && item.labelCode ? item.labelCode : null;
   const labelQr = item.source === 'label_code' && item.labelCode ? item.labelCode : null;
+  // Only bind scan_session_id FK if the session already exists on the server as a valid UUID
+  let serverSessionId: string | null = null;
+  if (item.sessionId && UUID_RE.test(item.sessionId)) {
+    const sess = (await client.query<{ id: string }>('SELECT id FROM app.scan_sessions WHERE id = $1 LIMIT 1', [item.sessionId])).rows[0];
+    if (sess) serverSessionId = sess.id;
+  }
   const inserted = (
     await client.query<{ id: string }>(
       `INSERT INTO app.asset_tags (company_id, asset_id, epc, state, bound_at, bound_by, bound_device_id, method, scan_session_id, label_barcode, label_qr, created_by, updated_by)
        VALUES ($1, $2, $3, 'active', now(), $4, $5, $6::app.tag_bind_method, $7, $8, $9, $4, $4) RETURNING id`,
-      [auth.companyId, item.assetId, item.epc, auth.userId, device.id, item.method, item.sessionId ?? null, labelBarcode, labelQr],
+      [auth.companyId, item.assetId, item.epc, auth.userId, device.id, item.method, serverSessionId, labelBarcode, labelQr],
     )
   ).rows[0]!;
 
@@ -479,16 +487,27 @@ export function registerHandheldScanV2Routes(app: FastifyInstance) {
             applied++;
             results.push({ index: idx, kind: item.kind, status: 'applied' });
           } else if (item.kind === 'untagged_decision') {
-            const updated = await client.query(
-              `UPDATE app.audit_results SET action_taken = $3::app.audit_action, updated_by = $4
-                WHERE session_id = $1 AND asset_id = $2`,
-              [item.sessionId, item.assetId, item.action, auth.userId],
-            );
-            if (!updated.rowCount) {
+            const hasServerSess =
+              UUID_RE.test(item.sessionId) &&
+              Boolean((await client.query('SELECT 1 FROM app.scan_sessions WHERE id = $1 LIMIT 1', [item.sessionId])).rows[0]);
+            if (hasServerSess) {
+              const updated = await client.query(
+                `UPDATE app.audit_results SET action_taken = $3::app.audit_action, updated_by = $4
+                  WHERE session_id = $1 AND asset_id = $2`,
+                [item.sessionId, item.assetId, item.action, auth.userId],
+              );
+              if (!updated.rowCount) {
+                await client.query(
+                  `INSERT INTO app.audit_results (company_id, session_id, asset_id, result, action_taken, created_by, updated_by)
+                   VALUES ($1, $2, $3, 'not_tagged', $4::app.audit_action, $5, $5)`,
+                  [auth.companyId, item.sessionId, item.assetId, item.action, auth.userId],
+                );
+              }
+            } else {
               await client.query(
-                `INSERT INTO app.audit_results (company_id, session_id, asset_id, result, action_taken, created_by, updated_by)
-                 VALUES ($1, $2, $3, 'not_tagged', $4::app.audit_action, $5, $5)`,
-                [auth.companyId, item.sessionId, item.assetId, item.action, auth.userId],
+                `INSERT INTO app.asset_history (company_id, asset_id, event_type, payload, actor_user_id, device_id)
+                 VALUES ($1, $2, 'verified', $3::jsonb, $4, $5)`,
+                [auth.companyId, item.assetId, JSON.stringify({ kind: 'untagged_decision', action: item.action, localSessionId: item.sessionId, device: device.name }), auth.userId, device.id],
               );
             }
             applied++;
