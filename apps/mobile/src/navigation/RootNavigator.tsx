@@ -20,6 +20,8 @@ import { SVDevReader } from '../screens/scan-v2/SVDevReader';
 import { SVDevComponents } from '../screens/scan-v2/SVDevComponents';
 import { SV01Hub } from '../screens/scan-v2/SV01Hub';
 import { SV02Location } from '../screens/scan-v2/SV02Location';
+import { SV03Audit } from '../screens/scan-v2/SV03Audit';
+import { SV07Report } from '../screens/scan-v2/SV07Report';
 import { routes, tabs } from './routes';
 import { S01Splash } from '../screens/start/S01Splash';
 import { S02Enrol } from '../screens/start/S02Enrol';
@@ -154,6 +156,8 @@ export function RootNavigator() {
         ))}
         <Stack.Screen name="SV-01" component={SV01Hub} />
         <Stack.Screen name="SV-02" component={SV02Location} />
+        <Stack.Screen name="SV-03" component={SV03Audit} />
+        <Stack.Screen name="SV-07" component={SV07Report} />
         {__DEV__ ? <Stack.Screen name="DEV" component={DevIndexScreen} /> : null}
         {__DEV__ ? <Stack.Screen name="SV-DEV-READER" component={SVDevReader} /> : null}
         {__DEV__ ? <Stack.Screen name="SV-DEV-COMPONENTS" component={SVDevComponents} /> : null}

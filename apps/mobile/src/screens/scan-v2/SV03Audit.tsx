@@ -1,0 +1,559 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ScreenFrame } from '../../shell/ScreenFrame';
+import { AppText } from '../../ui/AppText';
+import { openDb } from '../../data/db/open';
+import { reader } from '../../reader';
+import type { TagRead } from '../../reader/types';
+import { useDevice } from '../../device/deviceStore';
+import { useSync } from '../../sync/syncStore';
+import {
+  ActionSheet,
+  BulkBar,
+  FoldRow,
+  formatElapsed,
+  NewReadsPill,
+  ProgressStrip,
+  SCAN_ROW_HEIGHT,
+  ScanListRow,
+  SheetOptionButton,
+  SV,
+  TabGrid,
+  type ScanRowVariant,
+} from '../../components/scan-v2';
+import {
+  bulkDecideAuditTabV2,
+  decideAuditItemV2,
+  finishAuditSessionV2,
+  loadAuditSnapshotV2,
+  recordAuditReadsBatch,
+  startAuditSessionV2,
+  type AuditItemRow,
+  type AuditSnapshotV2,
+  type AuditTabKey,
+} from '../../scan-v2/auditEngine';
+
+const OWNER = 'SV-03';
+
+function decisionLabel(action: string | null): string | undefined {
+  if (!action) return undefined;
+  switch (action) {
+    case 'confirmed_missing': return 'Confirmed';
+    case 'seen_no_tag': return 'Seen · no tag';
+    case 'not_here': return 'Not here';
+    case 'ignored': return 'Ignored';
+    case 'department_changed': return 'Moved here';
+    case 'flagged_to_return': return 'To return';
+    case 'marked_found': return 'Found here';
+    case 'marked_misplaced': return 'Misplaced';
+    case 'tag_assigned': return 'Tagged';
+    case 'tag_changed': return 'Tag changed';
+    default: return action;
+  }
+}
+
+/** SV-03: Live Audit screen matching all 7 SV03-Audit-*.png screenshots (§8 & §9). */
+export function SV03Audit() {
+  const nav = useNavigation<any>();
+  const route = useRoute<any>();
+  const insets = useSafeAreaInsets();
+  const branchId = useDevice((s) => s.workingBranch?.id ?? null);
+  const weakReadDbm = useSync((s) => (s.settings as { device?: { weakReadDbm?: number } } | null)?.device?.weakReadDbm ?? -65);
+
+  const [sessionId, setSessionId] = useState<string | null>(route.params?.sessionId ?? null);
+  const [snap, setSnap] = useState<AuditSnapshotV2 | null>(null);
+  const [activeTab, setActiveTab] = useState<AuditTabKey>(route.params?.initialTab ?? 'found');
+  const [scanning, setScanning] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [pendingNewReads, setPendingNewReads] = useState(0);
+  const [weakExpanded, setWeakExpanded] = useState(false);
+  const [sheetItem, setSheetItem] = useState<{ tab: AuditTabKey; item: AuditItemRow } | null>(null);
+
+  const readBufferRef = useRef<TagRead[]>([]);
+  const sessionIdRef = useRef<string | null>(sessionId);
+  sessionIdRef.current = sessionId;
+  const scanningRef = useRef(scanning);
+  scanningRef.current = scanning;
+
+  // Allow SV-07 to jump back to a specific tab
+  useEffect(() => {
+    if (route.params?.initialTab) setActiveTab(route.params.initialTab);
+  }, [route.params?.initialTab]);
+
+  const refresh = useCallback(async (id?: string | null) => {
+    const target = id ?? sessionIdRef.current;
+    if (!target) return;
+    const db = await openDb();
+    const s = await loadAuditSnapshotV2(db, target);
+    if (s) {
+      setSnap(s);
+      if (s.totalReads > 0 || s.status !== 'ready') setHasStarted(true);
+    }
+  }, []);
+
+  // Initialize or load existing audit session
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const db = await openDb();
+      let id: string | null = route.params?.sessionId ?? null;
+      if (!id && route.params?.locationId) {
+        id = await startAuditSessionV2(db, {
+          locationId: route.params.locationId,
+          locationName: route.params.locationName ?? 'Location',
+          locationPath: route.params.locationPath ?? route.params.locationId,
+          branchId,
+          taskId: route.params.taskId ?? null,
+          chosenBy: route.params.chosenBy ?? 'list',
+        });
+      }
+      if (!alive || !id) return;
+      setSessionId(id);
+      sessionIdRef.current = id;
+      await refresh(id);
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+
+  // Timer ticks while scanning
+  useEffect(() => {
+    if (!scanning) return;
+    const iv = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(iv);
+  }, [scanning]);
+
+  // Flush buffered RFID reads to SQLite every 600ms (§7 batched writes + live count updates)
+  const flushReads = useCallback(async () => {
+    const batch = readBufferRef.current.splice(0);
+    const id = sessionIdRef.current;
+    if (!id || batch.length === 0) return;
+    const db = await openDb();
+    const { newVisibleCount } = await recordAuditReadsBatch(db, id, batch, weakReadDbm);
+    if (newVisibleCount > 0 && scanningRef.current) {
+      setPendingNewReads((c) => c + newVisibleCount);
+    }
+    await refresh(id);
+  }, [refresh, weakReadDbm]);
+
+  useEffect(() => {
+    const iv = setInterval(() => { void flushReads(); }, 600);
+    return () => clearInterval(iv);
+  }, [flushReads]);
+
+  const startScanning = useCallback(async () => {
+    const ok = await reader.claim(OWNER);
+    if (!ok) return;
+    reader.setWeakReadDbm?.(weakReadDbm);
+    await reader.setTriggerMode('rfid-continuous');
+    await reader.startInventory();
+    setHasStarted(true);
+    setScanning(true);
+  }, [weakReadDbm]);
+
+  const pauseScanning = useCallback(async () => {
+    await reader.stopInventory();
+    setScanning(false);
+    await flushReads();
+    setPendingNewReads(0);
+  }, [flushReads]);
+
+  const toggleScanning = useCallback(() => {
+    if (scanningRef.current) void pauseScanning();
+    else void startScanning();
+  }, [pauseScanning, startScanning]);
+
+  // Subscribe to RFID batches & physical trigger
+  useEffect(() => {
+    const unsubTags = reader.onTags((reads) => {
+      if (reads.length > 0) readBufferRef.current.push(...reads);
+    });
+    const unsubTrig = reader.onTrigger((e) => {
+      if (e.pressed) toggleScanning();
+    });
+    return () => {
+      unsubTags();
+      unsubTrig();
+      void flushReads();
+      void reader.stopInventory();
+      void reader.release(OWNER);
+    };
+  }, [flushReads, toggleScanning]);
+
+  const handleBulkAction = async () => {
+    if (!sessionId) return;
+    const db = await openDb();
+    await bulkDecideAuditTabV2(db, sessionId, activeTab);
+    await refresh();
+  };
+
+  const handleDecision = async (action: string) => {
+    if (!sessionId || !sheetItem) return;
+    const db = await openDb();
+    const resultMap: Record<AuditTabKey, 'missing' | 'not_tagged' | 'unknown' | 'misplaced' | 'found_from_lost' | 'found'> = {
+      found: 'found',
+      missing: 'missing',
+      not_tagged: 'not_tagged',
+      unknown: 'unknown',
+      misplaced: 'misplaced',
+      from_lost: 'found_from_lost',
+    };
+    await decideAuditItemV2(db, sessionId, {
+      itemKey: sheetItem.item.key,
+      result: resultMap[sheetItem.tab],
+      action,
+      locationId: action === 'department_changed' ? snap?.locationId : undefined,
+    });
+    setSheetItem(null);
+    await refresh();
+  };
+
+  const handleFinish = async () => {
+    if (!sessionId) return;
+    if (scanning) await pauseScanning();
+    const db = await openDb();
+    await finishAuditSessionV2(db, sessionId);
+    nav.navigate('SV-07', { sessionId });
+  };
+
+  const foundCount = snap?.found.length ?? 0;
+  const expectedCount = snap?.expectedCount ?? 0;
+  const progress = expectedCount > 0 ? foundCount / expectedCount : 0;
+
+  const listData: AuditItemRow[] = snap
+    ? activeTab === 'found'
+      ? snap.found
+      : activeTab === 'missing'
+        ? snap.missing
+        : activeTab === 'not_tagged'
+          ? snap.notTagged
+          : activeTab === 'unknown'
+            ? snap.unknown
+            : activeTab === 'misplaced'
+              ? snap.misplaced
+              : snap.fromLost
+    : [];
+
+  const rowVariant: ScanRowVariant =
+    activeTab === 'found'
+      ? 'found'
+      : activeTab === 'missing'
+        ? 'missing'
+        : activeTab === 'not_tagged'
+          ? 'not_tagged'
+          : activeTab === 'unknown'
+            ? 'unknown'
+            : activeTab === 'misplaced'
+              ? 'misplaced'
+              : 'from_lost';
+
+  const bulkConfig = (() => {
+    if (!snap || !hasStarted) return null;
+    if (activeTab === 'missing' && snap.missing.length > 0) {
+      return {
+        tone: 'red' as const,
+        text: 'Confirm the ones you have checked. Missing assets become missing cases.',
+        actionLabel: `Confirm all ${snap.pendingByTab.missing}`,
+        disabled: snap.pendingByTab.missing === 0,
+      };
+    }
+    if (activeTab === 'not_tagged' && snap.notTagged.length > 0) {
+      return {
+        tone: 'slate' as const,
+        text: "No tag, so these can't be read. Each needs a decision before you submit.",
+        actionLabel: 'Mark all not here',
+        disabled: snap.pendingByTab.not_tagged === 0,
+      };
+    }
+    if (activeTab === 'unknown' && snap.unknown.length > 0) {
+      return {
+        tone: 'purple' as const,
+        text: 'Tags read that belong to no asset. Tap one to assign it.',
+        actionLabel: 'Ignore all',
+        disabled: snap.pendingByTab.unknown === 0,
+      };
+    }
+    if (activeTab === 'misplaced' && snap.misplaced.length > 0) {
+      return {
+        tone: 'amber' as const,
+        text: 'Read with a strong signal. Weak reads are folded below.',
+        actionLabel: 'Flag all to return',
+        disabled: snap.pendingByTab.misplaced === 0,
+      };
+    }
+    if (activeTab === 'from_lost' && snap.fromLost.length > 0) {
+      return {
+        tone: 'blue' as const,
+        text: 'Marked missing earlier, now read here.',
+        actionLabel: 'Mark all found here',
+        disabled: snap.pendingByTab.from_lost === 0,
+      };
+    }
+    return null;
+  })();
+
+  return (
+    <ScreenFrame
+      routeId="SV-03"
+      frame="inner"
+      title={`Audit · ${snap?.locationName ?? route.params?.locationName ?? 'Location'}`}
+      sub={`${expectedCount.toLocaleString()} tagged expected`}
+    >
+      <View style={styles.root}>
+        <View style={styles.topSection}>
+          <ProgressStrip
+            tone="green"
+            progress={progress}
+            state={scanning ? 'scanning' : hasStarted ? 'paused' : 'ready'}
+            title={`${foundCount.toLocaleString()} of ${expectedCount.toLocaleString()} found`}
+            subtitle={
+              hasStarted
+                ? `${(snap?.totalReads ?? 0).toLocaleString()} tags read · ${formatElapsed(elapsedSec)}`
+                : 'Pull the trigger or tap Start'
+            }
+            onRingPress={toggleScanning}
+          />
+
+          <TabGrid
+            columns={3}
+            activeKey={activeTab}
+            onSelect={(k) => {
+              setActiveTab(k);
+              setWeakExpanded(false);
+            }}
+            items={[
+              { key: 'found', label: 'Found', count: foundCount, tone: 'green' },
+              { key: 'missing', label: 'Missing', count: snap?.missing.length ?? 0, tone: 'red', pendingDot: hasStarted && (snap?.pendingByTab.missing ?? 0) > 0 },
+              { key: 'not_tagged', label: 'Not tagged', count: snap?.notTagged.length ?? 0, tone: 'slate', pendingDot: hasStarted && (snap?.pendingByTab.not_tagged ?? 0) > 0 },
+              { key: 'unknown', label: 'Unknown tags', count: snap?.unknown.length ?? 0, tone: 'purple', pendingDot: (snap?.pendingByTab.unknown ?? 0) > 0 },
+              { key: 'misplaced', label: 'Misplaced', count: snap?.misplaced.length ?? 0, tone: 'amber', pendingDot: (snap?.pendingByTab.misplaced ?? 0) > 0 },
+              { key: 'from_lost', label: 'From lost', count: snap?.fromLost.length ?? 0, tone: 'blue', pendingDot: (snap?.pendingByTab.from_lost ?? 0) > 0 },
+            ]}
+          />
+
+          {bulkConfig ? (
+            <BulkBar
+              tone={bulkConfig.tone}
+              text={bulkConfig.text}
+              actionLabel={bulkConfig.actionLabel}
+              disabled={bulkConfig.disabled}
+              onAction={() => void handleBulkAction()}
+            />
+          ) : null}
+
+          <NewReadsPill count={pendingNewReads} onPress={() => setPendingNewReads(0)} />
+        </View>
+
+        {!hasStarted && listData.length === 0 ? (
+          <View style={styles.emptyReady}>
+            <AppText size={14} color={SV.muted} style={{ textAlign: 'center', lineHeight: 21 }}>
+              Nothing read yet. Pull the trigger or tap Start,{'\n'}then walk slowly past every shelf.
+            </AppText>
+          </View>
+        ) : (
+          <FlatList
+            data={listData}
+            keyExtractor={(item) => item.key}
+            contentContainerStyle={styles.listContent}
+            getItemLayout={(_, index) => ({ length: SCAN_ROW_HEIGHT, offset: SCAN_ROW_HEIGHT * index, index })}
+            renderItem={({ item }) => (
+              <ScanListRow
+                variant={rowVariant}
+                title={item.title}
+                subtitle={item.subtitle}
+                rssi={activeTab === 'unknown' || activeTab === 'misplaced' ? item.rssi : undefined}
+                badge={decisionLabel(item.decision)}
+                badgeTone={item.decision ? 'green' : undefined}
+                onPress={() => setSheetItem({ tab: activeTab, item })}
+              />
+            )}
+            ListFooterComponent={
+              <View style={{ gap: 8, marginTop: 6 }}>
+                {/* Folded weak reads (§8.2) */}
+                {activeTab === 'unknown' && (snap?.weakUnknown.length ?? 0) > 0 ? (
+                  <FoldRow
+                    title="Far away"
+                    subtitle={`${snap!.weakUnknown.length} weak reads · not counted`}
+                    count={snap!.weakUnknown.length}
+                    expanded={weakExpanded}
+                    onToggle={() => setWeakExpanded((v) => !v)}
+                  >
+                    {snap!.weakUnknown.map((w) => (
+                      <ScanListRow key={w.key} variant="unknown" title={w.title} subtitle={`${w.subtitle} · ${w.rssi ?? '?'} dBm`} rssi={w.rssi} />
+                    ))}
+                  </FoldRow>
+                ) : null}
+
+                {activeTab === 'misplaced' && (snap?.weakMisplaced.length ?? 0) > 0 ? (
+                  <FoldRow
+                    title="Maybe next door"
+                    subtitle={`${snap!.weakMisplaced.length} weak reads · not counted`}
+                    count={snap!.weakMisplaced.length}
+                    expanded={weakExpanded}
+                    onToggle={() => setWeakExpanded((v) => !v)}
+                  >
+                    {snap!.weakMisplaced.map((w) => (
+                      <ScanListRow key={w.key} variant="misplaced" title={w.title} subtitle={`${w.subtitle} · ${w.rssi ?? '?'} dBm`} rssi={w.rssi} />
+                    ))}
+                  </FoldRow>
+                ) : null}
+
+                {/* Old replaced tags (never counted, §8.2) */}
+                {activeTab === 'unknown' && (snap?.oldTags.length ?? 0) > 0
+                  ? snap!.oldTags.map((o) => (
+                      <ScanListRow
+                        key={o.epc}
+                        variant="old_tag"
+                        title={`Old tag of ${o.assetName}`}
+                        subtitle={`${o.assetCode}${o.replaceReason ? ` · Replaced (${o.replaceReason})` : ''} · not counted`}
+                      />
+                    ))
+                  : null}
+              </View>
+            }
+          />
+        )}
+
+        {/* Sticky footer */}
+        <View style={[styles.footer, { paddingBottom: Math.max(12, insets.bottom + 4) }]}>
+          <View style={{ flex: 1 }}>
+            <AppText size={15} weight={800} color={!hasStarted ? SV.ink : (snap?.pending ?? 0) > 0 ? SV.redDark : SV.auditGreenDark}>
+              {!hasStarted
+                ? 'Not started'
+                : (snap?.pending ?? 0) > 0
+                  ? `${snap!.pending} to decide`
+                  : 'All decided'}
+            </AppText>
+            <AppText size={12} color={SV.muted} style={{ marginTop: 1 }}>
+              {!hasStarted
+                ? `${expectedCount.toLocaleString()} tagged assets expected`
+                : 'Decide now, or on the report'}
+            </AppText>
+          </View>
+          <Pressable
+            onPress={() => void handleFinish()}
+            disabled={!hasStarted}
+            style={({ pressed }) => [
+              styles.finishBtn,
+              !hasStarted && { backgroundColor: '#CBD5E1' },
+              pressed && hasStarted && { opacity: 0.85 },
+            ]}
+          >
+            <AppText size={16} weight={800} color="#FFFFFF">Finish audit</AppText>
+          </Pressable>
+        </View>
+
+        {/* Per-tab row decision sheet (§8.3) */}
+        <ActionSheet
+          visible={!!sheetItem}
+          onClose={() => setSheetItem(null)}
+          title={sheetItem?.item.title}
+          subtitle={sheetItem?.item.subtitle}
+          footer={
+            <Pressable onPress={() => setSheetItem(null)} style={{ alignItems: 'center', paddingVertical: 8 }}>
+              <AppText size={16} weight={700} color={SV.inkSoft}>Cancel</AppText>
+            </Pressable>
+          }
+        >
+          {sheetItem?.tab === 'missing' ? (
+            <>
+              <SheetOptionButton title="Confirm missing" subtitle="Marks this asset missing in the report" variant="danger" onPress={() => void handleDecision('confirmed_missing')} />
+              {sheetItem.item.epc ? (
+                <SheetOptionButton
+                  title="Find it"
+                  subtitle="Open the signal finder to locate this tag"
+                  variant="outline"
+                  onPress={() => {
+                    const epc = sheetItem.item.epc;
+                    setSheetItem(null);
+                    nav.navigate('SC-08', { epc, name: sheetItem.item.title });
+                  }}
+                />
+              ) : null}
+            </>
+          ) : null}
+
+          {sheetItem?.tab === 'not_tagged' ? (
+            <>
+              <SheetOptionButton title="Seen, no tag yet" subtitle="Checked by eye or by its QR or barcode label" variant="outline" onPress={() => void handleDecision('seen_no_tag')} />
+              <SheetOptionButton title="Not here" subtitle="Counts as missing" variant="danger" onPress={() => void handleDecision('not_here')} />
+            </>
+          ) : null}
+
+          {sheetItem?.tab === 'unknown' ? (
+            <>
+              <SheetOptionButton title="Ignore this tag" subtitle="Not an asset in this audit" variant="outline" onPress={() => void handleDecision('ignored')} />
+            </>
+          ) : null}
+
+          {sheetItem?.tab === 'misplaced' ? (
+            <>
+              <SheetOptionButton title="Move here" subtitle={`Update location to ${snap?.locationName ?? 'this location'}`} variant="primary" onPress={() => void handleDecision('department_changed')} />
+              <SheetOptionButton title="Flag to return" subtitle="Leave home location unchanged and flag for return" variant="outline" onPress={() => void handleDecision('flagged_to_return')} />
+            </>
+          ) : null}
+
+          {sheetItem?.tab === 'from_lost' ? (
+            <>
+              <SheetOptionButton
+                title="Mark found here"
+                subtitle={`Closes the missing case · location becomes ${snap?.locationName ?? 'here'}`}
+                variant="primary"
+                onPress={() => void handleDecision('marked_found')}
+              />
+              <SheetOptionButton
+                title="Mark misplaced"
+                subtitle="Found, but it belongs somewhere else"
+                variant="outline"
+                onPress={() => void handleDecision('marked_misplaced')}
+              />
+            </>
+          ) : null}
+
+          {sheetItem?.tab === 'found' ? (
+            <SheetOptionButton
+              title="Find signal"
+              subtitle="Locate this asset with the RFID signal meter"
+              variant="outline"
+              onPress={() => {
+                const epc = sheetItem.item.epc;
+                setSheetItem(null);
+                if (epc) nav.navigate('SC-08', { epc, name: sheetItem.item.title });
+              }}
+            />
+          ) : null}
+        </ActionSheet>
+      </View>
+    </ScreenFrame>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: SV.bg },
+  topSection: { paddingHorizontal: 14, paddingTop: 10, gap: 8 },
+  listContent: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 20, gap: 6 },
+  emptyReady: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: SV.card,
+    borderTopWidth: 1,
+    borderColor: SV.border,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    gap: 12,
+  },
+  finishBtn: {
+    backgroundColor: SV.auditGreen,
+    paddingHorizontal: 22,
+    height: 48,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
