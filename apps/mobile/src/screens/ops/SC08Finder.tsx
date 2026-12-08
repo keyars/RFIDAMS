@@ -102,7 +102,7 @@ export function SC08Finder() {
     ? (items[0] ?? instantTarget)
     : items.find((a) => a.id === targetId) ?? (tab === 'one' ? (items.find((a) => a.epc && !skipped.has(a.id)) ?? items[0]) ?? null : null);
 
-  const tags = useTagReads('finder', (epc, rssi) => board.read(epc, rssi, Date.now()), { repeats: true });
+  const tags = useTagReads('finder', (epc, rssi) => board.read(epc, rssi, Date.now()), { repeats: true, keepClaim: true });
   const tagsRef = useRef(tags);
   tagsRef.current = tags;
   const targetEpc = target?.epc ?? null;
@@ -114,12 +114,14 @@ export function SC08Finder() {
     dirTracker.reset();
   }, [targetEpc, dirTracker]);
 
-  // Auto-start immediately in singleMode + wire C72 physical trigger while focused
+  // Claim 'finder' while focused so C72 physical trigger ALWAYS works (even while paused/stopped)
   useFocusEffect(
     useCallback(() => {
-      if (singleMode && targetEpc && !tagsRef.current.on) {
-        void tagsRef.current.start();
-      }
+      void reader.claim('finder').then((ok) => {
+        if (ok && singleMode && targetEpc && !tagsRef.current.on) {
+          void tagsRef.current.start();
+        }
+      });
       const off = reader.onTrigger((e) => {
         const trigMode = useScannerPrefs.getState().triggerMode;
         if (e.pressed) {
@@ -134,7 +136,9 @@ export function SC08Finder() {
       });
       return () => {
         off();
-        if (tagsRef.current.on) void tagsRef.current.stop();
+        void tagsRef.current.stop().finally(() => {
+          void reader.release('finder').catch(() => {});
+        });
       };
     }, [singleMode, targetEpc]),
   );

@@ -6,7 +6,7 @@ import { cleanEpc } from '../../scan/epc';
  * Reads tags for one screen while "Scan" is on. Without a scanner it only shows the usual alert.
  * Each tag is passed once per start (repeats of the same tag are ignored until the next start).
  */
-export function useTagReads(owner: string, onEpc: (epc: string, rssi: number | null) => void, opts: { once?: boolean; repeats?: boolean } = {}) {
+export function useTagReads(owner: string, onEpc: (epc: string, rssi: number | null) => void, opts: { once?: boolean; repeats?: boolean; keepClaim?: boolean } = {}) {
   const [on, setOn] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const seen = useRef(new Set<string>());
@@ -17,8 +17,8 @@ export function useTagReads(owner: string, onEpc: (epc: string, rssi: number | n
     offs.current.forEach((f) => f()); offs.current = [];
     setOn(false);
     await reader.stopInventory().catch(() => {});
-    await reader.release(owner).catch(() => {});
-  }, [owner]);
+    if (!opts.keepClaim) await reader.release(owner).catch(() => {});
+  }, [owner, opts.keepClaim]);
 
   const start = useCallback(async () => {
     if (!requireScanner()) return;
