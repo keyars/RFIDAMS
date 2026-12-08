@@ -8,6 +8,7 @@ import { openDb } from '../../data/db/open';
 import { reader } from '../../reader';
 import { useScannerPrefs } from '../../reader/settings';
 import type { TagRead } from '../../reader/types';
+import { signalPercent } from '../../ops/rules';
 import { useDevice } from '../../device/deviceStore';
 import { useSync } from '../../sync/syncStore';
 import {
@@ -114,7 +115,11 @@ export function SV03Audit() {
     mode: LinkSheetMode;
     asset?: { id: string; name: string; code: string; subtitle?: string; currentEpc?: string | null };
     initialEpc?: string;
+    initialNearestPct?: number | null;
   } | null>(null);
+  const [findingNearest, setFindingNearest] = useState(false);
+  const [nearestHit, setNearestHit] = useState<{ epc: string; pct: number } | null>(null);
+  const listRef = useRef<FlatList<AuditItemRow>>(null);
 
   const readBufferRef = useRef<TagRead[]>([]);
   const flushingRef = useRef(false);
@@ -630,6 +635,43 @@ export function SV03Audit() {
     return null;
   })();
 
+  const handleFindNearestUnknown = useCallback(async () => {
+    if (findingNearest) return;
+    setFindingNearest(true);
+    setReaderError(null);
+    let snapState: Awaited<ReturnType<typeof reader.pauseForSheet>> | null = null;
+    try {
+      if (scanningRef.current) await pauseScanning();
+      snapState = await reader.pauseForSheet();
+      const res = await reader.readNearest({ powerDbm: 12, windowMs: 650, marginDb: 6 });
+      const unknownEpcs = new Set(snap.unknown.map((u) => (u.epc ?? u.key).toUpperCase()));
+      const matchedCandidate =
+        res.candidates.find((c) => unknownEpcs.has(c.epc.toUpperCase())) ??
+        (res.best && unknownEpcs.has(res.best.epc.toUpperCase()) ? res.best : null);
+      if (!matchedCandidate) {
+        setReaderError('No unknown tag detected nearby. Hold the handheld closer to the tag and try again.');
+        return;
+      }
+      const epc = matchedCandidate.epc.toUpperCase();
+      const pct = signalPercent(matchedCandidate.rssi);
+      setNearestHit({ epc, pct });
+      const idx = snap.unknown.findIndex((u) => (u.epc ?? u.key).toUpperCase() === epc);
+      if (idx >= 0) {
+        setTimeout(() => {
+          listRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.3 });
+        }, 80);
+      }
+      if (pct >= 100) {
+        setLinkModal({ mode: 'tag-first', initialEpc: epc, initialNearestPct: pct });
+      }
+    } catch {
+      setReaderError('Could not read nearest tag. Check scanner connection.');
+    } finally {
+      if (snapState) await reader.resumeFromSheet(snapState).catch(() => {});
+      setFindingNearest(false);
+    }
+  }, [findingNearest, pauseScanning, snap.unknown]);
+
   const listHeader = (
     <View style={styles.topSection}>
       <ProgressStrip
@@ -678,6 +720,26 @@ export function SV03Audit() {
         />
       ) : null}
 
+      {activeTab === 'unknown' && snap.unknown.length > 0 ? (
+        <Pressable
+          onPress={() => void handleFindNearestUnknown()}
+          disabled={findingNearest}
+          style={({ pressed }) => [
+            styles.nearestBtn,
+            findingNearest && { opacity: 0.6 },
+            pressed && !findingNearest && { opacity: 0.85 },
+          ]}
+        >
+          <AppText size={14} weight={800} color="#FFFFFF">
+            {findingNearest
+              ? 'Finding nearest tag…'
+              : nearestHit
+                ? `Find nearest tag · Last: …${nearestHit.epc.slice(-6)} (${nearestHit.pct}%)`
+                : 'Find nearest unknown tag (hold close)'}
+          </AppText>
+        </Pressable>
+      ) : null}
+
       <NewReadsPill count={pendingNewReads} onPress={() => setPendingNewReads(0)} />
     </View>
   );
@@ -691,9 +753,11 @@ export function SV03Audit() {
     >
       <View style={styles.root}>
         <FlatList
+          ref={listRef}
           data={listData}
           keyExtractor={(item) => item.key}
           contentContainerStyle={styles.listContent}
+          onScrollToIndexFailed={() => {}}
           ListHeaderComponent={listHeader}
           ListEmptyComponent={
             <View style={styles.emptyReady}>
@@ -704,17 +768,23 @@ export function SV03Audit() {
               </AppText>
             </View>
           }
-          renderItem={({ item }) => (
-            <ScanListRow
-              variant={rowVariant}
-              title={item.title}
-              subtitle={item.subtitle}
-              rssi={activeTab === 'unknown' || activeTab === 'misplaced' ? item.rssi : undefined}
-              badge={decisionLabel(item.decision)}
-              badgeTone={item.decision ? 'green' : undefined}
-              onPress={() => setSheetItem({ tab: activeTab, item })}
-            />
-          )}
+          renderItem={({ item }) => {
+            const itemEpc = (item.epc ?? item.key).toUpperCase();
+            const isNearest = activeTab === 'unknown' && nearestHit?.epc === itemEpc;
+            return (
+              <View style={isNearest ? styles.nearestHighlight : undefined}>
+                <ScanListRow
+                  variant={rowVariant}
+                  title={item.title}
+                  subtitle={item.subtitle}
+                  rssi={activeTab === 'unknown' || activeTab === 'misplaced' ? item.rssi : undefined}
+                  badge={isNearest ? `Nearest · ${nearestHit!.pct}%` : decisionLabel(item.decision)}
+                  badgeTone={isNearest ? 'purple' : item.decision ? 'green' : undefined}
+                  onPress={() => setSheetItem({ tab: activeTab, item })}
+                />
+              </View>
+            );
+          }}
           ListFooterComponent={
             <View style={{ gap: 8, marginTop: 6 }}>
               {/* Folded weak reads (§8.2) */}
@@ -851,12 +921,13 @@ export function SV03Audit() {
             <>
               <SheetOptionButton
                 title="Assign to an asset"
-                subtitle="Pick the asset this tag is stuck on"
+                subtitle="Verify nearest % and pick the asset this tag is on"
                 variant="purple"
                 onPress={() => {
-                  const epc = sheetItem.item.epc ?? sheetItem.item.key;
+                  const epc = (sheetItem.item.epc ?? sheetItem.item.key).toUpperCase();
+                  const pct = nearestHit?.epc === epc ? nearestHit.pct : null;
                   setSheetItem(null);
-                  setLinkModal({ mode: 'tag-first', initialEpc: epc });
+                  setLinkModal({ mode: 'tag-first', initialEpc: epc, initialNearestPct: pct });
                 }}
               />
               <SheetOptionButton title="Ignore this tag" subtitle="Not an asset in this audit" variant="outline" onPress={() => void handleDecision('ignored')} />
@@ -936,6 +1007,7 @@ export function SV03Audit() {
           mode={linkModal?.mode ?? 'asset-first'}
           asset={linkModal?.asset}
           initialEpc={linkModal?.initialEpc}
+          initialNearestPct={linkModal?.initialNearestPct}
           nearbyTags={(snap?.unknown ?? []).map((u) => ({ epc: u.epc ?? u.key, subtitle: u.subtitle }))}
           locationPath={snap?.locationPath}
           sessionId={sessionId}
@@ -955,6 +1027,20 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SV.bg },
   topSection: { gap: 8, paddingBottom: 8 },
   listContent: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 24, gap: 6 },
+  nearestBtn: {
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: SV.assignPurple,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  nearestHighlight: {
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: SV.assignPurple,
+    overflow: 'hidden',
+  },
   emptyReady: { alignItems: 'center', justifyContent: 'center', paddingVertical: 32, paddingHorizontal: 20 },
   footer: {
     flexDirection: 'row',

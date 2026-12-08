@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,6 +6,7 @@ import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { openDb } from '../../data/db/open';
 import { reader } from '../../reader';
+import { signalPercent } from '../../ops/rules';
 import {
   ActionSheet,
   BulkBar,
@@ -52,8 +53,13 @@ export function SV04Assign() {
     mode: LinkSheetMode;
     asset?: { id: string; name: string; code: string; subtitle?: string; currentEpc?: string | null };
     initialEpc?: string;
+    initialNearestPct?: number | null;
   } | null>(null);
   const [undoItem, setUndoItem] = useState<AssignedRecord | null>(null);
+  const [findingNearest, setFindingNearest] = useState(false);
+  const [nearestHit, setNearestHit] = useState<{ epc: string; pct: number } | null>(null);
+  const [nearestError, setNearestError] = useState<string | null>(null);
+  const newTagsListRef = useRef<FlatList<{ epc: string; rssi: number | null }>>(null);
 
   const reload = useCallback(async () => {
     const db = await openDb();
@@ -104,6 +110,51 @@ export function SV04Assign() {
     }, [linkModal, toggleRead]),
   );
 
+  const handleFindNearestTag = useCallback(async () => {
+    if (findingNearest) return;
+    setFindingNearest(true);
+    setNearestError(null);
+    let snapState: Awaited<ReturnType<typeof reader.pauseForSheet>> | null = null;
+    try {
+      const ok = await reader.claim(OWNER);
+      if (!ok) {
+        setNearestError('Scanner not available.');
+        return;
+      }
+      if (reading) {
+        await reader.stopInventory().catch(() => {});
+        setReading(false);
+      }
+      snapState = await reader.pauseForSheet();
+      const res = await reader.readNearest({ powerDbm: 12, windowMs: 650, marginDb: 6 });
+      if (!res.best) {
+        setNearestError('No tag detected nearby. Hold the handheld closer to the tag and try again.');
+        return;
+      }
+      const epc = res.best.epc.toUpperCase();
+      const pct = signalPercent(res.best.rssi);
+      setNearestHit({ epc, pct });
+      setTab('new_tags');
+      setNewTags((prev) => {
+        const exists = prev.some((x) => x.epc === epc);
+        if (exists) return prev.map((x) => (x.epc === epc ? { epc, rssi: res.best!.rssi } : x));
+        return [{ epc, rssi: res.best!.rssi }, ...prev].slice(0, 100);
+      });
+      setTimeout(() => {
+        const idx = newTags.findIndex((x) => x.epc === epc);
+        newTagsListRef.current?.scrollToIndex({ index: idx >= 0 ? idx : 0, animated: true, viewPosition: 0.3 });
+      }, 100);
+      if (pct >= 100) {
+        setLinkModal({ mode: 'tag-first', initialEpc: epc, initialNearestPct: pct });
+      }
+    } catch {
+      setNearestError('Could not read nearest tag. Check scanner connection.');
+    } finally {
+      if (snapState) await reader.resumeFromSheet(snapState).catch(() => {});
+      setFindingNearest(false);
+    }
+  }, [findingNearest, reading, newTags]);
+
   const handleUndo = async () => {
     if (!undoItem) return;
     const db = await openDb();
@@ -149,13 +200,37 @@ export function SV04Assign() {
           {tab === 'not_tagged' ? (
             <BulkBar
               tone="slate"
-              text="Grey = no tag yet. Tap an asset, then read the tag you stuck on it."
+              text="Grey = no tag yet. Tap an asset, or scan the nearest tag already stuck on it."
             />
           ) : tab === 'new_tags' ? (
             <BulkBar
               tone="purple"
-              text="Pull the trigger to read nearby tags. Tap one to assign it to an asset."
+              text="Tap Find nearest tag while holding close, or tap any tag below to verify % and assign."
             />
+          ) : null}
+
+          {tab === 'not_tagged' || tab === 'new_tags' ? (
+            <Pressable
+              onPress={() => void handleFindNearestTag()}
+              disabled={findingNearest}
+              style={({ pressed }) => [
+                styles.nearestBtn,
+                findingNearest && { opacity: 0.6 },
+                pressed && !findingNearest && { opacity: 0.85 },
+              ]}
+            >
+              <AppText size={14} weight={800} color="#FFFFFF">
+                {findingNearest
+                  ? 'Finding nearest tag…'
+                  : nearestHit
+                    ? `Find nearest tag · Last: …${nearestHit.epc.slice(-6)} (${nearestHit.pct}%)`
+                    : 'Find nearest tag (hold close)'}
+              </AppText>
+            </Pressable>
+          ) : null}
+
+          {nearestError ? (
+            <AppText size={12} weight={700} color={SV.redDark}>{nearestError}</AppText>
           ) : null}
         </View>
 
@@ -183,18 +258,33 @@ export function SV04Assign() {
 
         {tab === 'new_tags' ? (
           <FlatList
+            ref={newTagsListRef}
             data={newTags}
             keyExtractor={(item) => item.epc}
             contentContainerStyle={styles.list}
-            renderItem={({ item }) => (
-              <ScanListRow
-                variant="unknown"
-                title={formatEpcShort(item.epc)}
-                subtitle={`${formatEpcGrouped(item.epc)} · not assigned`}
-                rssi={item.rssi}
-                onPress={() => setLinkModal({ mode: 'tag-first', initialEpc: item.epc })}
-              />
-            )}
+            onScrollToIndexFailed={() => {}}
+            renderItem={({ item }) => {
+              const isNearest = nearestHit?.epc === item.epc;
+              return (
+                <View style={isNearest ? styles.nearestHighlight : undefined}>
+                  <ScanListRow
+                    variant="unknown"
+                    title={formatEpcShort(item.epc)}
+                    subtitle={`${formatEpcGrouped(item.epc)} · not assigned`}
+                    rssi={item.rssi}
+                    badge={isNearest ? `Nearest · ${nearestHit!.pct}%` : undefined}
+                    badgeTone={isNearest ? 'purple' : undefined}
+                    onPress={() =>
+                      setLinkModal({
+                        mode: 'tag-first',
+                        initialEpc: item.epc,
+                        initialNearestPct: isNearest ? nearestHit!.pct : null,
+                      })
+                    }
+                  />
+                </View>
+              );
+            }}
           />
         ) : null}
 
@@ -266,6 +356,7 @@ export function SV04Assign() {
           mode={linkModal?.mode ?? 'asset-first'}
           asset={linkModal?.asset}
           initialEpc={linkModal?.initialEpc}
+          initialNearestPct={linkModal?.initialNearestPct}
           nearbyTags={newTags.map((t) => ({ epc: t.epc, subtitle: 'Read in this session' }))}
           locationPath={locationPath}
           onLinked={({ assetId, epc, clientId }) => {
@@ -279,7 +370,7 @@ export function SV04Assign() {
             }
             void reload();
           }}
-          onLocate={(epc) => { setLinkModal(null); nav.navigate('SC-08', { epc, name: epc }); }}
+          onLocate={(epc) => { setLinkModal(null); nav.navigate('SC-08', { epc, name: epc, locateOnly: true }); }}
         />
 
         <ActionSheet
@@ -308,6 +399,20 @@ export function SV04Assign() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SV.bg },
   top: { paddingHorizontal: 14, paddingTop: 10, gap: 8 },
+  nearestBtn: {
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: SV.assignPurple,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  nearestHighlight: {
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: SV.assignPurple,
+    overflow: 'hidden',
+  },
   list: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 20, gap: 6 },
   footer: {
     flexDirection: 'row',

@@ -15,6 +15,8 @@ import {
   type ReplaceReason,
 } from '../../scan-v2/linkChecks';
 import { ActionSheet, formatEpcGrouped, formatEpcShort, SV } from './index';
+import { SignalBoard } from '../../ops/finder';
+import { LEVEL_COLOR, LEVEL_WORD, levelOf, signalPercent } from '../../ops/rules';
 
 export type LinkSheetMode = 'asset-first' | 'tag-first' | 'change';
 
@@ -32,6 +34,8 @@ export type LinkTagSheetProps = {
   };
   /** Required for tag-first mode. */
   initialEpc?: string;
+  /** Optional initial nearest-tag signal % (0-100) from a Find Nearest scan. */
+  initialNearestPct?: number | null;
   /** Optional list of already-read unknown tags shown under "OR PICK A TAG ALREADY READ". */
   nearbyTags?: Array<{ epc: string; subtitle: string }>;
   /** Location path used to prioritize untagged assets in tag-first mode. */
@@ -71,6 +75,7 @@ export function LinkTagSheet({
   mode,
   asset,
   initialEpc,
+  initialNearestPct,
   nearbyTags = [],
   locationPath,
   sessionId,
@@ -100,7 +105,71 @@ export function LinkTagSheet({
   const [reason, setReason] = useState<ReplaceReason>('damaged');
   const [doneSummary, setDoneSummary] = useState<{ assetName: string; epc: string } | null>(null);
 
+  // Live Verify % meter state (low-power close-range check to confirm nearest tag before assigning)
+  const [verifying, setVerifying] = useState(false);
+  const [verifyPct, setVerifyPct] = useState<number | null>(initialNearestPct ?? null);
+  const [verifyDbm, setVerifyDbm] = useState<number | null>(null);
+  const [nextClosestPct, setNextClosestPct] = useState<number | null>(null);
+  const verifyBoardRef = useRef(new SignalBoard());
+  const verifyUnsubRef = useRef<(() => void) | null>(null);
+  const verifyTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const verifyOtherRef = useRef<Map<string, { pct: number; at: number }>>(new Map());
+
   const snapshotRef = useRef<InventorySnapshot | null>(null);
+
+  const stopVerify = useCallback(async () => {
+    verifyUnsubRef.current?.();
+    verifyUnsubRef.current = null;
+    if (verifyTimerRef.current) {
+      clearInterval(verifyTimerRef.current);
+      verifyTimerRef.current = null;
+    }
+    setVerifying(false);
+    await reader.stopInventory().catch(() => {});
+  }, []);
+
+  const startVerify = useCallback(
+    async (targetEpc: string) => {
+      if (!targetEpc) return;
+      await stopVerify();
+      const target = targetEpc.toUpperCase();
+      verifyBoardRef.current = new SignalBoard();
+      verifyOtherRef.current.clear();
+      setVerifying(true);
+      try {
+        await reader.setPower(12).catch(() => {});
+        await reader.clearCache?.().catch(() => {});
+        verifyUnsubRef.current = reader.onTags((reads) => {
+          const now = Date.now();
+          for (const r of reads) {
+            const epc = r.epc.trim().toUpperCase();
+            if (!epc) continue;
+            if (epc === target) {
+              verifyBoardRef.current.read(epc, r.rssi, now);
+              if (r.rssi !== null) setVerifyDbm(Math.round(r.rssi));
+            } else if (r.rssi !== null) {
+              verifyOtherRef.current.set(epc, { pct: signalPercent(r.rssi), at: now });
+            }
+          }
+        });
+        await reader.startInventory();
+        verifyTimerRef.current = setInterval(() => {
+          const now = Date.now();
+          const p = verifyBoardRef.current.percent(target, now);
+          setVerifyPct(p);
+          let bestOther = 0;
+          for (const [k, v] of verifyOtherRef.current) {
+            if (now - v.at > 2000) verifyOtherRef.current.delete(k);
+            else if (v.pct > bestOther) bestOther = v.pct;
+          }
+          setNextClosestPct(bestOther > 0 ? bestOther : null);
+        }, 200);
+      } catch {
+        await stopVerify();
+      }
+    },
+    [stopVerify],
+  );
 
   // Reset internal state whenever sheet opens
   useEffect(() => {
@@ -113,12 +182,15 @@ export function LinkTagSheet({
     setPickedAsset(null);
     setAssetQuery('');
     setReason('damaged');
+    setVerifyPct(initialNearestPct ?? null);
+    setVerifyDbm(null);
+    setNextClosestPct(null);
     setCandidate(
       initialEpc
         ? { epc: initialEpc.toUpperCase(), source: 'rfid', clear: true, confidenceLabel: 'Read near you · not assigned to any asset' }
         : null,
     );
-  }, [visible, mode, initialEpc, asset?.id]);
+  }, [visible, mode, initialEpc, initialNearestPct, asset?.id]);
 
   // §6: Pause continuous inventory when opening link sheet, restore power on close
   useEffect(() => {
@@ -129,11 +201,12 @@ export function LinkTagSheet({
     });
     return () => {
       active = false;
+      void stopVerify();
       const snap = snapshotRef.current;
       snapshotRef.current = null;
       if (snap) void reader.resumeFromSheet(snap);
     };
-  }, [visible]);
+  }, [visible, stopVerify]);
 
   // Load candidate assets for tag-first mode
   useEffect(() => {
@@ -235,19 +308,25 @@ export function LinkTagSheet({
     }
   }, [reading, evaluateCandidate, asset?.id, pickedAsset?.id]);
 
-  // Physical trigger inside LinkTagSheet triggers readNearest when waiting for a tag
+  // Physical trigger inside LinkTagSheet:
+  // - asset-first / change: triggers readNearest
+  // - tag-first with candidate: holds live Verify % meter
   useEffect(() => {
     if (!visible) return;
     const unsub = reader.onTrigger((e) => {
-      if (e.pressed && (effectiveMode === 'asset-first' || effectiveMode === 'change') && !reading) {
+      if (effectiveMode === 'tag-first' && candidate) {
+        if (e.pressed && !verifying) void startVerify(candidate.epc);
+        else if (!e.pressed && verifying) void stopVerify();
+      } else if (e.pressed && (effectiveMode === 'asset-first' || effectiveMode === 'change') && !reading) {
         void handleReadNearest();
       }
     });
     return unsub;
-  }, [visible, effectiveMode, reading, handleReadNearest]);
+  }, [visible, effectiveMode, candidate, verifying, reading, handleReadNearest, startVerify, stopVerify]);
 
   const commitLink = async (opts: { targetId: string; targetName: string; replaceReason?: ReplaceReason; moveFromAssetId?: string }) => {
     if (!candidate || saving) return;
+    if (verifying) await stopVerify();
     setSaving(true);
     try {
       const db = await openDb();
@@ -636,15 +715,54 @@ export function LinkTagSheet({
                 <AppText size={24} weight={800} color={SV.ink}>{formatEpcShort(candidate.epc)}</AppText>
                 <AppText size={12} color={SV.muted}>{formatEpcGrouped(candidate.epc)}</AppText>
               </View>
-              {onLocate ? (
-                <Pressable onPress={() => onLocate(candidate.epc)} style={styles.locateBtn}>
-                  <AppText size={13} weight={800} color={SV.assignPurple}>Locate</AppText>
-                </Pressable>
+              <Pressable
+                onPress={() => (verifying ? void stopVerify() : void startVerify(candidate.epc))}
+                style={[
+                  styles.locateBtn,
+                  verifying && { backgroundColor: SV.auditGreen, borderColor: SV.auditGreen },
+                ]}
+              >
+                <AppText size={13} weight={800} color={verifying ? '#FFFFFF' : SV.assignPurple}>
+                  {verifying ? 'Stop %' : 'Verify %'}
+                </AppText>
+              </Pressable>
+            </View>
+
+            {/* Live Nearest % Verification Bar */}
+            <View style={styles.verifyBox}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                <AppText
+                  size={15}
+                  weight={800}
+                  color={verifyPct !== null ? LEVEL_COLOR[levelOf(verifyPct)] : SV.muted}
+                >
+                  {verifyPct !== null
+                    ? `${verifyPct}% · ${verifyPct >= 95 ? 'Nearest tag confirmed' : LEVEL_WORD[levelOf(verifyPct)]}`
+                    : verifying
+                      ? 'Hold close to tag…'
+                      : 'Tap Verify % or hold trigger to confirm'}
+                </AppText>
+                {verifyDbm !== null ? (
+                  <AppText size={12} weight={700} color={SV.muted}>{verifyDbm} dBm</AppText>
+                ) : null}
+              </View>
+              <View style={styles.verifyTrack}>
+                <View
+                  style={[
+                    styles.verifyFill,
+                    {
+                      width: `${Math.max(0, Math.min(100, verifyPct ?? 0))}%`,
+                      backgroundColor: verifyPct !== null ? LEVEL_COLOR[levelOf(verifyPct)] : SV.mutedLight,
+                    },
+                  ]}
+                />
+              </View>
+              {nextClosestPct !== null ? (
+                <AppText size={11} weight={700} color={SV.muted}>
+                  Next closest tag nearby: {nextClosestPct}%
+                </AppText>
               ) : null}
             </View>
-            <AppText size={12} color={SV.inkSoft} style={{ marginTop: 6 }}>
-              Not sure which label it is? Scan the QR or barcode printed on it, or tap Locate and walk.
-            </AppText>
           </View>
 
           <AppText size={11} weight={800} color={SV.muted} style={{ marginTop: 4 }}>CHOOSE THE ASSET THIS TAG IS ON</AppText>
@@ -807,4 +925,21 @@ const styles = StyleSheet.create({
   radioDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: SV.assignPurple },
   noTagPill: { backgroundColor: '#FFF', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, borderColor: SV.borderStrong },
   replacePill: { backgroundColor: SV.amberSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  verifyBox: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: SV.border,
+    gap: 6,
+  },
+  verifyTrack: {
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  verifyFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
 });
