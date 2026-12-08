@@ -137,9 +137,25 @@ export function SV03Audit() {
     if (route.params?.initialTab) setActiveTab(route.params.initialTab);
   }, [route.params?.initialTab]);
 
+  // Background 1-second batch persist to SQLite (§7) — NEVER blocks UI or runs heavy refresh while scanning
+  const flushReads = useCallback(async () => {
+    const id = sessionIdRef.current;
+    if (!id || flushingRef.current || readBufferRef.current.length === 0) return;
+    flushingRef.current = true;
+    const batch = readBufferRef.current.splice(0);
+    try {
+      const db = await openDb();
+      await recordAuditReadsBatch(db, id, batch, weakReadDbm, tagCacheRef.current);
+    } finally {
+      flushingRef.current = false;
+    }
+  }, [weakReadDbm]);
+
   const refresh = useCallback(async (id?: string | null) => {
     const target = id ?? sessionIdRef.current;
     if (!target) return;
+    // Always flush any buffered in-memory reads to SQLite before reloading snapshot so Found items are never lost
+    await flushReads();
     const db = await openDb();
     const s = await loadAuditSnapshotV2(db, target);
     if (s) {
@@ -152,7 +168,7 @@ export function SV03Audit() {
       setSnap(s);
       if (s.totalReads > 0 || s.status !== 'ready') setHasStarted(true);
     }
-  }, []);
+  }, [flushReads]);
 
   // Initialize or load existing audit session
   useEffect(() => {
@@ -198,20 +214,6 @@ export function SV03Audit() {
     return () => clearInterval(iv);
   }, [scanning]);
 
-  // Background 1-second batch persist to SQLite (§7) — NEVER blocks UI or runs heavy refresh while scanning
-  const flushReads = useCallback(async () => {
-    const id = sessionIdRef.current;
-    if (!id || flushingRef.current || readBufferRef.current.length === 0) return;
-    flushingRef.current = true;
-    const batch = readBufferRef.current.splice(0);
-    try {
-      const db = await openDb();
-      await recordAuditReadsBatch(db, id, batch, weakReadDbm, tagCacheRef.current);
-    } finally {
-      flushingRef.current = false;
-    }
-  }, [weakReadDbm]);
-
   useEffect(() => {
     const iv = setInterval(() => { void flushReads(); }, 1000);
     return () => clearInterval(iv);
@@ -248,10 +250,12 @@ export function SV03Audit() {
             };
             const f = patch(prev.found);
             const u = patch(prev.unknown);
+            const wu = patch(prev.weakUnknown);
             const m = patch(prev.misplaced);
+            const wm = patch(prev.weakMisplaced);
             const fl = patch(prev.fromLost);
-            if (f === prev.found && u === prev.unknown && m === prev.misplaced && fl === prev.fromLost) return prev;
-            return { ...prev, found: f, unknown: u, misplaced: m, fromLost: fl };
+            if (f === prev.found && u === prev.unknown && wu === prev.weakUnknown && m === prev.misplaced && wm === prev.weakMisplaced && fl === prev.fromLost) return prev;
+            return { ...prev, found: f, unknown: u, weakUnknown: wu, misplaced: m, weakMisplaced: wm, fromLost: fl };
           });
         }
         return;
@@ -541,7 +545,9 @@ export function SV03Audit() {
           missing: activeTab === 'missing' ? mark(prev.missing) : prev.missing,
           notTagged: activeTab === 'not_tagged' ? mark(prev.notTagged) : prev.notTagged,
           unknown: activeTab === 'unknown' ? mark(prev.unknown) : prev.unknown,
+          weakUnknown: activeTab === 'unknown' ? mark(prev.weakUnknown) : prev.weakUnknown,
           misplaced: activeTab === 'misplaced' ? mark(prev.misplaced) : prev.misplaced,
+          weakMisplaced: activeTab === 'misplaced' ? mark(prev.weakMisplaced) : prev.weakMisplaced,
           fromLost: activeTab === 'from_lost' ? mark(prev.fromLost) : prev.fromLost,
         };
       });
@@ -585,7 +591,9 @@ export function SV03Audit() {
         missing: tab === 'missing' ? patchRow(prev.missing) : prev.missing,
         notTagged: tab === 'not_tagged' ? patchRow(prev.notTagged) : prev.notTagged,
         unknown: tab === 'unknown' ? patchRow(prev.unknown) : prev.unknown,
+        weakUnknown: tab === 'unknown' ? patchRow(prev.weakUnknown) : prev.weakUnknown,
         misplaced: tab === 'misplaced' ? patchRow(prev.misplaced) : prev.misplaced,
+        weakMisplaced: tab === 'misplaced' ? patchRow(prev.weakMisplaced) : prev.weakMisplaced,
         fromLost: tab === 'from_lost' ? patchRow(prev.fromLost) : prev.fromLost,
       };
     });
@@ -617,6 +625,9 @@ export function SV03Audit() {
   const totalReadsShown = Math.max(snap.totalReads, liveReadPulse);
   const progress = expectedCount > 0 ? foundCount / expectedCount : 0;
 
+  const allUnknown = [...snap.unknown, ...snap.weakUnknown];
+  const allMisplaced = [...snap.misplaced, ...snap.weakMisplaced];
+
   const rawListData: AuditItemRow[] = snap
     ? activeTab === 'found'
       ? snap.found
@@ -625,9 +636,9 @@ export function SV03Audit() {
         : activeTab === 'not_tagged'
           ? snap.notTagged
           : activeTab === 'unknown'
-            ? snap.unknown
+            ? allUnknown
             : activeTab === 'misplaced'
-              ? snap.misplaced
+              ? allMisplaced
               : snap.fromLost
     : [];
 
@@ -668,20 +679,20 @@ export function SV03Audit() {
         disabled: snap.pendingByTab.not_tagged === 0,
       };
     }
-    if (activeTab === 'unknown' && snap.unknown.length > 0) {
+    if (activeTab === 'unknown' && allUnknown.length > 0) {
       return {
         tone: 'purple' as const,
         text: 'Tags read that belong to no asset. Tap one to assign it.',
         actionLabel: 'Ignore all',
-        disabled: snap.pendingByTab.unknown === 0,
+        disabled: allUnknown.every((r) => !!r.decision),
       };
     }
-    if (activeTab === 'misplaced' && snap.misplaced.length > 0) {
+    if (activeTab === 'misplaced' && allMisplaced.length > 0) {
       return {
         tone: 'amber' as const,
-        text: 'Read with a strong signal. Weak reads are folded below.',
+        text: 'Belongs to another location. Tap an item to move it here or retag it.',
         actionLabel: 'Flag all to return',
-        disabled: snap.pendingByTab.misplaced === 0,
+        disabled: allMisplaced.every((r) => !!r.decision),
       };
     }
     if (activeTab === 'from_lost' && snap.fromLost.length > 0) {
@@ -733,45 +744,7 @@ export function SV03Audit() {
   }, [findingNearest, pauseScanning, snap.unknown]);
 
   const listHeader = (
-    <View style={styles.topSection}>
-      <ProgressStrip
-        tone="green"
-        compact
-        progress={progress}
-        state={scanning ? 'scanning' : hasStarted ? 'paused' : 'ready'}
-        title={`${foundCount.toLocaleString()} of ${expectedCount.toLocaleString()} found`}
-        subtitle={
-          hasStarted || totalReadsShown > 0
-            ? `${totalReadsShown.toLocaleString()} tags read · ${formatElapsed(elapsedSec)}`
-            : 'Pull trigger or tap Start'
-        }
-        onRingPress={toggleScanning}
-      />
-
-      {readerError ? (
-        <View style={{ backgroundColor: SV.redSoft, borderRadius: 10, padding: 10, borderWidth: 1, borderColor: SV.redBorder }}>
-          <AppText size={12} weight={700} color={SV.redDark}>{readerError}</AppText>
-        </View>
-      ) : null}
-
-      <TabGrid
-        columns={3}
-        layout="row"
-        activeKey={activeTab}
-        onSelect={(k) => {
-          setActiveTab(k);
-          setWeakExpanded(false);
-        }}
-        items={[
-          { key: 'found', label: 'Found', count: foundCount, tone: 'green' },
-          { key: 'missing', label: 'Missing', count: missingCount, tone: 'red', pendingDot: hasStarted && (snap?.pendingByTab.missing ?? 0) > 0 },
-          { key: 'not_tagged', label: 'Not tagged', count: notTaggedCount, tone: 'slate', pendingDot: hasStarted && (snap?.pendingByTab.not_tagged ?? 0) > 0 },
-          { key: 'unknown', label: 'Unknown', count: unknownCount, tone: 'purple', pendingDot: snap.pendingByTab.unknown > 0 },
-          { key: 'misplaced', label: 'Misplaced', count: misplacedCount, tone: 'amber', pendingDot: snap.pendingByTab.misplaced > 0 },
-          { key: 'from_lost', label: 'From lost', count: fromLostCount, tone: 'blue', pendingDot: (snap?.pendingByTab.from_lost ?? 0) > 0 },
-        ]}
-      />
-
+    <View style={styles.listHeaderSection}>
       {bulkConfig ? (
         <BulkBar
           tone={bulkConfig.tone}
@@ -782,7 +755,7 @@ export function SV03Audit() {
         />
       ) : null}
 
-      {activeTab === 'unknown' && snap.unknown.length > 0 ? (
+      {activeTab === 'unknown' && allUnknown.length > 0 ? (
         <Pressable
           onPress={() => void handleFindNearestUnknown()}
           disabled={findingNearest}
@@ -814,6 +787,47 @@ export function SV03Audit() {
       sub={`${expectedCount.toLocaleString()} tagged expected`}
     >
       <View style={styles.root}>
+        {/* Pinned compact progress + single-row tabs so switching tabs never resets scroll or hides Found */}
+        <View style={styles.pinnedTop}>
+          <ProgressStrip
+            tone="green"
+            compact
+            progress={progress}
+            state={scanning ? 'scanning' : hasStarted ? 'paused' : 'ready'}
+            title={`${foundCount.toLocaleString()} of ${expectedCount.toLocaleString()} found`}
+            subtitle={
+              hasStarted || totalReadsShown > 0
+                ? `${totalReadsShown.toLocaleString()} tags read · ${formatElapsed(elapsedSec)}`
+                : 'Pull trigger or tap Start'
+            }
+            onRingPress={toggleScanning}
+          />
+
+          {readerError ? (
+            <View style={{ backgroundColor: SV.redSoft, borderRadius: 10, padding: 8, borderWidth: 1, borderColor: SV.redBorder }}>
+              <AppText size={12} weight={700} color={SV.redDark}>{readerError}</AppText>
+            </View>
+          ) : null}
+
+          <TabGrid
+            columns={3}
+            layout="row"
+            activeKey={activeTab}
+            onSelect={(k) => {
+              setActiveTab(k);
+              setWeakExpanded(false);
+            }}
+            items={[
+              { key: 'found', label: 'Found', count: foundCount, tone: 'green' },
+              { key: 'missing', label: 'Missing', count: missingCount, tone: 'red', pendingDot: hasStarted && (snap?.pendingByTab.missing ?? 0) > 0 },
+              { key: 'not_tagged', label: 'Not tagged', count: notTaggedCount, tone: 'slate', pendingDot: hasStarted && (snap?.pendingByTab.not_tagged ?? 0) > 0 },
+              { key: 'unknown', label: 'Unknown', count: unknownCount, tone: 'purple', pendingDot: snap.pendingByTab.unknown > 0 },
+              { key: 'misplaced', label: 'Misplaced', count: misplacedCount, tone: 'amber', pendingDot: snap.pendingByTab.misplaced > 0 },
+              { key: 'from_lost', label: 'From lost', count: fromLostCount, tone: 'blue', pendingDot: (snap?.pendingByTab.from_lost ?? 0) > 0 },
+            ]}
+          />
+        </View>
+
         <FlatList
           ref={listRef}
           data={listData}
@@ -849,35 +863,6 @@ export function SV03Audit() {
           }}
           ListFooterComponent={
             <View style={{ gap: 8, marginTop: 6 }}>
-              {/* Folded weak reads (§8.2) */}
-              {activeTab === 'unknown' && (snap?.weakUnknown.length ?? 0) > 0 ? (
-                <FoldRow
-                  title="Far away"
-                  subtitle={`${snap!.weakUnknown.length} weak reads · not counted`}
-                  count={snap!.weakUnknown.length}
-                  expanded={weakExpanded}
-                  onToggle={() => setWeakExpanded((v) => !v)}
-                >
-                  {snap!.weakUnknown.map((w) => (
-                    <ScanListRow key={w.key} variant="unknown" title={w.title} subtitle={`${w.subtitle} · ${w.rssi ?? '?'} dBm`} rssi={w.rssi} />
-                  ))}
-                </FoldRow>
-              ) : null}
-
-              {activeTab === 'misplaced' && (snap?.weakMisplaced.length ?? 0) > 0 ? (
-                <FoldRow
-                  title="Maybe next door"
-                  subtitle={`${snap!.weakMisplaced.length} weak reads · not counted`}
-                  count={snap!.weakMisplaced.length}
-                  expanded={weakExpanded}
-                  onToggle={() => setWeakExpanded((v) => !v)}
-                >
-                  {snap!.weakMisplaced.map((w) => (
-                    <ScanListRow key={w.key} variant="misplaced" title={w.title} subtitle={`${w.subtitle} · ${w.rssi ?? '?'} dBm`} rssi={w.rssi} />
-                  ))}
-                </FoldRow>
-              ) : null}
-
               {/* Old replaced tags (never counted, §8.2) */}
               {activeTab === 'unknown' && (snap?.oldTags.length ?? 0) > 0
                 ? snap!.oldTags.map((o) => (
@@ -1002,8 +987,51 @@ export function SV03Audit() {
 
           {sheetItem?.tab === 'misplaced' ? (
             <>
-              <SheetOptionButton title="Move here" subtitle={`Update location to ${snap?.locationName ?? 'this location'}`} variant="primary" onPress={() => void handleDecision('department_changed')} />
-              <SheetOptionButton title="Flag to return" subtitle="Leave home location unchanged and flag for return" variant="outline" onPress={() => void handleDecision('flagged_to_return')} />
+              <SheetOptionButton
+                title="Move here (Change location)"
+                subtitle={`Update location to ${snap?.locationName ?? 'this location'}`}
+                variant="primary"
+                onPress={() => void handleDecision('department_changed')}
+              />
+              {sheetItem.item.epc ? (
+                <SheetOptionButton
+                  title="Retag to another asset"
+                  subtitle="Wrongly tagged before? Link this tag to the right asset"
+                  variant="purple"
+                  onPress={() => {
+                    const epc = sheetItem.item.epc!.toUpperCase();
+                    setSheetItem(null);
+                    setLinkModal({ mode: 'tag-first', initialEpc: epc });
+                  }}
+                />
+              ) : null}
+              <SheetOptionButton
+                title="Flag to return"
+                subtitle="Leave home location unchanged and flag for return"
+                variant="outline"
+                onPress={() => void handleDecision('flagged_to_return')}
+              />
+              {sheetItem.item.epc ? (
+                <SheetOptionButton
+                  title="Find signal"
+                  subtitle="Locate this asset with the RFID signal meter"
+                  variant="outline"
+                  onPress={async () => {
+                    const it = sheetItem.item;
+                    setSheetItem(null);
+                    if (scanningRef.current) { void reader.stopInventory().catch(() => {}); setScanning(false); }
+                    await flushReads();
+                    await reader.release(OWNER).catch(() => {});
+                    nav.navigate('SC-08', {
+                      assetId: it.assetId ?? undefined,
+                      epc: it.epc,
+                      name: it.title,
+                      code: it.subtitle.split(' · ')[0] ?? undefined,
+                      locateOnly: true,
+                    });
+                  }}
+                />
+              ) : null}
             </>
           ) : null}
 
@@ -1091,8 +1119,9 @@ export function SV03Audit() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SV.bg },
-  topSection: { gap: 6, paddingBottom: 6 },
-  listContent: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 20, gap: 6 },
+  pinnedTop: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: 6, backgroundColor: SV.bg, borderBottomWidth: 1, borderBottomColor: SV.border },
+  listHeaderSection: { gap: 6, paddingBottom: 4 },
+  listContent: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 20, gap: 6 },
   nearestBtn: {
     height: 44,
     borderRadius: 12,

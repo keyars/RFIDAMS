@@ -279,6 +279,15 @@ export async function recordAuditReadsBatch(
     }
   }
 
+  // Ensure EVERY EPC in this batch is resolved via lookupEpcsOnDemand (checks both asset_tags & assets.current_epc)
+  // so flushReads can NEVER misclassify a known asset as 'unknown' if it runs before applyReadsInMemory finishes!
+  const effectiveLookup = tagLookup ?? new Map<string, TagLookupEntry>();
+  const uncachedEpcs = [...merged.keys()].filter((epc) => !effectiveLookup.has(epc));
+  if (uncachedEpcs.length > 0) {
+    const resolved = await lookupEpcsOnDemand(db, uncachedEpcs);
+    for (const [k, v] of resolved) effectiveLookup.set(k, v);
+  }
+
   await db.transaction(async (tx) => {
     for (const r of merged.values()) {
       const src = r.source ?? 'rfid';
@@ -303,37 +312,17 @@ export async function recordAuditReadsBatch(
         continue;
       }
 
-      // First sighting: §8.2 classification (uses in-memory lookup when provided, else indexed epc = ?)
-      let tag: { asset_id: string; state: string; location_id: string | null; location_path: string | null; has_open_missing?: boolean } | undefined;
-      if (tagLookup) {
-        const hit = tagLookup.get(r.epc);
-        if (hit) {
-          tag = {
+      // First sighting: §8.2 classification using the guaranteed-populated lookup
+      const hit = effectiveLookup.get(r.epc);
+      const tag = hit
+        ? {
             asset_id: hit.assetId,
             state: hit.state,
             location_id: hit.locationId,
             location_path: hit.locationPath,
             has_open_missing: hit.hasOpenMissing,
-          };
-        }
-      } else {
-        tag = (
-          await tx.all<{
-            asset_id: string;
-            state: string;
-            location_id: string | null;
-            location_path: string | null;
-          }>(
-            `SELECT t.asset_id, t.state, a.location_id, a.location_path
-               FROM asset_tags t
-               JOIN assets a ON a.id = t.asset_id
-              WHERE t.epc = ? AND t.state IN ('active', 'replaced')
-              ORDER BY CASE WHEN t.state = 'active' THEN 0 ELSE 1 END
-              LIMIT 1`,
-            [r.epc],
-          )
-        )[0];
-      }
+          }
+        : undefined;
 
       let cls = 'unknown';
       let assetId: string | null = null;
@@ -513,9 +502,9 @@ export async function bulkDecideAuditTabV2(db: Db, sessionId: string, tab: Audit
   } else if (tab === 'not_tagged') {
     for (const r of snap.notTagged) if (!r.decision) targets.push({ key: r.key, result: 'not_tagged', action: 'not_here' });
   } else if (tab === 'unknown') {
-    for (const r of snap.unknown) if (!r.decision) targets.push({ key: r.key, result: 'unknown', action: 'ignored' });
+    for (const r of [...snap.unknown, ...snap.weakUnknown]) if (!r.decision) targets.push({ key: r.key, result: 'unknown', action: 'ignored' });
   } else if (tab === 'misplaced') {
-    for (const r of snap.misplaced) if (!r.decision) targets.push({ key: r.key, result: 'misplaced', action: 'flagged_to_return' });
+    for (const r of [...snap.misplaced, ...snap.weakMisplaced]) if (!r.decision) targets.push({ key: r.key, result: 'misplaced', action: 'flagged_to_return' });
   } else if (tab === 'from_lost') {
     for (const r of snap.fromLost) if (!r.decision) targets.push({ key: r.key, result: 'found_from_lost', action: 'marked_found' });
   }
