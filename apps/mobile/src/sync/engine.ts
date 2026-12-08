@@ -51,7 +51,7 @@ async function runStep(db: Db, fetch: Fetcher, step: Step, branchId: string, onR
     }
     case 'cursor': {
       const res = await pullCursorStream(db, fetch, step.stream, branchId, { onPage: onRows });
-      if (step.stream === 'locations') await rebuildLocationCounts(db).catch(() => {});
+      if (step.stream === 'locations' && res.rows > 0) await rebuildLocationCounts(db).catch(() => {});
       return res.serverTime;
     }
     case 'replace': {

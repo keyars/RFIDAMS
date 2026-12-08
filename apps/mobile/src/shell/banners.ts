@@ -23,7 +23,7 @@ export function pickBanner(shell: Pick<ShellState, 'online' | 'syncFailed' | 'of
     return { key: 'offlineLimit', title: `Offline limit in ${h} ${h === 1 ? 'hour' : 'hours'}`, sub: `Sync before ${shell.offlineLimit.syncBefore} to keep scanning`, tone: 'warning', icon: 'clock', action: 'sync' };
   }
   if (!shell.online) return { key: 'offline', title: 'You’re offline', sub: 'Your work is saved on this handheld', tone: 'info', icon: 'offline' };
-  if (reader.connected && reader.batteryPct !== null && reader.batteryPct < LOW_BATTERY_PCT) return { key: 'battery', title: 'Battery low', sub: 'Charge the handheld soon', tone: 'warning', icon: 'battery' };
+  if (reader.connected && !reader.charging && reader.batteryPct !== null && reader.batteryPct < LOW_BATTERY_PCT) return { key: 'battery', title: 'Battery low', sub: 'Charge the handheld soon', tone: 'warning', icon: 'battery' };
   return null;
 }
 
@@ -34,9 +34,9 @@ export const BATTERY_CRITICAL_PCT = 15;
 export function barState(r: ReaderStatus): BarState {
   if (!r.connected) return 'notConnected';
   if (r.overheated) return 'tooHot';
-  if (r.batteryPct !== null && r.batteryPct < BATTERY_CRITICAL_PCT) return 'batteryCritical';
+  if (!r.charging && r.batteryPct !== null && r.batteryPct < BATTERY_CRITICAL_PCT) return 'batteryCritical';
   if (r.readingTags !== undefined) return 'reading';
-  if (r.batteryPct !== null && r.batteryPct < LOW_BATTERY_PCT) return 'batteryLow';
+  if (!r.charging && r.batteryPct !== null && r.batteryPct < LOW_BATTERY_PCT) return 'batteryLow';
   return 'connected';
 }
 

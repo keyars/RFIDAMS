@@ -203,6 +203,47 @@ export async function lookupEpcsOnDemand(db: Db, epcs: string[]): Promise<Map<st
       replaceReason: t.replace_reason,
     });
   }
+
+  // Fallback: check assets.current_epc for any EPCs not yet in asset_tags (e.g. right after re-enrol / per-location download)
+  const missingFromTags = unique.filter((e) => !map.has(e));
+  if (missingFromTags.length > 0) {
+    const ph2 = missingFromTags.map(() => '?').join(', ');
+    const assetRows = await db.all<{
+      current_epc: string;
+      id: string;
+      asset_code: string | null;
+      name: string | null;
+      location_id: string | null;
+      location_path: string | null;
+      location_name: string | null;
+      missing_since: string | null;
+      is_lost: number;
+    }>(
+      `SELECT a.current_epc, a.id, a.asset_code, a.name, a.location_id, a.location_path,
+              l.name AS location_name, a.missing_since,
+              EXISTS (SELECT 1 FROM missing_cases m WHERE m.asset_id = a.id AND m.status = 'open') AS is_lost
+         FROM assets a
+         LEFT JOIN locations l ON l.id = a.location_id
+        WHERE a.current_epc IN (${ph2}) AND a.status <> 'disposed'`,
+      missingFromTags,
+    );
+    for (const a of assetRows) {
+      const key = a.current_epc.toUpperCase();
+      if (map.has(key)) continue;
+      map.set(key, {
+        assetId: a.id,
+        state: 'active',
+        assetCode: a.asset_code ?? '',
+        assetName: a.name ?? 'Asset',
+        locationId: a.location_id,
+        locationPath: a.location_path,
+        locationName: a.location_name,
+        missingSince: a.missing_since,
+        hasOpenMissing: a.is_lost === 1,
+        replaceReason: null,
+      });
+    }
+  }
   return map;
 }
 

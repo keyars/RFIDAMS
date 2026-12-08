@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError, handheldCall } from '../api/client';
 import { openDb } from '../data/db/open';
 import { useDevice } from '../device/deviceStore';
-import { saveSnapshot, syncBranch } from '../sync/engine';
+import { refreshTaskBadge, saveSnapshot } from '../sync/engine';
+import { pullReplaceStream } from '../sync/pull';
+import { pullMyAudits } from '../tasks/myAudits';
 import { serverNow, useSync } from '../sync/syncStore';
 import { dateInZone, type Period } from './dates';
 import { loadLocal, readLayout, useLayoutVersion, readSnapshot, type Widget } from './data';
@@ -61,11 +63,35 @@ export function useDashboard(period: Period): DashboardData {
     void openDb().then(readLayout).then((layout) => { if (alive.current) setState((st) => ({ ...st, layout })); });
   }, [layoutVersion]);
 
+  // Fast Dashboard pull-to-refresh (<0.5s): fetch ONLY active summary + tasks + my-audits in parallel
   const refresh = useCallback(async () => {
-    if (!branch) return;
+    const d = useDevice.getState();
+    if (!branch || !d.server || !d.deviceId || !d.token) return;
     setRefreshing(true);
-    try { await syncBranch(branch, { withAssets: false }).catch(() => {}); await load(); } finally { if (alive.current) setRefreshing(false); }
-  }, [branch, load]);
+    try {
+      const db = await openDb();
+      const fetch = (path: string, query: Record<string, string | number | undefined> = {}) => {
+        const q = Object.entries({ branch, ...query })
+          .filter(([, v]) => v !== undefined && v !== '')
+          .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+          .join('&');
+        return handheldCall<any>('GET', `${path}${q ? `?${q}` : ''}`, { server: d.server!, deviceId: d.deviceId, token: d.token });
+      };
+      await Promise.all([
+        fetch('dashboard/summary', { period })
+          .then((json) => saveSnapshot(db, `summary:${period}`, branch, json))
+          .catch(() => {}),
+        pullReplaceStream(db, fetch, 'sync/tasks', branch, ['auditTasks', 'taggingJobs', 'transfers', 'checkouts'])
+          .then((out) => (out.extra.missingSummary ? saveSnapshot(db, 'missing-summary', branch, out.extra.missingSummary) : undefined))
+          .then(() => refreshTaskBadge(db))
+          .catch(() => {}),
+        pullMyAudits(db, fetch).catch(() => {}),
+      ]);
+      await load();
+    } finally {
+      if (alive.current) setRefreshing(false);
+    }
+  }, [branch, period, load]);
 
   return { ...state, settings, refreshing, refresh };
 }
