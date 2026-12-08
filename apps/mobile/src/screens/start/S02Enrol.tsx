@@ -23,7 +23,7 @@ export function S02Enrol() {
   const nav = useNavigation<any>();
   const saved = useDevice((s) => s.server);
   const dev = devDefaults();
-  const [server, setServer] = useState(saved ?? dev.server ?? '');
+  const [server, setServer] = useState(saved ?? process.env.EXPO_PUBLIC_API_URL?.trim() ?? dev.server ?? '');
   const [code, setCode] = useState(dev.code ?? '');
   const [serial, setSerial] = useState('');
   const [busy, setBusy] = useState(false);
