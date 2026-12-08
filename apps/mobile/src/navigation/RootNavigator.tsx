@@ -21,7 +21,13 @@ import { SVDevComponents } from '../screens/scan-v2/SVDevComponents';
 import { SV01Hub } from '../screens/scan-v2/SV01Hub';
 import { SV02Location } from '../screens/scan-v2/SV02Location';
 import { SV03Audit } from '../screens/scan-v2/SV03Audit';
+import { SV04Method } from '../screens/scan-v2/SV04Method';
+import { SV04Assign } from '../screens/scan-v2/SV04Assign';
+import { SV04Sweep } from '../screens/scan-v2/SV04Sweep';
+import { SV04CodeThenTag } from '../screens/scan-v2/SV04CodeThenTag';
+import { SV04Queue } from '../screens/scan-v2/SV04Queue';
 import { SV07Report } from '../screens/scan-v2/SV07Report';
+import { SV08Summary } from '../screens/scan-v2/SV08Summary';
 import { routes, tabs } from './routes';
 import { S01Splash } from '../screens/start/S01Splash';
 import { S02Enrol } from '../screens/start/S02Enrol';
@@ -157,7 +163,13 @@ export function RootNavigator() {
         <Stack.Screen name="SV-01" component={SV01Hub} />
         <Stack.Screen name="SV-02" component={SV02Location} />
         <Stack.Screen name="SV-03" component={SV03Audit} />
+        <Stack.Screen name="SV-04-METHOD" component={SV04Method} />
+        <Stack.Screen name="SV-04-ASSIGN" component={SV04Assign} />
+        <Stack.Screen name="SV-04-SWEEP" component={SV04Sweep} />
+        <Stack.Screen name="SV-04-CODE-THEN-TAG" component={SV04CodeThenTag} />
+        <Stack.Screen name="SV-04-QUEUE" component={SV04Queue} />
         <Stack.Screen name="SV-07" component={SV07Report} />
+        <Stack.Screen name="SV-08" component={SV08Summary} />
         {__DEV__ ? <Stack.Screen name="DEV" component={DevIndexScreen} /> : null}
         {__DEV__ ? <Stack.Screen name="SV-DEV-READER" component={SVDevReader} /> : null}
         {__DEV__ ? <Stack.Screen name="SV-DEV-COMPONENTS" component={SVDevComponents} /> : null}
