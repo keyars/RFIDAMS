@@ -810,10 +810,17 @@ export function SV03Audit() {
                   title="Find it"
                   subtitle="Open the signal finder to locate this tag"
                   variant="outline"
-                  onPress={() => {
-                    const epc = sheetItem.item.epc;
+                  onPress={async () => {
+                    const it = sheetItem.item;
                     setSheetItem(null);
-                    nav.navigate('SC-08', { epc, name: sheetItem.item.title });
+                    await pauseScanning(); await reader.release(OWNER).catch(() => {});
+                    nav.navigate('SC-08', {
+                      assetId: it.assetId ?? undefined,
+                      epc: it.epc,
+                      name: it.title,
+                      code: it.subtitle.split(' · ')[0] ?? undefined,
+                      locateOnly: true,
+                    });
                   }}
                 />
               ) : null}
@@ -899,10 +906,19 @@ export function SV03Audit() {
                 title="Find signal"
                 subtitle="Locate this asset with the RFID signal meter"
                 variant="outline"
-                onPress={() => {
-                  const epc = sheetItem.item.epc;
+                onPress={async () => {
+                  const it = sheetItem.item;
                   setSheetItem(null);
-                  if (epc) nav.navigate('SC-08', { epc, name: sheetItem.item.title });
+                  if (it.epc) {
+                    await pauseScanning(); await reader.release(OWNER).catch(() => {});
+                    nav.navigate('SC-08', {
+                      assetId: it.assetId ?? undefined,
+                      epc: it.epc,
+                      name: it.title,
+                      code: it.subtitle.split(' · ')[0] ?? undefined,
+                      locateOnly: true,
+                    });
+                  }
                 }}
               />
             </>
@@ -924,9 +940,10 @@ export function SV03Audit() {
           locationPath={snap?.locationPath}
           sessionId={sessionId}
           onLinked={() => void refresh()}
-          onLocate={(epc) => {
+          onLocate={async (epc) => {
             setLinkModal(null);
-            nav.navigate('SC-08', { epc, name: epc });
+            await pauseScanning(); await reader.release(OWNER).catch(() => {});
+            nav.navigate('SC-08', { epc, name: epc, locateOnly: true });
           }}
         />
       </View>
