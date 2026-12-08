@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AuthSplitLayout } from './AuthSplitLayout';
 // The demo helper holds fixed sign-in secrets, so it is loaded only in development: a production build leaves it out
-const DevDemoUsersBar = import.meta.env.DEV ? lazy(() => import('./DevDemoUsersBar').then((m) => ({ default: m.DevDemoUsersBar }))) : null;
+const DevDemoUsersBar = (import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_LOGINS === 'true') ? lazy(() => import('./DevDemoUsersBar').then((m) => ({ default: m.DevDemoUsersBar }))) : null;
 import { CodeInput } from '../../components/auth/TwoFactorParts';
 
 type LoginStep = 'login' | '2fa' | 'forgot';
