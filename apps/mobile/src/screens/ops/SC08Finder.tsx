@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Platform, Vibration, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Platform, Vibration, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
@@ -199,12 +199,12 @@ export function SC08Finder() {
 
   return (
     <ScreenFrame routeId="SC-08" frame="inner" title="Find asset" sub={list.data?.place ? `${list.data.place} · walk and watch the meter` : 'Signal finder · walk and watch the meter'}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
+      <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }}>
         {!singleMode ? (
           <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 14, backgroundColor: '#E3E8F0' }}>
             {([['one', 'One asset'], ['many', `List · ${items.length} missing`]] as const).map(([id, label]) => (
-              <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} style={{ flex: 1, minHeight: 44, borderRadius: 10, backgroundColor: tab === id ? '#FFFFFF' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                <AppText weight={800} size={15} color={tab === id ? '#0F766E' : c.muted}>{label}</AppText>
+              <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)} style={{ flex: 1, minHeight: 40, borderRadius: 10, backgroundColor: tab === id ? '#FFFFFF' : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                <AppText weight={800} size={14} color={tab === id ? '#0F766E' : c.muted}>{label}</AppText>
               </Pressable>
             ))}
           </View>
@@ -215,23 +215,49 @@ export function SC08Finder() {
         ) : tab === 'one' ? (
           !target ? <EmptyState title="Choose an asset" hint="Open the list and tap one to hunt for it." /> : (
             <>
-              <View style={{ padding: 14, borderRadius: 14, backgroundColor: c.card, borderWidth: c.cardBorderWidth, borderColor: c.cardBorder }}>
-                <AppText size={13} weight={800} color={c.primary}>{heading(target)}</AppText>
-                <AppText head weight={800} size={18}>{target.name}</AppText>
+              {/* Compact top bar: Back to audit (small) + Sound toggle */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                {locateOnly ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => nav.goBack()}
+                    style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: c.primaryTint, borderWidth: 1, borderColor: c.primary }}
+                  >
+                    <AppText size={13} weight={800} color={c.primary}>‹ Back to audit</AppText>
+                  </Pressable>
+                ) : (
+                  <View />
+                )}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <AppText size={13} weight={700} color={c.muted}>Sound</AppText>
+                  <Switch
+                    value={sound}
+                    onValueChange={setSound}
+                    trackColor={{ false: '#CBD5E1', true: '#16A34A' }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
               </View>
+
+              {/* Compact asset header */}
+              <View style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: c.card, borderWidth: c.cardBorderWidth, borderColor: c.cardBorder }}>
+                <AppText size={12} weight={800} color={c.primary} numberOfLines={1}>{heading(target)}</AppText>
+                <AppText head weight={800} size={16} numberOfLines={1}>{target.name}</AppText>
+              </View>
+
               {!target.epc ? (
                 <EmptyState title="This asset has no tag" hint="The finder looks for a tag. Find it by place instead." />
               ) : (
-                <View style={{ alignItems: 'center', gap: 8, paddingVertical: 4 }}>
-                  <ProgressRing fraction={pct / 100} size={204} stroke={20} color={LEVEL_COLOR[level]}>
+                <View style={{ alignItems: 'center', gap: 6, paddingVertical: 2 }}>
+                  <ProgressRing fraction={pct / 100} size={172} stroke={18} color={LEVEL_COLOR[level]}>
                     {dir.relativeAngle !== null ? (
                       <View
                         style={{
-                          marginBottom: 2,
+                          marginBottom: 1,
                           transform: [{ rotate: `${dir.relativeAngle}deg` }],
                         }}
                       >
-                        <Svg width={32} height={32} viewBox="0 0 24 24" fill="none">
+                        <Svg width={26} height={26} viewBox="0 0 24 24" fill="none">
                           <Path
                             d="M12 2L19 19L12 15L5 19L12 2Z"
                             fill={LEVEL_COLOR[level]}
@@ -239,16 +265,16 @@ export function SC08Finder() {
                         </Svg>
                       </View>
                     ) : null}
-                    <AppText head weight={800} size={44} color={LEVEL_COLOR[level]} accessibilityLiveRegion="polite">{pct}%</AppText>
-                    <AppText size={14} color={c.muted}>{pct ? `${percentToDbm(pct)} dBm` : '—'}</AppText>
+                    <AppText head weight={800} size={38} color={LEVEL_COLOR[level]} accessibilityLiveRegion="polite">{pct}%</AppText>
+                    <AppText size={13} color={c.muted}>{pct ? `${percentToDbm(pct)} dBm` : '—'}</AppText>
                   </ProgressRing>
 
                   {/* Warmer / Colder + Peak badge */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
                     <View
                       style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 5,
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
                         borderRadius: 999,
                         backgroundColor:
                           dir.trend === 'closer'
@@ -259,7 +285,7 @@ export function SC08Finder() {
                       }}
                     >
                       <AppText
-                        size={13}
+                        size={12}
                         weight={800}
                         color={
                           dir.trend === 'closer'
@@ -275,7 +301,7 @@ export function SC08Finder() {
                     {dir.peakPct > 0 ? (
                       <Pressable
                         onPress={() => dirTracker.reset()}
-                        style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: '#F1F5F9' }}
+                        style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#F1F5F9' }}
                       >
                         <AppText size={12} weight={700} color={c.muted}>Peak {dir.peakPct}% · Reset</AppText>
                       </Pressable>
@@ -283,10 +309,10 @@ export function SC08Finder() {
                   </View>
 
                   {/* Compass + RSSI directional hint */}
-                  <AppText head weight={800} size={17} color={LEVEL_COLOR[level]}>
+                  <AppText head weight={800} size={16} color={LEVEL_COLOR[level]}>
                     {wasFound ? 'Found ✓' : tags.on || preview !== null ? dir.label : 'Press Start and walk'}
                   </AppText>
-                  <AppText size={13} color={c.muted}>
+                  <AppText size={12} color={c.muted}>
                     {tags.on || preview !== null ? `${LEVEL_WORD[level]} · ${beepWord(pct, sound)}` : `Beeps get faster as you get closer · ${beepWord(pct, sound)}`}
                   </AppText>
                 </View>
@@ -312,27 +338,12 @@ export function SC08Finder() {
         {tab === 'one' && target?.epc ? <ScanButton label={tags.on ? 'Stop' : 'Start'} onPress={() => void tags.toggle()} /> : null}
       </ScrollView>
 
-      {tab === 'one' && target ? (
-        <View style={{ padding: 16, paddingTop: 10, gap: 10, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.cardBorder }}>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {__DEV__ ? (
-              <>
-                <Pressable accessibilityRole="button" onPress={() => setPreview(Math.max(0, (preview ?? pct) - 20))} style={{ flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}><AppText size={13} weight={800}>Preview: farther</AppText></Pressable>
-                <Pressable accessibilityRole="button" onPress={() => setPreview(Math.min(100, (preview ?? pct) + 20))} style={{ flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}><AppText size={13} weight={800}>Preview: closer</AppText></Pressable>
-              </>
-            ) : null}
-            <Pressable accessibilityRole="switch" accessibilityState={{ checked: sound }} onPress={() => setSound(!sound)} style={{ flex: 1, minHeight: 48, borderRadius: 12, backgroundColor: sound ? '#0B1B3F' : c.card, borderWidth: 1, borderColor: c.cardBorder, alignItems: 'center', justifyContent: 'center' }}><AppText size={13} weight={800} color={sound ? '#FFFFFF' : c.text}>{sound ? 'Sound on' : 'Muted'}</AppText></Pressable>
+      {tab === 'one' && target && !locateOnly ? (
+        <View style={{ padding: 12, paddingTop: 8, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.cardBorder }}>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Pressable accessibilityRole="button" onPress={notHere} style={{ flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 2, borderColor: c.cardBorder, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}><AppText head weight={800} size={15} color={c.dangerText}>Not found here</AppText></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => void markFound()} style={{ flex: 1.2, minHeight: 48, borderRadius: 14, backgroundColor: c.success, alignItems: 'center', justifyContent: 'center' }}><AppText head weight={800} size={15} color="#FFFFFF">I found it</AppText></Pressable>
           </View>
-          {locateOnly ? (
-            <Pressable accessibilityRole="button" onPress={() => nav.goBack()} style={{ minHeight: 52, borderRadius: 14, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
-              <AppText head weight={800} size={16} color="#FFFFFF">Back to audit</AppText>
-            </Pressable>
-          ) : (
-            <View style={{ flexDirection: 'row', gap: 12 }}>
-              <Pressable accessibilityRole="button" onPress={notHere} style={{ flex: 1, minHeight: 56, borderRadius: 16, borderWidth: 2, borderColor: c.cardBorder, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center' }}><AppText head weight={800} size={16} color={c.dangerText}>Not found here</AppText></Pressable>
-              <Pressable accessibilityRole="button" onPress={() => void markFound()} style={{ flex: 1.2, minHeight: 56, borderRadius: 16, backgroundColor: c.success, alignItems: 'center', justifyContent: 'center' }}><AppText head weight={800} size={16} color="#FFFFFF">I found it</AppText></Pressable>
-            </View>
-          )}
         </View>
       ) : null}
     </ScreenFrame>
