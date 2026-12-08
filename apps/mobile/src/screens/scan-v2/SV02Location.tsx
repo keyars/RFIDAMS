@@ -37,7 +37,7 @@ export function SV02Location() {
 
   const workingBranch = useDevice((s) => s.workingBranch);
   const online = useShell((s) => s.online);
-  const offlineBusy = useOfflineBusy((s) => s.busy);
+  const offlineBusyMap = useOfflineBusy((s) => s.busy);
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<LocationFilter>('all');
@@ -132,6 +132,7 @@ export function SV02Location() {
   );
 
   const selected = selectedId ? allById.get(selectedId) ?? null : null;
+  const isDownloading = Boolean(selected && offlineBusyMap[selected.id]);
 
   const chooseRow = (loc: PickerLocation, asParent = false) => {
     setSelectedId(loc.id);
@@ -140,7 +141,7 @@ export function SV02Location() {
   };
 
   const handleDownload = async () => {
-    if (!selected || !online || offlineBusy) return;
+    if (!selected || !online || isDownloading) return;
     const res = await setLocationOffline(selected.id, 'add');
     if (!res.ok) Alert.alert('Could not download', res.error);
     await reload();
@@ -380,16 +381,16 @@ export function SV02Location() {
             {!selected.offlineReady ? (
               <Pressable
                 onPress={() => void handleDownload()}
-                disabled={!online || !!offlineBusy}
+                disabled={!online || isDownloading}
                 style={({ pressed }) => [
                   styles.ctaBtn,
                   { backgroundColor: SV.verifyBlue },
-                  (!online || !!offlineBusy) && { opacity: 0.45 },
-                  pressed && online && !offlineBusy && { opacity: 0.85 },
+                  (!online || isDownloading) && { opacity: 0.45 },
+                  pressed && online && !isDownloading && { opacity: 0.85 },
                 ]}
               >
                 <AppText size={16} weight={800} color="#FFFFFF">
-                  {offlineBusy
+                  {isDownloading
                     ? 'Downloading…'
                     : online
                       ? `Download · ${selected.estimatedMb} MB`

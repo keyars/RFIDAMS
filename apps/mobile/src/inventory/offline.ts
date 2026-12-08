@@ -3,7 +3,6 @@ import { handheldCall, ApiError } from '../api/client';
 import { openDb } from '../data/db/open';
 import { useDevice } from '../device/deviceStore';
 import { applyPage } from '../sync/pull';
-import { rebuildLocationCounts } from '../scan-v2/locationCounts';
 
 /** Locations being added or removed right now (id → true), so each row shows its own spinner. */
 export const useOfflineBusy = create<{ busy: Record<string, boolean>; set: (id: string, on: boolean) => void }>((set) => ({
@@ -51,19 +50,35 @@ export async function setLocationOffline(locationId: string, action: 'add' | 're
           if (!page.hasMore || !cursor) break;
         }
       }
-      // Mark location(s) as offline-ready locally right away
+      // Mark location(s) as offline-ready locally right away (fast ~2ms, no full-table scan)
       const idsToMark = Array.from(new Set([locationId, ...(res.locationIds ?? [])]));
       const now = Date.now();
       await db.transaction(async (tx) => {
         for (const id of idsToMark) {
-          const cnt = (await tx.all<{ n: number }>("SELECT count(*) AS n FROM assets WHERE location_id = ? AND status <> 'disposed'", [id]))[0]?.n ?? 0;
+          const cnt = (await tx.all<{ total: number; tagged: number }>(
+            `SELECT count(*) AS total,
+                    sum(CASE WHEN tag_state = 'tagged' OR current_epc IS NOT NULL THEN 1 ELSE 0 END) AS tagged
+               FROM assets WHERE location_id = ? AND status <> 'disposed'`,
+            [id],
+          ))[0] ?? { total: 0, tagged: 0 };
+          const total = Number(cnt.total ?? 0);
+          const tagged = Number(cnt.tagged ?? 0);
           await tx.run(
             "INSERT OR REPLACE INTO offline_locations (location_id, reason, asset_count, downloaded_at) VALUES (?, 'manual', ?, ?)",
-            [id, cnt, now],
+            [id, total, now],
+          );
+          await tx.run(
+            `INSERT INTO location_counts (location_id, total, tagged, not_tagged, updated_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(location_id) DO UPDATE SET
+               total = excluded.total,
+               tagged = excluded.tagged,
+               not_tagged = excluded.not_tagged,
+               updated_at = excluded.updated_at`,
+            [id, total, tagged, Math.max(0, total - tagged), now],
           );
         }
       });
-      await rebuildLocationCounts(db).catch(() => {});
     }
     return { ok: true, changed: res.changed };
   } catch (e) {
