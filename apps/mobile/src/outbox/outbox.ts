@@ -120,11 +120,14 @@ export function flushOutbox(): Promise<void> {
           });
           if (res.conflicts > 0) {
             const reason = res.results?.[0]?.reason ?? 'Conflict detected on server.';
+            await db.run("UPDATE outbox SET status = 'failed', last_error = ? WHERE id = ?", [reason, row.id]);
             await db.run(
               `INSERT OR REPLACE INTO sync_conflicts (id, outbox_id, kind, entity_type, entity_id, label, mine_json, server_reason, status, created_at)
                VALUES (?, ?, ?, 'asset', ?, ?, ?, ?, 'open', ?)`,
-              [newId(), row.id, row.kind, row.entity_id ?? '', row.kind.replace(/_/g, ' '), row.payload, reason, Date.now()],
+              [`cf-${row.id}`, row.id, row.kind, row.entity_id ?? row.id, row.kind.replace(/_/g, ' '), row.payload, reason, Date.now()],
             );
+            await refreshCounts(db);
+            continue;
           }
         } else if ((OP_KINDS as readonly string[]).includes(row.kind)) {
           const p = JSON.parse(row.payload) as OpPayload;
@@ -166,22 +169,7 @@ export function flushOutbox(): Promise<void> {
             } catch { /* ignore if table unavailable */ }
           }
           // The server said no: put the phone back as it was, so it never shows something that did not happen
-          const parsedRaw = (() => { try { return JSON.parse(row.payload) as Record<string, unknown>; } catch { return null; } })();
-        if ((SCAN_V2_KINDS as readonly string[]).includes(row.kind) && parsedRaw && typeof parsedRaw.path !== 'string') {
-          const clientBatchId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.id) ? row.id : newId();
-          const res = await call<{ applied: number; conflicts: number; results?: Array<{ status: string; reason?: string }> }>('POST', 'sync/batches', {
-            clientBatchId,
-            items: [parsedRaw],
-          });
-          if (res.conflicts > 0) {
-            const reason = res.results?.[0]?.reason ?? 'Conflict detected on server.';
-            await db.run(
-              `INSERT OR REPLACE INTO sync_conflicts (id, outbox_id, kind, entity_type, entity_id, label, mine_json, server_reason, status, created_at)
-               VALUES (?, ?, ?, 'asset', ?, ?, ?, ?, 'open', ?)`,
-              [newId(), row.id, row.kind, row.entity_id ?? '', row.kind.replace(/_/g, ' '), row.payload, reason, Date.now()],
-            );
-          }
-        } else if ((OP_KINDS as readonly string[]).includes(row.kind)) { try { const p = JSON.parse(row.payload) as OpPayload; if (p.snap) await restore(db, p.snap); } catch { /* keep the failed row for the person to read */ } }
+          if ((OP_KINDS as readonly string[]).includes(row.kind)) { try { const p = JSON.parse(row.payload) as OpPayload; if (p.snap) await restore(db, p.snap); } catch { /* keep the failed row for the person to read */ } }
           if ((TAG_KINDS as readonly string[]).includes(row.kind)) {
             try {
               const p = JSON.parse(row.payload) as TagOutboxPayload;
