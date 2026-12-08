@@ -133,11 +133,17 @@ describe('Scan v2 Audit Engine (§8)', () => {
     expect(afterLink.notTagged).toHaveLength(0);
     expect(afterLink.pending).toBe(1); // Only a2 missing remains
 
-    // Submit blocked while pending > 0
+    // Submit blocked while pending > 0 WITHOUT a note
     const blocked = await submitAuditSessionV2(db, sid, { confirmed: true });
     expect(blocked.ok).toBe(false);
 
-    // Bulk confirm missing clears pending -> 0
+    // Partial submit WITH a note succeeds and preserves stats + partial=1
+    const partialOk = await submitAuditSessionV2(db, sid, { confirmed: true, note: 'Remaining asset yet to be tagged' });
+    expect(partialOk.ok).toBe(true);
+    const partialRow = (await db.all<{ status: string; partial: number; note: string }>(`SELECT status, partial, note FROM scan_sessions WHERE id = ?`, [sid]))[0]!;
+    expect(partialRow).toEqual({ status: 'submitted', partial: 1, note: 'Remaining asset yet to be tagged' });
+
+    // Bulk confirm missing clears pending -> 0 and full submit works without note
     await bulkDecideAuditTabV2(db, sid, 'missing');
     const ready = (await loadAuditSnapshotV2(db, sid))!;
     expect(ready.pending).toBe(0);

@@ -42,16 +42,20 @@ export function SV07Report() {
   };
 
   const handleSubmit = async () => {
-    if (!snap || snap.pending > 0 || !confirmed || submitting) return;
+    if (!snap || !confirmed || submitting) return;
+    if (snap.pending > 0 && note.trim().length === 0) {
+      Alert.alert('Note required', `Add a note explaining the ${snap.pending} open items before submitting.`);
+      return;
+    }
     setSubmitting(true);
     try {
       const db = await openDb();
       const res = await submitAuditSessionV2(db, sessionId, { confirmed, note });
       if (!res.ok) {
-        Alert.alert('Cannot submit yet', res.error ?? 'Resolve open items first.');
+        Alert.alert('Cannot submit yet', res.error ?? 'Check your audit report and try again.');
         return;
       }
-      Alert.alert('Audit submitted', 'Your audit report has been saved and queued to sync.', [
+      Alert.alert('Audit saved', 'Your audit report and stats have been saved to history and queued to sync.', [
         { text: 'OK', onPress: () => nav.navigate('SV-01') },
       ]);
     } finally {
@@ -60,7 +64,8 @@ export function SV07Report() {
   };
 
   const pending = snap?.pending ?? 0;
-  const canSubmit = pending === 0 && confirmed && !submitting;
+  const hasNote = note.trim().length > 0;
+  const canSubmit = confirmed && (pending === 0 || hasNote) && !submitting;
   const r = snap?.report;
 
   const lineRow = (
@@ -185,11 +190,13 @@ export function SV07Report() {
 
           {/* Reviewer note */}
           <View style={styles.noteCard}>
-            <AppText size={13} weight={700} color={SV.ink}>Note for reviewer (optional)</AppText>
+            <AppText size={13} weight={700} color={SV.ink}>
+              {pending > 0 ? 'Note for reviewer (required to submit with open items)' : 'Note for reviewer (optional)'}
+            </AppText>
             <TextInput
               value={note}
               onChangeText={setNote}
-              placeholder="Add any comment about this location…"
+              placeholder={pending > 0 ? 'e.g. Partial audit — remaining assets yet to be tagged…' : 'Add any comment about this location…'}
               placeholderTextColor={SV.mutedLight}
               multiline
               style={styles.noteInput}
@@ -214,12 +221,14 @@ export function SV07Report() {
 
         {/* Sticky footer */}
         <View style={[styles.footer, { paddingBottom: Math.max(14, insets.bottom + 6) }]}>
-          <AppText size={13} weight={700} color={pending > 0 ? SV.muted : SV.auditGreenDark} style={{ textAlign: 'center' }}>
-            {pending > 0
-              ? `Decide the ${pending} open ${pending === 1 ? 'item' : 'items'} first`
-              : confirmed
-                ? 'Ready to submit'
-                : 'Tick the confirmation box above to submit'}
+          <AppText size={13} weight={700} color={canSubmit ? SV.auditGreenDark : SV.muted} style={{ textAlign: 'center' }}>
+            {pending > 0 && !hasNote
+              ? `Add a note above to submit with ${pending} open ${pending === 1 ? 'item' : 'items'}, or decide them first`
+              : !confirmed
+                ? 'Tick the confirmation box above to submit'
+                : pending > 0
+                  ? 'Ready to submit (with note)'
+                  : 'Ready to submit'}
           </AppText>
           <View style={styles.footerBtns}>
             <Pressable onPress={() => nav.navigate('SV-01')} style={styles.holdBtn}>

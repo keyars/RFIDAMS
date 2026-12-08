@@ -758,7 +758,7 @@ export async function finishAuditSessionV2(db: Db, sessionId: string): Promise<v
   await db.run(`UPDATE scan_sessions SET status = 'on_hold', finished_at = ? WHERE id = ?`, [Date.now(), sessionId]);
 }
 
-/** §8.5: Submits an audit session once `pending === 0` and confirmation is ticked, queuing untagged decisions. */
+/** §8.5 + partial-audit history rule: submits when confirmed; if open items remain, requires a note and records partial=1. */
 export async function submitAuditSessionV2(
   db: Db,
   sessionId: string,
@@ -767,13 +767,17 @@ export async function submitAuditSessionV2(
   if (!opts.confirmed) return { ok: false, error: 'Tick the confirmation box before submitting.' };
   const snap = await loadAuditSnapshotV2(db, sessionId);
   if (!snap) return { ok: false, error: 'Audit session not found.' };
-  if (snap.pending > 0) return { ok: false, error: `Decide the ${snap.pending} open items first.` };
+  const trimmedNote = opts.note?.trim() ?? '';
+  if (snap.pending > 0 && trimmedNote.length === 0) {
+    return { ok: false, error: `Add a note explaining the ${snap.pending} open items before submitting.` };
+  }
 
   const now = Date.now();
+  const isPartial = snap.pending > 0 ? 1 : 0;
   await db.transaction(async (tx) => {
     await tx.run(
-      `UPDATE scan_sessions SET status = 'submitted', confirmed = 1, note = ?, finished_at = COALESCE(finished_at, ?) WHERE id = ?`,
-      [opts.note?.trim() ?? null, now, sessionId],
+      `UPDATE scan_sessions SET status = 'submitted', confirmed = 1, partial = ?, note = ?, finished_at = COALESCE(finished_at, ?) WHERE id = ?`,
+      [isPartial, trimmedNote || null, now, sessionId],
     );
     // Queue untagged_decision outbox items for Scan v2 §4.2 sync
     for (const item of snap.notTagged) {
