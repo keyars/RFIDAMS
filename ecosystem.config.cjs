@@ -6,7 +6,7 @@ module.exports = {
       cwd: __dirname + '/apps/api',
       script: 'node_modules/.bin/tsx',
       args: 'src/server.ts',
-      env: { NODE_ENV: 'production' },
+      env: { NODE_ENV: 'development' },
       max_memory_restart: '600M',
       time: true,
     },

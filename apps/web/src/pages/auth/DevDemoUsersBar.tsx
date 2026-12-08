@@ -119,7 +119,7 @@ export function DevDemoUsersBar({
 }: DevDemoUsersBarProps) {
   const [filledLabel, setFilledLabel] = useState<string | null>(null);
 
-  if (!import.meta.env.DEV || step === 'forgot') {
+  if (!(import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_LOGINS === 'true') || step === 'forgot') {
     return null;
   }
 
