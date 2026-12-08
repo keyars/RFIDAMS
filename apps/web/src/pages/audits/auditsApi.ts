@@ -79,6 +79,7 @@ export interface AuditSessionListItem {
   branchName: string;
   expected: number;
   found: number;
+  foundFromLost: number;
   missing: number;
   misplaced: number;
   unknown: number;
@@ -184,6 +185,7 @@ export interface ReviewItem {
   planName: string | null;
   expected: number;
   found: number;
+  foundFromLost: number;
   missing: number;
   misplaced: number;
   unknown: number;
@@ -256,6 +258,16 @@ export interface SessionDetail {
     hasSignature: boolean;
   };
   review: { reviewer: string | null; reviewedAt: string | null; comment: string | null };
+  activity?: Array<{
+    id: string;
+    kind: string;
+    badge: string;
+    summary: string;
+    actor: string | null;
+    at: string | null;
+    assetId?: string | null;
+    assetCode?: string | null;
+  }>;
   canReview: boolean;
   reviewBlockedReason: string | null;
 }

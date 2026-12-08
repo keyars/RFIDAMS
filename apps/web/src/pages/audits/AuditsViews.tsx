@@ -203,7 +203,8 @@ export function SessionsView(props: ViewProps) {
                         </span>
                       </td>
                       <td style={{ ...tdStyle, whiteSpace: 'nowrap', fontSize: 13 }}>
-                        <strong style={{ color: '#15803D' }}>{r.found}</strong> / {r.expected} found
+                        <strong style={{ color: '#15803D' }}>{r.found + (r.foundFromLost ?? 0)}</strong> / {r.expected} found
+                        {(r.foundFromLost ?? 0) > 0 && <span style={{ color: '#0369A1', marginLeft: 8 }}>{r.foundFromLost} from lost</span>}
                         {r.missing > 0 && <span style={{ color: '#B91C1C', marginLeft: 8 }}>{r.missing} missing</span>}
                         {r.misplaced > 0 && <span style={{ color: '#B45309', marginLeft: 8 }}>{r.misplaced} misplaced</span>}
                         {r.unknown > 0 && <span style={{ color: '#6D28D9', marginLeft: 8 }}>{r.unknown} unknown</span>}
