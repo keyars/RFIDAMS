@@ -130,9 +130,34 @@ export function D01Dashboard() {
       <Panel key="audits">
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <H2>My audits</H2>
-          <Pressable accessibilityRole="button" onPress={() => go('T-01')}><AppText size={14} weight={700} color={c.primary}>All</AppText></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => go(kept.length ? 'A-07' : 'T-01')} hitSlop={8}>
+            <AppText size={14} weight={700} color={c.primary}>{kept.length ? 'See all' : 'All'}</AppText>
+          </Pressable>
         </View>
-        {model.audits.length ? <AuditRows rows={model.audits} onPress={(r) => go('T-02', { id: r.id })} /> : <AppText size={14} color={c.muted}>No audits yet.</AppText>}
+        {kept.length ? (
+          <View style={{ gap: 8 }}>
+            {kept.map((k) => (
+              <Pressable
+                key={k.id}
+                accessibilityRole="button"
+                accessibilityLabel={`${k.locationName}. ${k.reason}`}
+                onPress={() => nav.navigate(k.status === 'scanning' || k.status === 'paused' ? 'SC-03' : 'SC-10', { sessionId: k.id })}
+                style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: c.card, borderWidth: 1, borderColor: k.status === 'failed' ? c.danger : c.cardBorder }}
+              >
+                <View style={{ flex: 1 }}>
+                  <AppText head weight={800} size={15} numberOfLines={1}>{k.locationName}</AppText>
+                  <AppText size={13} color={k.status === 'failed' ? c.dangerText : c.muted}>{k.reason}</AppText>
+                </View>
+                <AppText size={20} color={c.faint}>›</AppText>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {model.audits.length ? (
+          <AuditRows rows={model.audits} onPress={(r) => go('T-02', { id: r.id })} />
+        ) : !kept.length ? (
+          <AppText size={14} color={c.muted}>No audits yet.</AppText>
+        ) : null}
       </Panel>
     ),
     audit_progress: (
@@ -206,23 +231,6 @@ export function D01Dashboard() {
             <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={c.text} strokeWidth={2} strokeLinecap="round"><Path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M16 4v4M10 10v4M18 16v4" /></Svg>
           </Pressable>
         </View>
-        {kept.length ? (
-          <View style={{ gap: 8 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <H2>My audits</H2>
-              <Pressable accessibilityRole="button" onPress={() => go('A-07')} hitSlop={8}><AppText size={14} weight={700} color={c.primary}>See all</AppText></Pressable>
-            </View>
-            {kept.map((k) => (
-              <Pressable key={k.id} accessibilityRole="button" accessibilityLabel={`${k.locationName}. ${k.reason}`} onPress={() => nav.navigate(k.status === 'scanning' || k.status === 'paused' ? 'SC-03' : 'SC-10', { sessionId: k.id })} style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: c.card, borderWidth: 1, borderColor: k.status === 'failed' ? c.danger : c.cardBorder }}>
-                <View style={{ flex: 1 }}>
-                  <AppText head weight={800} size={16} numberOfLines={1}>{k.locationName}</AppText>
-                  <AppText size={13} color={k.status === 'failed' ? c.dangerText : c.muted}>{k.reason}</AppText>
-                </View>
-                <AppText size={20} color={c.faint}>›</AppText>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
         {data.layout.filter((w) => w.visible).map((w) => widgets[w.key]).filter(Boolean)}
         <AppText size={12} color={c.faint} style={{ textAlign: 'center' }}>{branchName} · {int(data.facts.assetCount)} assets on this handheld</AppText>
       </ScrollView>
