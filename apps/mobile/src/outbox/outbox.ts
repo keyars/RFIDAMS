@@ -22,6 +22,7 @@ export const OP_KINDS = ['asset_move', 'checkout', 'checkin', 'tag_replace', 'si
 export type OpKind = (typeof OP_KINDS)[number];
 export const TAG_KINDS = ['tag_job_create', 'tag_bind', 'tag_skip', 'tag_problem', 'tag_reset', 'tag_move', 'tag_finish'] as const;
 export type TagOutboxKind = (typeof TAG_KINDS)[number];
+export const SCAN_V2_KINDS = ['tag_link', 'tag_replace', 'tag_link_undo', 'tag_move', 'labels_applied', 'untagged_decision', 'asset_verified'] as const;
 export type TagOutboxPayload = {
   runId: string;
   assetId?: string;
@@ -110,7 +111,22 @@ export function flushOutbox(): Promise<void> {
             throw e;
           }
         }
-        if ((OP_KINDS as readonly string[]).includes(row.kind)) {
+        const parsedRaw = (() => { try { return JSON.parse(row.payload) as Record<string, unknown>; } catch { return null; } })();
+        if ((SCAN_V2_KINDS as readonly string[]).includes(row.kind) && parsedRaw && typeof parsedRaw.path !== 'string') {
+          const clientBatchId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.id) ? row.id : newId();
+          const res = await call<{ applied: number; conflicts: number; results?: Array<{ status: string; reason?: string }> }>('POST', 'sync/batches', {
+            clientBatchId,
+            items: [parsedRaw],
+          });
+          if (res.conflicts > 0) {
+            const reason = res.results?.[0]?.reason ?? 'Conflict detected on server.';
+            await db.run(
+              `INSERT OR REPLACE INTO sync_conflicts (id, outbox_id, kind, entity_type, entity_id, label, mine_json, server_reason, status, created_at)
+               VALUES (?, ?, ?, 'asset', ?, ?, ?, ?, 'open', ?)`,
+              [newId(), row.id, row.kind, row.entity_id ?? '', row.kind.replace(/_/g, ' '), row.payload, reason, Date.now()],
+            );
+          }
+        } else if ((OP_KINDS as readonly string[]).includes(row.kind)) {
           const p = JSON.parse(row.payload) as OpPayload;
           const body = p.body && typeof p.body === 'object' && !Array.isArray(p.body)
             ? { ...(p.body as Record<string, unknown>), clientOpId: (p.body as Record<string, unknown>).clientOpId ?? row.id }
@@ -150,7 +166,22 @@ export function flushOutbox(): Promise<void> {
             } catch { /* ignore if table unavailable */ }
           }
           // The server said no: put the phone back as it was, so it never shows something that did not happen
-          if ((OP_KINDS as readonly string[]).includes(row.kind)) { try { const p = JSON.parse(row.payload) as OpPayload; if (p.snap) await restore(db, p.snap); } catch { /* keep the failed row for the person to read */ } }
+          const parsedRaw = (() => { try { return JSON.parse(row.payload) as Record<string, unknown>; } catch { return null; } })();
+        if ((SCAN_V2_KINDS as readonly string[]).includes(row.kind) && parsedRaw && typeof parsedRaw.path !== 'string') {
+          const clientBatchId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.id) ? row.id : newId();
+          const res = await call<{ applied: number; conflicts: number; results?: Array<{ status: string; reason?: string }> }>('POST', 'sync/batches', {
+            clientBatchId,
+            items: [parsedRaw],
+          });
+          if (res.conflicts > 0) {
+            const reason = res.results?.[0]?.reason ?? 'Conflict detected on server.';
+            await db.run(
+              `INSERT OR REPLACE INTO sync_conflicts (id, outbox_id, kind, entity_type, entity_id, label, mine_json, server_reason, status, created_at)
+               VALUES (?, ?, ?, 'asset', ?, ?, ?, ?, 'open', ?)`,
+              [newId(), row.id, row.kind, row.entity_id ?? '', row.kind.replace(/_/g, ' '), row.payload, reason, Date.now()],
+            );
+          }
+        } else if ((OP_KINDS as readonly string[]).includes(row.kind)) { try { const p = JSON.parse(row.payload) as OpPayload; if (p.snap) await restore(db, p.snap); } catch { /* keep the failed row for the person to read */ } }
           if ((TAG_KINDS as readonly string[]).includes(row.kind)) {
             try {
               const p = JSON.parse(row.payload) as TagOutboxPayload;

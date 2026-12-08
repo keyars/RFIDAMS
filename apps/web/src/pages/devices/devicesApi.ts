@@ -56,6 +56,7 @@ export interface Settings {
   autoLockMinutes: number;
   allowedBranchIds: string[];
   offlineLimitHours: number;
+  weakReadDbm?: number;
 }
 
 export interface SettingOptions {

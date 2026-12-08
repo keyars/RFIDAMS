@@ -81,6 +81,11 @@ const KIND_LABELS: Record<string, string> = {
   tag_move: 'Move tag',
   tag_finish: 'Tag finish',
   unknown_tag: 'Unknown tag report',
+  tag_link: 'Link tag',
+  tag_link_undo: 'Undo tag link',
+  labels_applied: 'Confirm printed labels',
+  untagged_decision: 'Untagged audit decision',
+  asset_verified: 'Asset verified',
 };
 
 function bucketOf(kind: string): { key: string; label: string } {

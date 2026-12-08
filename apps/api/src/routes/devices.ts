@@ -43,6 +43,7 @@ const settingsShape = z.object({
   autoLockMinutes: z.number().int().refine((v) => SETTING_OPTIONS.autoLockMinutes.includes(v), 'Choose an auto-lock time from the list.'),
   allowedBranchIds: z.array(uuid).max(50),
   offlineLimitHours: z.number().int().refine((v) => SETTING_OPTIONS.offlineLimitHours.includes(v), 'Choose an offline limit from the list.'),
+  weakReadDbm: z.number().int().min(-100).max(-30).optional().default(-65),
 });
 const settingsSchema = z.object({ settings: settingsShape.nullable(), version: z.number().int() });
 const profileSchema = settingsShape.omit({ scanMode: true }).extend({ name: z.string().trim().min(2).max(60), scanMode: z.enum(SETTING_OPTIONS.scanMode) });
@@ -583,11 +584,11 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
       companyWide(auth);
       await branchNames(client, b.allowedBranchIds);
       if ((await client.query(`SELECT 1 FROM app.device_profiles WHERE lower(name) = lower($1) AND id IS DISTINCT FROM $2`, [b.name, id])).rowCount) throw new AuditHttpError(409, 'A profile with that name exists.');
-      const v = [b.name, b.rfidPowerDbm, b.gen2Session, b.scanMode, b.autoLockMinutes, b.allowedBranchIds, b.offlineLimitHours, auth.userId];
+      const v = [b.name, b.rfidPowerDbm, b.gen2Session, b.scanMode, b.autoLockMinutes, b.allowedBranchIds, b.offlineLimitHours, b.weakReadDbm ?? -65, auth.userId];
       let saved = id;
       if (id) {
         const r = await client.query(
-          `UPDATE app.device_profiles SET name = $1, rfid_power_dbm = $2, gen2_session = $3, default_scan_mode = $4, auto_lock_minutes = $5, allowed_branch_ids = $6, offline_limit_hours = $7, updated_by = $8 WHERE id = $9 AND is_active`,
+          `UPDATE app.device_profiles SET name = $1, rfid_power_dbm = $2, gen2_session = $3, default_scan_mode = $4, auto_lock_minutes = $5, allowed_branch_ids = $6, offline_limit_hours = $7, weak_read_dbm = $8, updated_by = $9 WHERE id = $10 AND is_active`,
           [...v, id],
         );
         if (!r.rowCount) throw new AuditHttpError(404, 'Profile not found.');
@@ -595,8 +596,8 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
       } else {
         saved = (
           await client.query<{ id: string }>(
-            `INSERT INTO app.device_profiles (company_id, name, rfid_power_dbm, gen2_session, default_scan_mode, auto_lock_minutes, allowed_branch_ids, offline_limit_hours, created_by, updated_by)
-             VALUES (app.current_company_id(), $1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING id`,
+            `INSERT INTO app.device_profiles (company_id, name, rfid_power_dbm, gen2_session, default_scan_mode, auto_lock_minutes, allowed_branch_ids, offline_limit_hours, weak_read_dbm, created_by, updated_by)
+             VALUES (app.current_company_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id`,
             v,
           )
         ).rows[0].id;

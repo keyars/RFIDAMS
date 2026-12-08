@@ -11,6 +11,7 @@ import { useSync, type SyncSettings } from './syncStore';
 import { pullMyAudits } from '../tasks/myAudits';
 import { readTasks } from '../tasks/load';
 import { tabOf } from '../tasks/model';
+import { rebuildLocationCounts } from '../scan-v2/locationCounts';
 
 /** The Tasks tab badge: tasks due today or late (plan 4.5). Counted from the saved rows, never guessed. */
 export async function refreshTaskBadge(db: Db) {
@@ -48,8 +49,11 @@ async function runStep(db: Db, fetch: Fetcher, step: Step, branchId: string, onR
       useSync.getState().patch({ settings: s, clockOffsetMs: clockOffset(s.serverTime) });
       return s.serverTime;
     }
-    case 'cursor':
-      return (await pullCursorStream(db, fetch, step.stream, branchId, { onPage: onRows })).serverTime;
+    case 'cursor': {
+      const res = await pullCursorStream(db, fetch, step.stream, branchId, { onPage: onRows });
+      if (step.stream === 'locations') await rebuildLocationCounts(db).catch(() => {});
+      return res.serverTime;
+    }
     case 'replace': {
       const out = await pullReplaceStream(db, fetch, step.path, branchId, step.keys);
       // The tasks reply also says how many assets are missing per place (the "Find missing" task)
@@ -121,6 +125,31 @@ export async function syncAssets(branchId: string, opts: { force?: boolean } = {
       if (step.kind !== 'cursor') continue;
       await pullCursorStream(db, fetch, step.stream, branchId, { onPage: (n) => { if (step.stream === 'assets') { rows += n; useSync.getState().patch({ assetsRows: rows }); } } });
     }
+    // Scan v2: download open print batches for SV-04 Sweep & refresh location_counts
+    try {
+      const pb = await fetch('sync/print-batches');
+      if (pb && Array.isArray(pb.batches)) {
+        await db.transaction(async (tx) => {
+          await tx.run('DELETE FROM print_batch_items');
+          await tx.run('DELETE FROM print_batches');
+          for (const b of pb.batches as Array<Record<string, any>>) {
+            await tx.run(
+              `INSERT OR REPLACE INTO print_batches (id, batch_code, status, total_items, applied_items, created_at, data)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+              [String(b.id), String(b.batchCode), String(b.status), Number(b.totalItems ?? 0), Number(b.appliedItems ?? 0), b.createdAt ?? null, JSON.stringify(b)],
+            );
+          }
+          for (const it of (pb.items ?? []) as Array<Record<string, any>>) {
+            await tx.run(
+              `INSERT OR REPLACE INTO print_batch_items (id, print_batch_id, asset_id, epc_planned, label_barcode, label_qr, state, location_id, location_name)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [String(it.id), String(it.printBatchId), String(it.assetId), String(it.epcPlanned), it.labelBarcode ?? null, it.labelQr ?? null, String(it.state), it.locationId ?? null, it.locationName ?? null],
+            );
+          }
+        });
+      }
+    } catch { /* optional if server predates Scan v2 */ }
+    await rebuildLocationCounts(db).catch(() => {});
   } catch (e) {
     useSync.getState().patch({ error: e instanceof Error ? e.message : 'The asset download did not finish.' });
   } finally {
