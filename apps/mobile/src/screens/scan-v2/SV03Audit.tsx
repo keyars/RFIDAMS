@@ -221,13 +221,39 @@ export function SV03Audit() {
       if (reads.length === 0) return;
       const seen = seenEpcsRef.current;
       const freshReads: TagRead[] = [];
+      const rssiUpdates = new Map<string, number>();
       for (const r of reads) {
         const epc = r.epc.trim().toUpperCase();
-        if (!epc || seen.has(epc)) continue;
+        if (!epc) continue;
+        if (r.rssi !== null) rssiUpdates.set(epc, r.rssi);
+        if (seen.has(epc)) continue;
         seen.add(epc);
         freshReads.push({ ...r, epc });
       }
-      if (freshReads.length === 0) return;
+      if (freshReads.length === 0) {
+        // Update live RSSI on already-listed rows so % rings and nearest sort stay fresh
+        if (rssiUpdates.size > 0) {
+          setSnap((prev) => {
+            const patch = (arr: AuditItemRow[]) => {
+              let changed = false;
+              const next = arr.map((row) => {
+                const k = (row.epc ?? row.key).toUpperCase();
+                const nr = rssiUpdates.get(k);
+                if (nr !== undefined && row.rssi !== nr) { changed = true; return { ...row, rssi: nr }; }
+                return row;
+              });
+              return changed ? next : arr;
+            };
+            const f = patch(prev.found);
+            const u = patch(prev.unknown);
+            const m = patch(prev.misplaced);
+            const fl = patch(prev.fromLost);
+            if (f === prev.found && u === prev.unknown && m === prev.misplaced && fl === prev.fromLost) return prev;
+            return { ...prev, found: f, unknown: u, misplaced: m, fromLost: fl };
+          });
+        }
+        return;
+      }
       setLiveReadPulse(seen.size);
 
       // Query ONLY these brand-new EPCs on demand via indexed `WHERE epc IN (...)` (~2ms!)
@@ -569,7 +595,7 @@ export function SV03Audit() {
   const totalReadsShown = Math.max(snap.totalReads, liveReadPulse);
   const progress = expectedCount > 0 ? foundCount / expectedCount : 0;
 
-  const listData: AuditItemRow[] = snap
+  const rawListData: AuditItemRow[] = snap
     ? activeTab === 'found'
       ? snap.found
       : activeTab === 'missing'
@@ -582,6 +608,12 @@ export function SV03Audit() {
               ? snap.misplaced
               : snap.fromLost
     : [];
+
+  // Sort Found, Misplaced, From lost, and Unknown by signal % descending (nearest at top!)
+  const listData: AuditItemRow[] =
+    activeTab === 'found' || activeTab === 'misplaced' || activeTab === 'from_lost' || activeTab === 'unknown'
+      ? [...rawListData].sort((a, b) => signalPercent(b.rssi) - signalPercent(a.rssi))
+      : rawListData;
 
   const rowVariant: ScanRowVariant =
     activeTab === 'found'
@@ -783,7 +815,7 @@ export function SV03Audit() {
                   variant={rowVariant}
                   title={item.title}
                   subtitle={item.subtitle}
-                  rssi={activeTab === 'unknown' || activeTab === 'misplaced' ? item.rssi : undefined}
+                  rssi={activeTab === 'found' || activeTab === 'unknown' || activeTab === 'misplaced' || activeTab === 'from_lost' ? item.rssi : undefined}
                   badge={isNearest ? `Nearest · ${nearestHit!.pct}%` : decisionLabel(item.decision)}
                   badgeTone={isNearest ? 'purple' : item.decision ? 'green' : undefined}
                   onPress={() => setSheetItem({ tab: activeTab, item })}
@@ -898,6 +930,8 @@ export function SV03Audit() {
                       name: it.title,
                       code: it.subtitle.split(' · ')[0] ?? undefined,
                       locateOnly: true,
+                      auditSessionId: sessionId ?? undefined,
+                      fromMissingAudit: true,
                     });
                   }}
                 />

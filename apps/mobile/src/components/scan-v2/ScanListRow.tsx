@@ -1,6 +1,8 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '../../ui/AppText';
-import { SV, signalBars } from './tokens';
+import { ProgressRing } from '../../ui/ProgressRing';
+import { LEVEL_COLOR, levelOf, signalPercent } from '../../ops/rules';
+import { SV } from './tokens';
 
 export type ScanRowVariant =
   | 'found'
@@ -54,20 +56,14 @@ const BADGE_STYLES: Record<NonNullable<ScanListRowProps['badgeTone']>, { bg: str
   blue: { bg: SV.verifyBlueSoft, text: SV.verifyBlue, border: SV.verifyBlueBorder },
 };
 
-function SignalBars({ rssi, color }: { rssi: number; color: string }) {
-  const filled = signalBars(rssi);
-  const heights = [6, 10, 14, 18];
+function SignalRing({ rssi }: { rssi: number }) {
+  const pct = signalPercent(rssi);
+  const color = LEVEL_COLOR[levelOf(pct)];
   return (
-    <View style={styles.bars} accessibilityLabel={`Signal ${rssi} dBm`}>
-      {heights.map((h, i) => (
-        <View
-          key={h}
-          style={[
-            styles.bar,
-            { height: h, backgroundColor: i < filled ? color : '#E2E8F0' },
-          ]}
-        />
-      ))}
+    <View accessibilityLabel={`Signal ${pct} percent, ${rssi} dBm`} style={{ alignItems: 'center', justifyContent: 'center' }}>
+      <ProgressRing fraction={pct / 100} size={38} stroke={4} color={color}>
+        <AppText size={10} weight={800} color={color}>{pct}%</AppText>
+      </ProgressRing>
     </View>
   );
 }
@@ -116,7 +112,7 @@ export function ScanListRow({
       </View>
 
       {rssi !== null && rssi !== undefined ? (
-        <SignalBars rssi={rssi} color={SIGNAL_COLOR[variant] ?? SV.assignPurple} />
+        <SignalRing rssi={rssi} />
       ) : null}
 
       {resolvedBadge ? (

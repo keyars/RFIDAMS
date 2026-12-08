@@ -16,6 +16,8 @@ import { useSync, serverNow } from '../../sync/syncStore';
 import { SignalBoard, readMissing, type Hunted } from '../../ops/finder';
 import { SignalDirectionTracker, useCompassHeading } from '../../ops/compass';
 import { beepGapMs, beepWord, LEVEL_COLOR, LEVEL_WORD, levelOf, percentToDbm } from '../../ops/rules';
+import { openDb } from '../../data/db/open';
+import { recordAuditReadsBatch } from '../../scan-v2/auditEngine';
 import { useClock } from '../../inventory/hooks';
 import { ScanButton } from './parts';
 import { useTagReads } from './useTagReads';
@@ -24,14 +26,18 @@ import { useTagReads } from './useTagReads';
 export function SC08Finder() {
   const { c } = useTheme();
   const nav = useNavigation<any>();
-  const { assetId, epc: rawEpc, name: paramName, code: paramCode, locationId, locateOnly } = (useRoute().params ?? {}) as {
+  const { assetId, epc: rawEpc, name: paramName, code: paramCode, locationId, locateOnly, auditSessionId, fromMissingAudit } = (useRoute().params ?? {}) as {
     assetId?: string;
     epc?: string;
     name?: string;
     code?: string;
     locationId?: string;
     locateOnly?: boolean;
+    auditSessionId?: string;
+    fromMissingAudit?: boolean;
   };
+  const [markedAuditFound, setMarkedAuditFound] = useState(false);
+  const auditRecordedRef = useRef(false);
   const paramEpc = rawEpc ? cleanEpc(rawEpc) : null;
   const singleMode = Boolean(assetId || paramEpc || locateOnly);
   const clock = useClock();
@@ -102,10 +108,29 @@ export function SC08Finder() {
     ? (items[0] ?? instantTarget)
     : items.find((a) => a.id === targetId) ?? (tab === 'one' ? (items.find((a) => a.epc && !skipped.has(a.id)) ?? items[0]) ?? null : null);
 
-  const tags = useTagReads('finder', (epc, rssi) => board.read(epc, rssi, Date.now()), { repeats: true, keepClaim: true });
+  const tags = useTagReads(
+    'finder',
+    (epc, rssi) => {
+      const nowMs = Date.now();
+      board.read(epc, rssi, nowMs);
+      // If locating a Missing asset from Audit (SV-03), record it as Found immediately so returning to Audit moves it into Found!
+      if (fromMissingAudit && auditSessionId && !auditRecordedRef.current && targetEpcRef.current && epc.toUpperCase() === targetEpcRef.current.toUpperCase()) {
+        auditRecordedRef.current = true;
+        setMarkedAuditFound(true);
+        void openDb()
+          .then((db) =>
+            recordAuditReadsBatch(db, auditSessionId, [{ epc: epc.toUpperCase(), rssi, count: 1, at: nowMs, source: 'rfid', weak: false }]),
+          )
+          .catch(() => {});
+      }
+    },
+    { repeats: true, keepClaim: true },
+  );
   const tagsRef = useRef(tags);
   tagsRef.current = tags;
   const targetEpc = target?.epc ?? null;
+  const targetEpcRef = useRef<string | null>(targetEpc);
+  targetEpcRef.current = targetEpc;
   const compassDeg = useCompassHeading(tab === 'one' && !!targetEpc);
   const compassRef = useRef<number | null>(null);
   compassRef.current = compassDeg;
@@ -114,14 +139,20 @@ export function SC08Finder() {
     dirTracker.reset();
   }, [targetEpc, dirTracker]);
 
-  // Claim 'finder' while focused so C72 physical trigger ALWAYS works (even while paused/stopped)
+  // Claim 'finder' with short retry (beats previous screen's async release) so C72 physical trigger ALWAYS works
   useFocusEffect(
     useCallback(() => {
-      void reader.claim('finder').then((ok) => {
-        if (ok && singleMode && targetEpc && !tagsRef.current.on) {
+      let alive = true;
+      void (async () => {
+        let ok = await reader.claim('finder');
+        for (let i = 0; !ok && i < 4 && alive; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+          ok = await reader.claim('finder');
+        }
+        if (alive && ok && singleMode && targetEpc && !tagsRef.current.on) {
           void tagsRef.current.start();
         }
-      });
+      })();
       const off = reader.onTrigger((e) => {
         const trigMode = useScannerPrefs.getState().triggerMode;
         if (e.pressed) {
@@ -135,6 +166,7 @@ export function SC08Finder() {
         }
       });
       return () => {
+        alive = false;
         off();
         void tagsRef.current.stop().finally(() => {
           void reader.release('finder').catch(() => {});
@@ -225,9 +257,18 @@ export function SC08Finder() {
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => nav.goBack()}
-                    style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: c.primaryTint, borderWidth: 1, borderColor: c.primary }}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      backgroundColor: markedAuditFound ? '#DCFCE7' : c.primaryTint,
+                      borderWidth: 1,
+                      borderColor: markedAuditFound ? '#16A34A' : c.primary,
+                    }}
                   >
-                    <AppText size={13} weight={800} color={c.primary}>‹ Back to audit</AppText>
+                    <AppText size={13} weight={800} color={markedAuditFound ? '#15803D' : c.primary}>
+                      {markedAuditFound ? '✓ Found · Back to audit' : '‹ Back to audit'}
+                    </AppText>
                   </Pressable>
                 ) : (
                   <View />
