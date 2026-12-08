@@ -166,7 +166,7 @@ export async function loadLocationsForPicker(
     await rebuildLocationCounts(db, nowMs);
   }
 
-  const [rawLocs, tasks, offlineRows] = await Promise.all([
+  const [rawLocs, tasks, offlineRows, liveOfflineCounts] = await Promise.all([
     db.all<{
       id: string;
       parent_id: string | null;
@@ -190,9 +190,19 @@ export async function loadLocationsForPicker(
       `SELECT id, location_id, due_date, status FROM audit_tasks WHERE status IN ('not_started', 'in_progress', 'on_hold')`,
     ),
     db.all<{ location_id: string }>(`SELECT location_id FROM offline_locations`),
+    db.all<{ location_id: string; total: number; tagged: number }>(
+      `SELECT a.location_id,
+              COUNT(*) AS total,
+              SUM(CASE WHEN a.tag_state = 'tagged' OR a.current_epc IS NOT NULL THEN 1 ELSE 0 END) AS tagged
+         FROM assets a
+        WHERE a.location_id IN (SELECT location_id FROM offline_locations)
+          AND a.status NOT IN ('disposed', 'reverted', 'in_transit')
+        GROUP BY a.location_id`,
+    ),
   ]);
 
   const offlineSet = new Set(offlineRows.map((r) => r.location_id));
+  const liveByLoc = new Map(liveOfflineCounts.map((r) => [r.location_id, { total: Number(r.total ?? 0), tagged: Number(r.tagged ?? 0) }]));
   const hasAnyOfflineTracking = offlineSet.size > 0;
   const taskByLoc = new Map<string, { id: string; label: string }>();
   for (const t of tasks) {
@@ -231,9 +241,10 @@ export async function loadLocationsForPicker(
     try {
       code = (JSON.parse(l.data) as { code?: string | null }).code ?? null;
     } catch { /* ignore */ }
-    const total = Number(l.total ?? 0);
-    const tagged = Number(l.tagged ?? 0);
-    const notTagged = Number(l.not_tagged ?? Math.max(0, total - tagged));
+    const live = liveByLoc.get(l.id);
+    const total = live ? live.total : Number(l.total ?? 0);
+    const tagged = live ? live.tagged : Number(l.tagged ?? 0);
+    const notTagged = live ? Math.max(0, live.total - live.tagged) : Number(l.not_tagged ?? Math.max(0, total - tagged));
     const days = computeDaysAgo(l.last_audited_at, nowMs);
     const task = taskByLoc.get(l.id);
     const hasChildren = Boolean(l.has_children) || (childCountByParent.get(l.id) ?? 0) > 0;
