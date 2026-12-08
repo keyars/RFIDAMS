@@ -111,6 +111,8 @@ export function SV03Audit() {
   const [readerError, setReaderError] = useState<string | null>(null);
   const [sheetItem, setSheetItem] = useState<{ tab: AuditTabKey; item: AuditItemRow } | null>(null);
   const lastTriggerAtRef = useRef(0);
+  const triggerDownAtRef = useRef(0);
+  const startedByTriggerRef = useRef(false);
   const [linkModal, setLinkModal] = useState<{
     mode: LinkSheetMode;
     asset?: { id: string; name: string; code: string; subtitle?: string; currentEpc?: string | null };
@@ -408,6 +410,9 @@ export function SV03Audit() {
 
   const startScanning = useCallback(async () => {
     setReaderError(null);
+    scanningRef.current = true;
+    setScanning(true);
+    setHasStarted(true);
     try {
       let ok = await reader.claim(OWNER);
       if (!ok) {
@@ -416,7 +421,9 @@ export function SV03Audit() {
         ok = await reader.claim(OWNER);
       }
       if (!ok) {
-        setReaderError('Scanner is not ready or busy. Tap Start again or Reconnect in the top bar.');
+        scanningRef.current = false;
+        setScanning(false);
+        setReaderError('Scanner is not ready or busy. Tap Start again or Reconnect.');
         return;
       }
       reader.setWeakReadDbm?.(weakReadDbm);
@@ -430,26 +437,26 @@ export function SV03Audit() {
         await reader.claim(OWNER);
         await reader.startInventory();
       }
-      setHasStarted(true);
-      setScanning(true);
     } catch (e) {
+      scanningRef.current = false;
       setReaderError(e instanceof Error ? e.message : 'Could not start RFID scanning.');
       setScanning(false);
     }
   }, [weakReadDbm]);
 
   const pauseScanning = useCallback(async () => {
+    scanningRef.current = false;
+    setScanning(false);
     try {
       await reader.stopInventory();
     } catch { /* ignore */ }
-    setScanning(false);
     await flushReads();
     setPendingNewReads(0);
   }, [flushReads]);
 
   const toggleScanning = useCallback(() => {
     const now = Date.now();
-    if (now - lastTriggerAtRef.current < 350) return;
+    if (now - lastTriggerAtRef.current < 300) return;
     lastTriggerAtRef.current = now;
     if (scanningRef.current) void pauseScanning();
     else void startScanning();
@@ -468,11 +475,26 @@ export function SV03Audit() {
       const unsubTrig = reader.onTrigger((e) => {
         if (linkModal) return;
         const trigMode = useScannerPrefs.getState().triggerMode;
-        if (trigMode === 'hold') {
-          if (e.pressed && !scanningRef.current) void startScanning();
-          else if (!e.pressed && scanningRef.current) void pauseScanning();
-        } else {
+        if (trigMode === 'toggle') {
           if (e.pressed) toggleScanning();
+          return;
+        }
+        // Smart hold-or-tap trigger:
+        // - Quick pull & release (< 350ms) toggles Start/Pause like tapping the Start circle
+        // - Press & hold (>= 350ms) scans while held and pauses on release
+        if (e.pressed) {
+          if (scanningRef.current) {
+            startedByTriggerRef.current = false;
+            void pauseScanning();
+          } else {
+            triggerDownAtRef.current = Date.now();
+            startedByTriggerRef.current = true;
+            void startScanning();
+          }
+        } else if (startedByTriggerRef.current && scanningRef.current) {
+          const heldMs = Date.now() - triggerDownAtRef.current;
+          startedByTriggerRef.current = false;
+          if (heldMs >= 350) void pauseScanning();
         }
       });
       const unsubProb = reader.onProblem((p) => {
@@ -714,13 +736,14 @@ export function SV03Audit() {
     <View style={styles.topSection}>
       <ProgressStrip
         tone="green"
+        compact
         progress={progress}
         state={scanning ? 'scanning' : hasStarted ? 'paused' : 'ready'}
         title={`${foundCount.toLocaleString()} of ${expectedCount.toLocaleString()} found`}
         subtitle={
           hasStarted || totalReadsShown > 0
             ? `${totalReadsShown.toLocaleString()} tags read · ${formatElapsed(elapsedSec)}`
-            : 'Hold trigger or tap Start'
+            : 'Pull trigger or tap Start'
         }
         onRingPress={toggleScanning}
       />
@@ -733,6 +756,7 @@ export function SV03Audit() {
 
       <TabGrid
         columns={3}
+        layout="row"
         activeKey={activeTab}
         onSelect={(k) => {
           setActiveTab(k);
@@ -1067,8 +1091,8 @@ export function SV03Audit() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: SV.bg },
-  topSection: { gap: 8, paddingBottom: 8 },
-  listContent: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 24, gap: 6 },
+  topSection: { gap: 6, paddingBottom: 6 },
+  listContent: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 20, gap: 6 },
   nearestBtn: {
     height: 44,
     borderRadius: 12,

@@ -20,15 +20,12 @@ export type ProgressStripProps = {
   subtitle: string;
   /** Status pill text, e.g. "Scanning", "Paused", "Ready". */
   statusLabel?: string;
-  /** Tap handler for the 72 px ring button (Start / Pause / Resume). */
+  /** Tap handler for the ring button (Start / Pause / Resume). */
   onRingPress?: () => void;
   disabled?: boolean;
+  /** Compact height variant to leave more room for list rows. */
+  compact?: boolean;
 };
-
-const SIZE = 72;
-const STROKE = 7;
-const R = (SIZE - STROKE) / 2;
-const CIRC = 2 * Math.PI * R;
 
 export function ProgressStrip({
   tone,
@@ -40,10 +37,15 @@ export function ProgressStrip({
   statusLabel,
   onRingPress,
   disabled,
+  compact = false,
 }: ProgressStripProps) {
+  const size = compact ? 58 : 72;
+  const stroke = compact ? 6 : 7;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
   const clamped = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   const pct = Math.round(clamped * 100);
-  const offset = CIRC * (1 - clamped);
+  const offset = circ * (1 - clamped);
   const accent = TONE_MAP[tone];
 
   const isScanning = state === 'scanning';
@@ -61,54 +63,74 @@ export function ProgressStrip({
   const centerSub = ringLabel ?? (isScanning ? 'PAUSE' : isPaused ? 'RESUME' : isDone ? 'DONE' : 'START');
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, compact && styles.cardCompact]}>
       <Pressable
         onPress={onRingPress}
         disabled={disabled || !onRingPress}
         accessibilityRole="button"
         accessibilityLabel={`${centerSub} (${pct}%)`}
-        style={({ pressed }) => [styles.ringWrap, pressed && onRingPress ? { opacity: 0.85 } : null]}
+        style={({ pressed }) => [
+          styles.ringWrap,
+          { width: size, height: size },
+          pressed && onRingPress ? { opacity: 0.85 } : null,
+        ]}
       >
-        <Svg width={SIZE} height={SIZE} style={styles.svg}>
-          <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke="#E2E8F0" strokeWidth={STROKE} fill="none" />
+        <Svg width={size} height={size} style={styles.svg}>
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke="#E2E8F0" strokeWidth={stroke} fill="none" />
           <Circle
-            cx={SIZE / 2}
-            cy={SIZE / 2}
-            r={R}
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
             stroke={accent.main}
-            strokeWidth={STROKE}
+            strokeWidth={stroke}
             fill="none"
-            strokeDasharray={`${CIRC} ${CIRC}`}
+            strokeDasharray={`${circ} ${circ}`}
             strokeDashoffset={offset}
             strokeLinecap="round"
             rotation={-90}
-            origin={`${SIZE / 2}, ${SIZE / 2}`}
+            origin={`${size / 2}, ${size / 2}`}
           />
         </Svg>
-        <View style={[styles.ringCenter, !onRingPress && styles.ringCenterPassive]}>
+        <View
+          style={[
+            styles.ringCenter,
+            { width: size - stroke * 2 - 4, height: size - stroke * 2 - 4 },
+            !onRingPress && styles.ringCenterPassive,
+          ]}
+        >
           {isScanning ? (
             <>
-              <AppText size={16} weight={800} color={SV.ink} style={{ lineHeight: 18 }}>{pct}%</AppText>
-              <AppText size={9} weight={800} color={SV.ink} style={{ letterSpacing: 0.3 }}>{centerSub}</AppText>
+              <AppText size={compact ? 14 : 16} weight={800} color={SV.ink} style={{ lineHeight: compact ? 15 : 18 }}>{pct}%</AppText>
+              <AppText size={compact ? 8 : 9} weight={800} color={SV.ink} style={{ letterSpacing: 0.3 }}>{centerSub}</AppText>
             </>
           ) : onRingPress ? (
             <>
-              <AppText size={15} weight={800} color={SV.ink} style={{ lineHeight: 16 }}>▶</AppText>
-              <AppText size={9} weight={800} color={SV.ink} style={{ letterSpacing: 0.3, marginTop: 1 }}>{centerSub}</AppText>
+              <AppText size={compact ? 13 : 15} weight={800} color={SV.ink} style={{ lineHeight: compact ? 14 : 16 }}>▶</AppText>
+              <AppText size={compact ? 8 : 9} weight={800} color={SV.ink} style={{ letterSpacing: 0.3, marginTop: 1 }}>{centerSub}</AppText>
             </>
           ) : (
-            <AppText size={15} weight={800} color={SV.ink}>{pct}%</AppText>
+            <AppText size={compact ? 13 : 15} weight={800} color={SV.ink}>{pct}%</AppText>
           )}
         </View>
       </Pressable>
 
       <View style={styles.info}>
-        <AppText size={18} weight={800} color={SV.ink} numberOfLines={1}>{title}</AppText>
-        <AppText size={13} color={SV.muted} numberOfLines={1} style={{ marginTop: 2 }}>{subtitle}</AppText>
-        <View style={[styles.pill, { backgroundColor: statusTone.bg }]}>
-          <View style={[styles.dot, { backgroundColor: statusTone.dot }]} />
-          <AppText size={12} weight={700} color={statusTone.text}>{statusTone.label}</AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <AppText size={compact ? 16 : 18} weight={800} color={SV.ink} numberOfLines={1} style={{ flex: 1 }}>{title}</AppText>
+          {compact ? (
+            <View style={[styles.pill, { backgroundColor: statusTone.bg, marginTop: 0, paddingHorizontal: 8, paddingVertical: 2 }]}>
+              <View style={[styles.dot, { backgroundColor: statusTone.dot }]} />
+              <AppText size={11} weight={700} color={statusTone.text}>{statusTone.label}</AppText>
+            </View>
+          ) : null}
         </View>
+        <AppText size={compact ? 12 : 13} color={SV.muted} numberOfLines={1} style={{ marginTop: 2 }}>{subtitle}</AppText>
+        {!compact ? (
+          <View style={[styles.pill, { backgroundColor: statusTone.bg }]}>
+            <View style={[styles.dot, { backgroundColor: statusTone.dot }]} />
+            <AppText size={12} weight={700} color={statusTone.text}>{statusTone.label}</AppText>
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -125,16 +147,18 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 14,
   },
+  cardCompact: {
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 10,
+  },
   ringWrap: {
-    width: SIZE,
-    height: SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },
   svg: { position: 'absolute' },
   ringCenter: {
-    width: SIZE - STROKE * 2 - 4,
-    height: SIZE - STROKE * 2 - 4,
     borderRadius: 999,
     backgroundColor: SV.triggerYellow,
     alignItems: 'center',
