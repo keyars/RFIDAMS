@@ -68,7 +68,38 @@ export function SV03Audit() {
   const weakReadDbm = useSync((s) => (s.settings as { device?: { weakReadDbm?: number } } | null)?.device?.weakReadDbm ?? -65);
 
   const [sessionId, setSessionId] = useState<string | null>(route.params?.sessionId ?? null);
-  const [snap, setSnap] = useState<AuditSnapshotV2 | null>(null);
+  const [snap, setSnap] = useState<AuditSnapshotV2>(() => {
+    const exp = Number(route.params?.expectedCount ?? 0);
+    const notTag = Number(route.params?.notTaggedCount ?? 0);
+    return {
+      sessionId: route.params?.sessionId ?? '',
+      locationId: route.params?.locationId ?? '',
+      locationName: route.params?.locationName ?? 'Location',
+      locationPath: route.params?.locationPath ?? route.params?.locationId ?? '',
+      status: 'ready',
+      startedAt: Date.now(),
+      expectedCount: exp,
+      notTaggedCount: notTag,
+      totalReads: 0,
+      counts: { found: 0, missing: exp, notTagged: notTag, unknown: 0, weakUnknown: 0, misplaced: 0, weakMisplaced: 0, fromLost: 0 },
+      found: [],
+      missing: [],
+      notTagged: [],
+      unknown: [],
+      weakUnknown: [],
+      misplaced: [],
+      weakMisplaced: [],
+      fromLost: [],
+      oldTags: [],
+      pending: exp + notTag,
+      pendingByTab: { found: 0, missing: exp, not_tagged: notTag, unknown: 0, misplaced: 0, from_lost: 0 },
+      report: {
+        foundRead: 0, taggedDuringAudit: 0, missingConfirmed: 0, notTaggedSeen: 0, notTaggedNotHere: 0,
+        unknownAssigned: 0, unknownIgnored: 0, unknownWeak: 0, misplacedMoved: 0, misplacedFlagged: 0,
+        misplacedWeak: 0, fromLostMarkedFound: 0, fromLostMisplaced: 0, tagsChanged: 0,
+      },
+    };
+  });
   const [activeTab, setActiveTab] = useState<AuditTabKey>(route.params?.initialTab ?? 'found');
   const [scanning, setScanning] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
@@ -86,6 +117,7 @@ export function SV03Audit() {
   } | null>(null);
 
   const readBufferRef = useRef<TagRead[]>([]);
+  const pendingClassifyRef = useRef<TagRead[]>([]);
   const flushingRef = useRef(false);
   const tagLookupRef = useRef<Map<string, TagLookupEntry> | null>(null);
   const seenEpcsRef = useRef<Set<string>>(new Set());
@@ -140,7 +172,11 @@ export function SV03Audit() {
         void reader.clearCache?.().catch(() => {});
       }
       const [lookup] = await Promise.all([loadAuditTagLookupMap(db), refresh(id)]);
-      if (alive) tagLookupRef.current = lookup;
+      if (!alive) return;
+      tagLookupRef.current = lookup;
+      // Classify any reads that arrived during the ~30ms startup window
+      const early = pendingClassifyRef.current.splice(0);
+      if (early.length > 0) applyReadsInMemory(early);
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,6 +215,11 @@ export function SV03Audit() {
     (reads: TagRead[]) => {
       if (reads.length === 0) return;
       const lookup = tagLookupRef.current;
+      // If tagLookup is still loading (~30ms on first open), queue reads instead of dropping or misclassifying them!
+      if (!lookup) {
+        pendingClassifyRef.current.push(...reads);
+        return;
+      }
       const seen = seenEpcsRef.current;
       const freshReads: TagRead[] = [];
       for (const r of reads) {
@@ -191,7 +232,6 @@ export function SV03Audit() {
       setLiveReadPulse(seen.size);
 
       setSnap((prev) => {
-        if (!prev) return prev;
         const subtreePrefix = `${prev.locationPath}.`;
         const nextFound = [...prev.found];
         const nextMissing = [...prev.missing];
@@ -515,16 +555,14 @@ export function SV03Audit() {
     nav.navigate('SV-07', { sessionId });
   };
 
-  const initialExpected = Number(route.params?.expectedCount ?? 0);
-  const initialNotTagged = Number(route.params?.notTaggedCount ?? 0);
-  const foundCount = snap?.counts.found ?? 0;
-  const expectedCount = snap ? snap.expectedCount : initialExpected;
-  const missingCount = snap ? snap.counts.missing : initialExpected;
-  const notTaggedCount = snap ? snap.counts.notTagged : initialNotTagged;
-  const unknownCount = snap ? snap.counts.unknown + snap.counts.weakUnknown : 0;
-  const misplacedCount = snap ? snap.counts.misplaced : 0;
-  const fromLostCount = snap ? snap.counts.fromLost : 0;
-  const totalReadsShown = Math.max(snap?.totalReads ?? 0, liveReadPulse);
+  const foundCount = snap.counts.found;
+  const expectedCount = snap.expectedCount;
+  const missingCount = snap.counts.missing;
+  const notTaggedCount = snap.counts.notTagged;
+  const unknownCount = snap.counts.unknown + snap.counts.weakUnknown;
+  const misplacedCount = snap.counts.misplaced + snap.counts.weakMisplaced;
+  const fromLostCount = snap.counts.fromLost;
+  const totalReadsShown = Math.max(snap.totalReads, liveReadPulse);
   const progress = expectedCount > 0 ? foundCount / expectedCount : 0;
 
   const listData: AuditItemRow[] = snap
@@ -631,8 +669,8 @@ export function SV03Audit() {
           { key: 'found', label: 'Found', count: foundCount, tone: 'green' },
           { key: 'missing', label: 'Missing', count: missingCount, tone: 'red', pendingDot: hasStarted && (snap?.pendingByTab.missing ?? 0) > 0 },
           { key: 'not_tagged', label: 'Not tagged', count: notTaggedCount, tone: 'slate', pendingDot: hasStarted && (snap?.pendingByTab.not_tagged ?? 0) > 0 },
-          { key: 'unknown', label: 'Unknown tags', count: unknownCount, tone: 'purple', pendingDot: (snap?.pendingByTab.unknown ?? 0) > 0 },
-          { key: 'misplaced', label: 'Misplaced', count: misplacedCount, tone: 'amber', pendingDot: (snap?.pendingByTab.misplaced ?? 0) > 0 },
+          { key: 'unknown', label: 'Unknown', count: unknownCount, tone: 'purple', pendingDot: snap.pendingByTab.unknown > 0 },
+          { key: 'misplaced', label: 'Misplaced', count: misplacedCount, tone: 'amber', pendingDot: snap.pendingByTab.misplaced > 0 },
           { key: 'from_lost', label: 'From lost', count: fromLostCount, tone: 'blue', pendingDot: (snap?.pendingByTab.from_lost ?? 0) > 0 },
         ]}
       />
