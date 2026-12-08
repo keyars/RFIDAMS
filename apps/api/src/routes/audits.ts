@@ -238,6 +238,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           due_today: number;
           due_branches: number;
           in_progress: number;
+          completed_today: number;
           live: number;
           to_review: number;
           on_hold: number;
@@ -248,6 +249,10 @@ export async function registerAuditRoutes(app: FastifyInstance) {
              count(*) FILTER (WHERE t.due_date = $1::date AND t.status <> 'cancelled')::int AS due_today,
              count(DISTINCT l.branch_id) FILTER (WHERE t.due_date = $1::date AND t.status <> 'cancelled')::int AS due_branches,
              count(*) FILTER (WHERE t.status = 'in_progress')::int AS in_progress,
+             (SELECT count(*)::int FROM app.scan_sessions s JOIN app.locations sl ON sl.id = s.location_id
+               WHERE s.purpose = 'audit' AND s.status = 'approved'
+                 AND COALESCE(s.reviewed_at, s.submitted_at, s.finished_at, s.started_at)::date = $1::date
+                 AND ($2::uuid IS NULL OR sl.branch_id = $2)) AS completed_today,
              (SELECT count(*)::int FROM app.scan_sessions s JOIN app.locations sl ON sl.id = s.location_id
                WHERE s.purpose = 'audit' AND s.status IN ('scanning', 'paused') AND ($2::uuid IS NULL OR sl.branch_id = $2)) AS live,
              count(*) FILTER (WHERE t.status = 'to_review')::int AS to_review,
@@ -310,6 +315,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           dueToday: k.due_today,
           dueBranches: k.due_branches,
           inProgress: k.in_progress,
+          completedToday: k.completed_today,
           liveSessions: k.live,
           toReview: k.to_review,
           onHold: k.on_hold,
@@ -1067,6 +1073,102 @@ export async function registerAuditRoutes(app: FastifyInstance) {
   });
 
   // ---- Review queue ----
+  // ---- All audit sessions (direct ad-hoc audits + scheduled task audits, newest first) ----
+  app.get('/api/audits/sessions', { preHandler: read }, async (request) => {
+    const auth = request.auth!;
+    const qs = request.query as { branch?: string; type?: string; q?: string; page?: string; pageSize?: string };
+    const page = Math.max(1, Number(qs.page ?? 1) || 1);
+    const pageSize = Math.min(100, Math.max(10, Number(qs.pageSize ?? 25) || 25));
+    return withTenantContext(tenant(auth), async (client) => {
+      const params: unknown[] = [];
+      const p = (v: unknown) => {
+        params.push(v);
+        return `$${params.length}`;
+      };
+      const clauses = [`s.purpose = 'audit'`, `s.status <> 'abandoned'`];
+      if (isUuid(qs.branch)) clauses.push(`l.branch_id = ${p(qs.branch)}::uuid`);
+      if (qs.type === 'direct') clauses.push(`s.audit_task_id IS NULL`);
+      else if (qs.type === 'task') clauses.push(`s.audit_task_id IS NOT NULL`);
+      if (qs.q?.trim()) {
+        const like = p(`%${qs.q.trim()}%`);
+        clauses.push(`(s.session_code ILIKE ${like} OR l.name ILIKE ${like} OR b.name ILIKE ${like} OR u.full_name ILIKE ${like})`);
+      }
+      const where = clauses.join(' AND ');
+      const total = (
+        await client.query<{ n: number }>(
+          `SELECT count(*)::int AS n
+             FROM app.scan_sessions s
+             JOIN app.locations l ON l.id = s.location_id
+             JOIN app.branches b ON b.id = l.branch_id
+             LEFT JOIN app.users u ON u.id = s.started_by
+            WHERE ${where}`,
+          params,
+        )
+      ).rows[0].n;
+      const rows = (
+        await client.query<{
+          id: string;
+          session_code: string;
+          status: string;
+          audit_task_id: string | null;
+          plan_name: string | null;
+          location_id: string;
+          location_name: string;
+          location_label: string;
+          branch_name: string;
+          expected_count: number;
+          found_count: number;
+          missing_count: number;
+          misplaced_count: number;
+          unknown_count: number;
+          counter: string | null;
+          completed_at: Date | null;
+        }>(
+          `SELECT s.id, s.session_code, s.status::text AS status, s.audit_task_id,
+                  p.name AS plan_name,
+                  l.id AS location_id, l.name AS location_name, ${LOCATION_LABEL_SQL('l')} AS location_label,
+                  b.name AS branch_name,
+                  s.expected_count, s.found_count, s.missing_count, s.misplaced_count, s.unknown_count,
+                  u.full_name AS counter,
+                  COALESCE(s.reviewed_at, s.submitted_at, s.finished_at, s.started_at) AS completed_at
+             FROM app.scan_sessions s
+             JOIN app.locations l ON l.id = s.location_id
+             JOIN app.branches b ON b.id = l.branch_id
+             LEFT JOIN app.users u ON u.id = s.started_by
+             LEFT JOIN app.audit_tasks t ON t.id = s.audit_task_id
+             LEFT JOIN app.audit_plans p ON p.id = t.plan_id
+            WHERE ${where}
+            ORDER BY COALESCE(s.reviewed_at, s.submitted_at, s.finished_at, s.started_at) DESC, s.created_at DESC
+            LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+          params,
+        )
+      ).rows;
+      return {
+        total,
+        page,
+        pageSize,
+        items: rows.map((r) => ({
+          id: r.id,
+          code: r.session_code,
+          status: r.status,
+          isDirect: r.audit_task_id === null,
+          planName: r.plan_name ?? (r.audit_task_id ? 'Scheduled task' : 'Direct audit'),
+          locationId: r.location_id,
+          locationName: r.location_name,
+          locationLabel: r.location_label,
+          branchName: r.branch_name,
+          expected: r.expected_count,
+          found: r.found_count,
+          missing: r.missing_count,
+          misplaced: r.misplaced_count,
+          unknown: r.unknown_count,
+          countedBy: r.counter ?? 'Handheld user',
+          completedAt: r.completed_at,
+        })),
+      };
+    });
+  });
+
   app.get('/api/audits/review', { preHandler: read }, async (request) => {
     const auth = request.auth!;
     const { branch, overTolerance, planId } = request.query as { branch?: string; overTolerance?: string; planId?: string };

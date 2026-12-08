@@ -7,12 +7,12 @@ import { useBranch } from '../../context/BranchContext';
 import { SessionExpiredError } from '../../lib/apiClient';
 import { auditsJson, type AuditsLookups } from './auditsApi';
 import { Notice, primaryBtn, secondaryBtn } from './auditsUi';
-import { BoardView, CalendarView, PlansView, ReviewView, TodayView } from './AuditsViews';
+import { BoardView, CalendarView, PlansView, SessionsView, TodayView } from './AuditsViews';
 import { PlanModal } from './PlanModal';
 import { AssignTasksModal } from './AssignTasksModal';
 import { TaskDetailModal } from './TaskDetailModal';
 
-type AuditTab = 'today' | 'plans' | 'calendar' | 'review' | 'board';
+type AuditTab = 'sessions' | 'today' | 'plans' | 'calendar' | 'board';
 
 export function AuditsPage() {
   const { tab } = useParams<{ tab?: string }>();
@@ -22,7 +22,7 @@ export function AuditsPage() {
   const branchId = selectedBranch.id !== 'all' ? selectedBranch.id : null;
 
   const active: AuditTab = useMemo(
-    () => (tab === 'plans' || tab === 'calendar' || tab === 'review' || tab === 'board' ? tab : 'today'),
+    () => (tab === 'today' || tab === 'plans' || tab === 'calendar' || tab === 'board' ? tab : 'sessions'),
     [tab],
   );
 
@@ -30,7 +30,6 @@ export function AuditsPage() {
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
-  const [reviewCount, setReviewCount] = useState<number | null>(null);
 
   const [planModal, setPlanModal] = useState<{ open: boolean; planId: string | null }>({ open: searchParams.get('modal') === 'new-plan', planId: null });
   const [assign, setAssign] = useState<{ open: boolean; ids: string[] }>({ open: false, ids: [] });
@@ -50,12 +49,6 @@ export function AuditsPage() {
     void loadLookups();
   }, [loadLookups, refreshKey]);
 
-  useEffect(() => {
-    auditsJson<{ items: unknown[] }>(`/api/audits/review${branchId ? `?branch=${branchId}` : ''}`)
-      .then((r) => setReviewCount(r.items.length))
-      .catch(() => {});
-  }, [branchId, refreshKey]);
-
   const onChanged = useCallback((msg?: string) => {
     if (msg) setNotice(msg);
     setRefreshKey((k) => k + 1);
@@ -71,10 +64,10 @@ export function AuditsPage() {
   };
 
   const tabs: Array<{ key: AuditTab; label: string }> = [
-    { key: 'today', label: 'Today' },
+    { key: 'sessions', label: 'All Audits' },
+    { key: 'today', label: "Today's Tasks" },
     { key: 'plans', label: 'Plans' },
     { key: 'calendar', label: 'Calendar' },
-    { key: 'review', label: reviewCount === null ? 'To review' : `To review (${reviewCount})` },
     { key: 'board', label: 'Full audit board' },
   ];
 
@@ -137,7 +130,7 @@ export function AuditsPage() {
       </div>
 
       <p style={{ margin: 0, fontSize: 13, color: '#4A5A78' }}>
-        Counting happens only on the Chainway handheld. Here you plan, assign, follow progress and approve results.{' '}
+        Counting happens on the Chainway handheld and is approved automatically. Both direct audits and scheduled tasks appear below.{' '}
         <Link to="/locations" style={{ textDecoration: 'underline' }}>
           Locations
         </Link>{' '}
@@ -147,6 +140,7 @@ export function AuditsPage() {
       {lookupError && <ErrorBanner message={lookupError} onRetry={() => void loadLookups()} />}
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
 
+      {active === 'sessions' && <SessionsView {...viewProps} />}
       {active === 'today' && (
         <TodayView
           {...viewProps}
@@ -160,7 +154,6 @@ export function AuditsPage() {
       )}
       {active === 'plans' && <PlansView {...viewProps} />}
       {active === 'calendar' && <CalendarView {...viewProps} initialDay={searchParams.get('day')} />}
-      {active === 'review' && <ReviewView {...viewProps} />}
       {active === 'board' && <BoardView {...viewProps} />}
 
       <PlanModal

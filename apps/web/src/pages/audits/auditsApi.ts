@@ -19,6 +19,7 @@ export interface AuditSummary {
     dueToday: number;
     dueBranches: number;
     inProgress: number;
+    completedToday?: number;
     liveSessions: number;
     toReview: number;
     onHold: number;
@@ -64,6 +65,32 @@ export interface TasksResponse {
   page: number;
   pageSize: number;
   items: AuditTaskItem[];
+}
+
+export interface AuditSessionListItem {
+  id: string;
+  code: string;
+  status: string;
+  isDirect: boolean;
+  planName: string;
+  locationId: string;
+  locationName: string;
+  locationLabel: string;
+  branchName: string;
+  expected: number;
+  found: number;
+  missing: number;
+  misplaced: number;
+  unknown: number;
+  countedBy: string;
+  completedAt: string | null;
+}
+
+export interface AuditSessionsResponse {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: AuditSessionListItem[];
 }
 
 export interface TaskDetail {
