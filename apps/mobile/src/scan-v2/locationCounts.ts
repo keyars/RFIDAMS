@@ -262,6 +262,9 @@ export async function loadLocationsForPicker(
   }
 
   const matchesFilter = (loc: PickerLocation): boolean => {
+    // Only show leaf locations that actually hold assets (hide Branch / parent container nodes like "Abu Dhabi")
+    if (loc.hasChildren) return false;
+    if (loc.total <= 0) return false;
     if (opts.drillParentId && loc.parentId !== opts.drillParentId) return false;
     if (q) {
       const hay = `${loc.name} ${loc.code ?? ''} ${loc.parentBreadcrumb}`.toLowerCase();

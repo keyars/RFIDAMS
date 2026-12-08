@@ -82,6 +82,7 @@ export function SV03Audit() {
   } | null>(null);
 
   const readBufferRef = useRef<TagRead[]>([]);
+  const flushingRef = useRef(false);
   const sessionIdRef = useRef<string | null>(sessionId);
   sessionIdRef.current = sessionId;
   const scanningRef = useRef(scanning);
@@ -137,21 +138,26 @@ export function SV03Audit() {
     return () => clearInterval(iv);
   }, [scanning]);
 
-  // Flush buffered RFID reads to SQLite every 600ms (§7 batched writes + live count updates)
+  // Flush buffered RFID reads to SQLite every 350ms without dropping reads before sessionId is ready
   const flushReads = useCallback(async () => {
-    const batch = readBufferRef.current.splice(0);
     const id = sessionIdRef.current;
-    if (!id || batch.length === 0) return;
-    const db = await openDb();
-    const { newVisibleCount } = await recordAuditReadsBatch(db, id, batch, weakReadDbm);
-    if (newVisibleCount > 0 && scanningRef.current) {
-      setPendingNewReads((c) => c + newVisibleCount);
+    if (!id || flushingRef.current || readBufferRef.current.length === 0) return;
+    flushingRef.current = true;
+    const batch = readBufferRef.current.splice(0);
+    try {
+      const db = await openDb();
+      const { newVisibleCount } = await recordAuditReadsBatch(db, id, batch, weakReadDbm);
+      if (newVisibleCount > 0 && scanningRef.current) {
+        setPendingNewReads((c) => c + newVisibleCount);
+      }
+      await refresh(id);
+    } finally {
+      flushingRef.current = false;
     }
-    await refresh(id);
   }, [refresh, weakReadDbm]);
 
   useEffect(() => {
-    const iv = setInterval(() => { void flushReads(); }, 600);
+    const iv = setInterval(() => { void flushReads(); }, 350);
     return () => clearInterval(iv);
   }, [flushReads]);
 
@@ -380,7 +386,7 @@ export function SV03Audit() {
               { key: 'found', label: 'Found', count: foundCount, tone: 'green' },
               { key: 'missing', label: 'Missing', count: snap?.missing.length ?? 0, tone: 'red', pendingDot: hasStarted && (snap?.pendingByTab.missing ?? 0) > 0 },
               { key: 'not_tagged', label: 'Not tagged', count: snap?.notTagged.length ?? 0, tone: 'slate', pendingDot: hasStarted && (snap?.pendingByTab.not_tagged ?? 0) > 0 },
-              { key: 'unknown', label: 'Unknown tags', count: snap?.unknown.length ?? 0, tone: 'purple', pendingDot: (snap?.pendingByTab.unknown ?? 0) > 0 },
+              { key: 'unknown', label: 'Unknown tags', count: (snap?.unknown.length ?? 0) + (snap?.weakUnknown.length ?? 0), tone: 'purple', pendingDot: (snap?.pendingByTab.unknown ?? 0) > 0 },
               { key: 'misplaced', label: 'Misplaced', count: snap?.misplaced.length ?? 0, tone: 'amber', pendingDot: (snap?.pendingByTab.misplaced ?? 0) > 0 },
               { key: 'from_lost', label: 'From lost', count: snap?.fromLost.length ?? 0, tone: 'blue', pendingDot: (snap?.pendingByTab.from_lost ?? 0) > 0 },
             ]}

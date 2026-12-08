@@ -340,16 +340,6 @@ export function SV02Location() {
                     </AppText>
                   </View>
                 </Pressable>
-                {g.parentRow ? (
-                  <Pressable
-                    onPress={() => chooseRow(g.parentRow!, true)}
-                    style={[styles.chooseAllBtn, parentChosen && { backgroundColor: accentSoft }]}
-                  >
-                    <AppText size={13} weight={800} color={parentChosen ? accentText : SV.verifyBlue}>
-                      {parentChosen ? 'Chosen ✓' : 'Choose all'}
-                    </AppText>
-                  </Pressable>
-                ) : null}
               </View>
               {!isFolded ? g.items.map((loc) => renderLocationRow(loc, false)) : null}
             </View>
