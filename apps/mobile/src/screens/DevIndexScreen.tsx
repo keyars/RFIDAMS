@@ -48,6 +48,10 @@ export function DevIndexScreen() {
         {([['SC-03 · scanning, with items to decide', 'scanning', 'SC-03'], ['SC-10 · finished audit report', 'finished', 'SC-10']] as const).map(([label, stage, to]) => (
           <Pressable key={label} onPress={() => { void openExample(stage).then(() => nav.navigate(to, { sessionId: EXAMPLE_SESSION })); }} style={{ minHeight: 44, justifyContent: 'center' }}><AppText size={14}>{label}</AppText></Pressable>
         ))}
+        <AppText weight={700} style={{ marginTop: 12 }}>Scan v2 dev harnesses</AppText>
+        <Pressable onPress={() => nav.navigate('SV-DEV-READER')} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <AppText size={14}>SV-DEV-READER · Reader &amp; imager §6 harness</AppText>
+        </Pressable>
         <AppText weight={700} style={{ marginTop: 12 }}>Open a route</AppText>
         {routes.map((r) => (
           <Pressable key={r.id} onPress={() => nav.navigate(r.frame === 'tab' ? 'Main' : r.id, r.frame === 'tab' ? { screen: r.id } : undefined)} style={{ minHeight: 44, justifyContent: 'center' }}>
