@@ -252,18 +252,22 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
   // ---- assets and their tags, only for the person's task locations (and manual packages) --------------------
   app.get('/api/handheld/sync/assets', { preHandler: pre }, async (request, reply) => {
     try {
-      const q = cursorQuery.parse(request.query ?? {});
+      const q = cursorQuery.extend({ locationId: z.string().uuid().optional() }).parse(request.query ?? {});
       const cursor = readCursor(q.cursor);
       return await withCtx(request, async ({ client, auth, device, branchId }) => {
+        const where = q.locationId
+          ? `x.branch_id = $1 AND x.location_id IN (SELECT l.id FROM app.locations l, app.locations root WHERE root.id = $2 AND l.branch_id = $1 AND l.is_active AND l.path <@ root.path)`
+          : `x.branch_id = $1 AND x.location_id IN (${PACKAGE_LOCATIONS})`;
+        const params = q.locationId ? [branchId, q.locationId] : [branchId, auth.userId, device.id];
         const page = await cursorPage(client, {
           select: assetColumns(auth.permissions.includes('asset.view_financial')),
           from: 'app.assets x',
-          where: `x.branch_id = $1 AND x.location_id IN (${PACKAGE_LOCATIONS})`,
-          params: [branchId, auth.userId, device.id],
+          where,
+          params,
           removedSql: `NOT x.is_active OR x.status = 'disposed'`,
           cursor, size: sizeFor(q, ASSET_PAGE_SIZE),
         });
-        if (!cursor) {
+        if (!cursor && !q.locationId) {
           // First page of a fresh download: record what this handheld holds, so the web can show it and Sync centre can list it.
           await client.query(
             `INSERT INTO app.offline_packages (company_id, device_id, location_id, reason, asset_count, downloaded_at, created_by, updated_by)
@@ -282,18 +286,22 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
 
   app.get('/api/handheld/sync/asset-tags', { preHandler: pre }, async (request, reply) => {
     try {
-      const q = cursorQuery.parse(request.query ?? {});
+      const q = cursorQuery.extend({ locationId: z.string().uuid().optional() }).parse(request.query ?? {});
       const cursor = readCursor(q.cursor);
-      return await withCtx(request, async ({ client, auth, device, branchId }) =>
-        cursorPage(client, {
+      return await withCtx(request, async ({ client, auth, device, branchId }) => {
+        const where = q.locationId
+          ? `a.branch_id = $1 AND a.location_id IN (SELECT l.id FROM app.locations l, app.locations root WHERE root.id = $2 AND l.branch_id = $1 AND l.is_active AND l.path <@ root.path)`
+          : `a.branch_id = $1 AND a.location_id IN (${PACKAGE_LOCATIONS})`;
+        const params = q.locationId ? [branchId, q.locationId] : [branchId, auth.userId, device.id];
+        return cursorPage(client, {
           select: 'x.id, x.asset_id, x.epc, x.state::text AS state, x.tag_type_id, x.bound_at, x.method::text AS method, x.ended_at, x.label_barcode, x.label_qr, x.replaced_by_tag_id, x.replace_reason::text AS replace_reason, x.replace_note',
           from: 'app.asset_tags x JOIN app.assets a ON a.id = x.asset_id',
-          where: `a.branch_id = $1 AND a.location_id IN (${PACKAGE_LOCATIONS})`,
-          params: [branchId, auth.userId, device.id],
+          where,
+          params,
           removedSql: `x.state NOT IN ('active', 'replaced')`,
           cursor, size: sizeFor(q, ASSET_PAGE_SIZE),
-        }),
-      );
+        });
+      });
     } catch (err) {
       return fail(reply, err);
     }

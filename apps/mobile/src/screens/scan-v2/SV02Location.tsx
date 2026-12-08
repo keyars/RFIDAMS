@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenFrame } from '../../shell/ScreenFrame';
@@ -141,7 +141,8 @@ export function SV02Location() {
 
   const handleDownload = async () => {
     if (!selected || !online || offlineBusy) return;
-    await setLocationOffline(selected.id, 'add');
+    const res = await setLocationOffline(selected.id, 'add');
+    if (!res.ok) Alert.alert('Could not download', res.error);
     await reload();
   };
 
