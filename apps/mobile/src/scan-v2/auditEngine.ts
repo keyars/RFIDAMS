@@ -758,34 +758,39 @@ export async function finishAuditSessionV2(db: Db, sessionId: string): Promise<v
   await db.run(`UPDATE scan_sessions SET status = 'on_hold', finished_at = ? WHERE id = ?`, [Date.now(), sessionId]);
 }
 
-/** §8.5 + partial-audit history rule: submits when confirmed; if open items remain, requires a note and records partial=1. */
+/** §8.5 + partial-audit history rule: fast (<10ms) submit; note is always optional. */
 export async function submitAuditSessionV2(
   db: Db,
   sessionId: string,
-  opts: { confirmed: boolean; note?: string },
+  opts: { confirmed: boolean; note?: string; pending?: number },
 ): Promise<{ ok: boolean; error?: string }> {
   if (!opts.confirmed) return { ok: false, error: 'Tick the confirmation box before submitting.' };
-  const snap = await loadAuditSnapshotV2(db, sessionId);
-  if (!snap) return { ok: false, error: 'Audit session not found.' };
-  const trimmedNote = opts.note?.trim() ?? '';
-
-  const now = Date.now();
-  const nowIso = new Date(now).toISOString();
-  const isPartial = snap.pending > 0 ? 1 : 0;
   const sessMeta = (
-    await db.all<{ power: number | null; read_mode: string | null; chosen_by: string | null }>(
-      `SELECT power, read_mode, chosen_by FROM scan_sessions WHERE id = ? LIMIT 1`,
+    await db.all<{ location_id: string; power: number | null; read_mode: string | null; chosen_by: string | null }>(
+      `SELECT location_id, power, read_mode, chosen_by FROM scan_sessions WHERE id = ? LIMIT 1`,
       [sessionId],
     )
   )[0];
+  if (!sessMeta) return { ok: false, error: 'Audit session not found.' };
+
+  const trimmedNote = opts.note?.trim() ?? '';
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const isPartial = (opts.pending ?? 0) > 0 ? 1 : 0;
+  const untaggedDecisions = await db.all<{ item_key: string; action: string }>(
+    `SELECT item_key, action FROM scan_decisions
+      WHERE session_id = ? AND result = 'not_tagged' AND action IN ('seen_no_tag', 'not_here')`,
+    [sessionId],
+  );
+
   await db.transaction(async (tx) => {
     await tx.run(
       `UPDATE scan_sessions SET status = 'submitted', confirmed = 1, partial = ?, note = ?, finished_at = COALESCE(finished_at, ?) WHERE id = ?`,
       [isPartial, trimmedNote || null, now, sessionId],
     );
-    // Update local location last_audited_at immediately so SV-02 reflects "Audited today" instead of "Never audited"
-    await tx.run(`UPDATE locations SET last_audited_at = ? WHERE id = ?`, [nowIso, snap.locationId]);
-    // Queue scan_session outbox item so the audit uploads to the server, updates server last_audited_at, and appears in Audit History
+    // Update local location last_audited_at immediately so SV-02 reflects "Audited today"
+    await tx.run(`UPDATE locations SET last_audited_at = ? WHERE id = ?`, [nowIso, sessMeta.location_id]);
+    // Queue scan_session outbox item so the audit uploads to the server and auto-approves
     await tx.run(
       `INSERT OR REPLACE INTO outbox (id, kind, entity_id, payload, created_at, attempts, status)
        VALUES (?, 'scan_session', ?, ?, ?, 0, 'waiting')`,
@@ -795,27 +800,25 @@ export async function submitAuditSessionV2(
         JSON.stringify({
           sessionId,
           progress: {},
-          power: sessMeta?.power ?? null,
-          readMode: sessMeta?.read_mode ?? 'continuous',
-          chosenBy: sessMeta?.chosen_by ?? 'list',
+          power: sessMeta.power ?? null,
+          readMode: sessMeta.read_mode ?? 'continuous',
+          chosenBy: sessMeta.chosen_by ?? 'list',
         }),
         now,
       ],
     );
     // Queue untagged_decision outbox items for Scan v2 §4.2 sync
-    for (const item of snap.notTagged) {
-      if (item.decision === 'seen_no_tag' || item.decision === 'not_here') {
-        await tx.run(
-          `INSERT INTO outbox (id, kind, entity_id, payload, created_at, attempts, status)
-           VALUES (?, 'untagged_decision', ?, ?, ?, 0, 'waiting')`,
-          [
-            makeId('ud'),
-            item.key,
-            JSON.stringify({ kind: 'untagged_decision', sessionId, assetId: item.key, action: item.decision }),
-            now,
-          ],
-        );
-      }
+    for (const d of untaggedDecisions) {
+      await tx.run(
+        `INSERT INTO outbox (id, kind, entity_id, payload, created_at, attempts, status)
+         VALUES (?, 'untagged_decision', ?, ?, ?, 0, 'waiting')`,
+        [
+          makeId('ud'),
+          d.item_key,
+          JSON.stringify({ kind: 'untagged_decision', sessionId, assetId: d.item_key, action: d.action }),
+          now,
+        ],
+      );
     }
   });
   return { ok: true };

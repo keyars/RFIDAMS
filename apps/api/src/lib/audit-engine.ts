@@ -709,21 +709,8 @@ export async function applyRejection(client: PoolClient, actor: ActorContext, se
   return { reAuditTaskId };
 }
 
-/** Called after a handheld confirms the report: auto-approve if the plan allows it and missing % is within tolerance. */
+/** Called after a handheld confirms the report: auto-approve immediately so audits are live in history with no approval wait. */
 export async function maybeAutoApprove(client: PoolClient, actor: ActorContext, sessionId: string): Promise<boolean> {
-  const row = (
-    await client.query<{ requires_approval: boolean | null; tolerance_pct: string | null; expected_count: number; missing_count: number }>(
-      `SELECT p.requires_approval, p.tolerance_pct::text, s.expected_count, s.missing_count
-         FROM app.scan_sessions s
-         LEFT JOIN app.audit_tasks t ON t.id = s.audit_task_id
-         LEFT JOIN app.audit_plans p ON p.id = t.plan_id
-        WHERE s.id = $1`,
-      [sessionId],
-    )
-  ).rows[0];
-  if (!row || row.requires_approval !== false) return false;
-  const pct = row.expected_count > 0 ? (100 * row.missing_count) / row.expected_count : 0;
-  if (pct > Number(row.tolerance_pct ?? 0)) return false;
-  await applyApproval(client, actor, sessionId, { reviewerId: null, auto: true });
+  await applyApproval(client, actor, sessionId, { reviewerId: null, auto: true, comment: 'Auto-approved on submission' });
   return true;
 }
