@@ -66,8 +66,12 @@ export function ScreenFrame({ routeId, frame, title, sub, children }: Props) {
       {frame === 'tab'
         ? <AppHeader title={title} onSync={() => go('SY-01')} onBell={() => go('N-01')} onAvatar={() => go('MO-02')} onBranch={() => go('S-06')} />
         : <BackHeader title={title} sub={sub} onBack={() => (nav.canGoBack() ? nav.goBack() : go('D-01'))} />}
-      <ScannerStatusBar status={status} integrated={reader.integrated} onPanel={() => go('SD-02')} onAction={onBarAction} />
-      {banner ? <BannerView banner={banner} onAction={onBanner} /> : null}
+      {frame === 'tab' ? (
+        <>
+          <ScannerStatusBar status={status} integrated={reader.integrated} onPanel={() => go('SD-02')} onAction={onBarAction} />
+          {banner ? <BannerView banner={banner} onAction={onBanner} /> : null}
+        </>
+      ) : null}
       <View style={{ flex: 1 }}>{children}</View>
       {frame === 'tab' ? <BottomNav activeId={routeId} scannerReady={status.connected} onPick={go} /> : null}
     </View>

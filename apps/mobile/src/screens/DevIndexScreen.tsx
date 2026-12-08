@@ -48,6 +48,25 @@ export function DevIndexScreen() {
         {([['SC-03 · scanning, with items to decide', 'scanning', 'SC-03'], ['SC-10 · finished audit report', 'finished', 'SC-10']] as const).map(([label, stage, to]) => (
           <Pressable key={label} onPress={() => { void openExample(stage).then(() => nav.navigate(to, { sessionId: EXAMPLE_SESSION })); }} style={{ minHeight: 44, justifyContent: 'center' }}><AppText size={14}>{label}</AppText></Pressable>
         ))}
+        <AppText weight={700} style={{ marginTop: 12 }}>Scan v2 dev harnesses</AppText>
+        <Pressable onPress={() => nav.navigate('SV-DEV-READER')} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <AppText size={14}>SV-DEV-READER · Reader &amp; imager §6 harness</AppText>
+        </Pressable>
+        <Pressable onPress={() => nav.navigate('SV-DEV-COMPONENTS')} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <AppText size={14}>SV-DEV-COMPONENTS · Shared S3 components gallery</AppText>
+        </Pressable>
+        <Pressable onPress={() => nav.navigate('SV-01')} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <AppText size={14}>SV-01 · Scan v2 Hub</AppText>
+        </Pressable>
+        <Pressable onPress={() => nav.navigate('SV-02', { mode: 'audit' })} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <AppText size={14}>SV-02 · Choose location (Audit)</AppText>
+        </Pressable>
+        <Pressable onPress={() => nav.navigate('SV-02', { mode: 'assign' })} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <AppText size={14}>SV-02 · Choose location (Assign)</AppText>
+        </Pressable>
+        <Pressable onPress={() => nav.navigate('SV-05')} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <AppText size={14}>SV-05 · Verify an asset</AppText>
+        </Pressable>
         <AppText weight={700} style={{ marginTop: 12 }}>Open a route</AppText>
         {routes.map((r) => (
           <Pressable key={r.id} onPress={() => nav.navigate(r.frame === 'tab' ? 'Main' : r.id, r.frame === 'tab' ? { screen: r.id } : undefined)} style={{ minHeight: 44, justifyContent: 'center' }}>

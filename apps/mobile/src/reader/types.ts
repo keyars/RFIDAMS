@@ -24,9 +24,49 @@ export type ReaderDiagnostics = {
 };
 
 /** One tag from the reader, after the reader merged repeats inside its 100 ms batch. `rssi` is as the reader reports it. */
-export type TagRead = { epc: string; rssi: number | null; count: number; at: number };
+export type TagRead = {
+  epc: string;
+  rssi: number | null;
+  count: number;
+  at: number;
+  /** True when read.source === 'rfid' and rssi < weak_read_dbm (Scan v2 §6/§8). */
+  weak?: boolean;
+  source?: 'rfid' | 'barcode' | 'qr';
+};
 export type TriggerEvent = { pressed: boolean };
 export type ReaderProblem = { code: string; message: string };
+
+/** Which engine the physical trigger drives on the current Scan v2 screen (§6). */
+export type TriggerEngineMode = 'rfid-continuous' | 'rfid-nearest' | 'imager' | 'off';
+
+export type ReadNearestOptions = {
+  /** Temporary short-range power in dBm (default 12). */
+  powerDbm?: number;
+  /** Sampling window in ms (default 650). */
+  windowMs?: number;
+  /** Minimum dB gap between #1 and #2 to treat #1 as a clear winner (default 6). */
+  marginDb?: number;
+};
+
+export type ReadNearestResult = {
+  best?: TagRead;
+  candidates: TagRead[];
+  /** True when there is 1 candidate, or #1 is at least marginDb stronger than #2. */
+  clear: boolean;
+};
+
+export type ImagerScanResult = {
+  value: string;
+  symbology: 'QR' | 'CODE128' | string;
+} | null;
+
+export type LocateEvent = { epc: string; rssi: number; at: number };
+
+export type InventorySnapshot = {
+  wasReading: boolean;
+  powerDbm: number;
+  triggerMode: TriggerEngineMode;
+};
 
 export interface ReaderDriver {
   /** True when this device has a real scanner behind the driver. */
@@ -52,6 +92,23 @@ export interface ReaderDriver {
   clearCache?(): Promise<void>;
   /** Stops any scan and ensures reader mode is back on UHF RFID (SD-05). */
   resetToRfid?(): Promise<void>;
+  /** Configure the weak-read RSSI threshold in dBm (default -65, from company/profile settings). */
+  setWeakReadDbm?(dbm: number): void;
+  /** Last applied RFID power in dBm (defaults to 20 if not yet set). */
+  getPower?(): number;
+  /** Short-range single read for linking and Verify (Scan v2 §6). */
+  readNearest(opts?: ReadNearestOptions): Promise<ReadNearestResult>;
+  /** 2D imager scan returning value + symbology (Scan v2 §6). */
+  scanImager(timeoutMs?: number): Promise<ImagerScanResult>;
+  /** Sets which engine the trigger drives on the current screen (Scan v2 §6). */
+  setTriggerMode(mode: TriggerEngineMode): Promise<void>;
+  getTriggerMode(): TriggerEngineMode;
+  /** Streams RSSI updates for one specific EPC (Scan v2 §6 / SC-08). Returns unsubscribe fn. */
+  locate(epc: string, onEvent: (e: LocateEvent) => void): () => void;
+  /** Pauses continuous inventory, saves power + mode, and switches to rfid-nearest for a link sheet (§6). */
+  pauseForSheet(): Promise<InventorySnapshot>;
+  /** Restores saved power + trigger mode after closing a link sheet (leaves inventory paused for Resume). */
+  resumeFromSheet(snapshot: InventorySnapshot): Promise<void>;
   /** Tags arrive here in batches of at most one per 100 ms. */
   onTags(listener: (reads: TagRead[]) => void): () => void;
   onTrigger(listener: (e: TriggerEvent) => void): () => void;

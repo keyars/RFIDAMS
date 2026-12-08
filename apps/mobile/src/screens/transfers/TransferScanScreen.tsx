@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, FlatList, Modal, Pressable, ScrollView, TextInput, Vibration, View } from 'react-native';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { openDb } from '../../data/db/open';
 import { useDevice } from '../../device/deviceStore';
 import { reader, requireScanner } from '../../reader';
+import { useScannerPrefs } from '../../reader/settings';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { TransferScanEngine, type TransferCounts, type TransferMode } from '../../transfers/engine';
 import {
@@ -152,7 +153,7 @@ export function TransferScanScreen({ mode, routeId }: { mode: TransferMode; rout
 
   const start = useCallback(async () => {
     if (!requireScanner()) return;
-    if (!(await reader.claim(owner))) { setStrip('The scanner is busy with another screen.'); return; }
+    if (!(await reader.claim(owner))) { setStrip('Could not claim scanner. Tap Start again.'); return; }
     setStrip(null);
     offsRef.current.push(
       reader.onTags((batch) => {
@@ -162,15 +163,48 @@ export function TransferScanScreen({ mode, routeId }: { mode: TransferMode; rout
       }),
     );
     offsRef.current.push(reader.onProblem((p) => setStrip(p.message)));
+    scanningRef.current = true;
+    setScanning(true);
     try {
       await reader.startInventory();
-      scanningRef.current = true;
-      setScanning(true);
     } catch (e) {
       setStrip(e instanceof Error ? e.message : 'The scanner did not start.');
       await stopReader();
     }
   }, [handleEpcs, owner, stopReader]);
+
+  const triggerDownAtRef = useRef(0);
+  const startedByTriggerRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      void reader.claim(owner).catch(() => {});
+      const off = reader.onTrigger((e) => {
+        const trigMode = useScannerPrefs.getState().triggerMode;
+        if (trigMode === 'toggle') {
+          if (e.pressed) {
+            if (scanningRef.current) void stopReader();
+            else void start();
+          }
+          return;
+        }
+        if (e.pressed) {
+          if (scanningRef.current) {
+            startedByTriggerRef.current = false;
+            void stopReader();
+          } else {
+            triggerDownAtRef.current = Date.now();
+            startedByTriggerRef.current = true;
+            void start();
+          }
+        } else if (startedByTriggerRef.current && scanningRef.current) {
+          const heldMs = Date.now() - triggerDownAtRef.current;
+          startedByTriggerRef.current = false;
+          if (heldMs >= 350) void stopReader();
+        }
+      });
+      return () => { off(); };
+    }, [owner, start, stopReader]),
+  );
 
   const manualVerify = async (assetId: string) => {
     const eng = engineRef.current;

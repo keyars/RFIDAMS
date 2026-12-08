@@ -12,6 +12,7 @@ import {
   fmtWhen,
   PLAN_TYPE_COLORS,
   type AuditsLookups,
+  type AuditSessionsResponse,
   type AuditSummary,
   type BoardResponse,
   type CalendarResponse,
@@ -73,6 +74,169 @@ function TypeBadge({ type, label }: { type: string; label: string }) {
 }
 
 // ===========================================================================
+// All Audits (Direct ad-hoc audits + Scheduled task audits, newest first)
+// ===========================================================================
+export function SessionsView(props: ViewProps) {
+  const { branchId, refreshKey } = props;
+  const navigate = useNavigate();
+  const [page, setPage] = useState(1);
+  const [type, setType] = useState<'all' | 'direct' | 'task'>('all');
+  const [q, setQ] = useState('');
+
+  useEffect(() => setPage(1), [branchId, type, q]);
+
+  const summaryUrl = `/api/audits/summary${branchId ? `?branch=${branchId}` : ''}`;
+  const summary = useLoader<AuditSummary>(summaryUrl, [refreshKey]);
+
+  const url = useMemo(() => {
+    const qs = new URLSearchParams({ page: String(page), pageSize: '25' });
+    if (branchId) qs.set('branch', branchId);
+    if (type !== 'all') qs.set('type', type);
+    if (q.trim()) qs.set('q', q.trim());
+    return `/api/audits/sessions?${qs.toString()}`;
+  }, [branchId, page, type, q]);
+
+  const sessions = useLoader<AuditSessionsResponse>(url, [refreshKey]);
+  const k = summary.data?.kpis;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {k && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+          <KpiTile
+            label="Completed today"
+            value={(k.completedToday ?? 0).toLocaleString('en-US')}
+            sub="direct & scheduled · auto-approved"
+            color="#126B34"
+          />
+          <KpiTile
+            label="Total audits"
+            value={(sessions.data?.total ?? 0).toLocaleString('en-US')}
+            sub={type === 'direct' ? 'direct handheld audits' : type === 'task' ? 'scheduled task audits' : 'all direct & scheduled'}
+          />
+          <KpiTile
+            label="In progress"
+            value={k.liveSessions.toLocaleString('en-US')}
+            sub="live on handhelds"
+            color="#035C8F"
+          />
+          <KpiTile
+            label="Coverage · 30 days"
+            value={`${k.coveragePct}%`}
+            sub={`${k.coverageAudited} of ${k.coverageTotal} locations`}
+            onClick={() => navigate('/locations')}
+          />
+        </div>
+      )}
+
+      <section style={cardStyle} aria-label="All audits">
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+          <h2 style={h2Style}>All audits · {sessions.data ? sessions.data.total.toLocaleString('en-US') : '…'}</h2>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search location, code, auditor…"
+              style={{ ...inputStyle, minWidth: 220 }}
+            />
+            <select
+              aria-label="Filter by audit type"
+              value={type}
+              onChange={(e) => setType(e.target.value as 'all' | 'direct' | 'task')}
+              style={inputStyle}
+            >
+              <option value="all">All audits</option>
+              <option value="direct">Direct audits (no task)</option>
+              <option value="task">Scheduled tasks</option>
+            </select>
+          </div>
+        </div>
+
+        {sessions.error ? (
+          <ErrorBanner message={sessions.error} onRetry={() => void sessions.reload()} />
+        ) : !sessions.data ? (
+          <TableSkeleton rows={6} columns={7} />
+        ) : sessions.data.items.length === 0 ? (
+          <EmptyState module="audits" message="No audits recorded yet for this filter." />
+        ) : (
+          <>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 780 }}>
+                <thead>
+                  <tr>
+                    <th style={thStyle}>Audit</th>
+                    <th style={thStyle}>Location</th>
+                    <th style={thStyle}>Source</th>
+                    <th style={thStyle}>Counts</th>
+                    <th style={thStyle}>Status</th>
+                    <th style={thStyle}>Counted by</th>
+                    <th style={thStyle}>Completed</th>
+                    <th style={thStyle} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {sessions.data.items.map((r) => (
+                    <tr
+                      key={r.id}
+                      onClick={() => navigate(`/audits/sessions/${r.id}`)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <td style={{ ...tdStyle, fontWeight: 700, whiteSpace: 'nowrap' }}>{r.code}</td>
+                      <td style={tdStyle}>
+                        <div style={{ fontWeight: 600, color: '#111827' }}>{r.locationName}</div>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>{r.branchName}</div>
+                      </td>
+                      <td style={tdStyle}>
+                        <span
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            background: r.isDirect ? '#EEF4FF' : '#F1F5F9',
+                            color: r.isDirect ? '#1D4ED8' : '#334155',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {r.planName}
+                        </span>
+                      </td>
+                      <td style={{ ...tdStyle, whiteSpace: 'nowrap', fontSize: 13 }}>
+                        <strong style={{ color: '#15803D' }}>{r.found + (r.foundFromLost ?? 0)}</strong> / {r.expected} found
+                        {(r.foundFromLost ?? 0) > 0 && <span style={{ color: '#0369A1', marginLeft: 8 }}>{r.foundFromLost} from lost</span>}
+                        {r.missing > 0 && <span style={{ color: '#B91C1C', marginLeft: 8 }}>{r.missing} missing</span>}
+                        {r.misplaced > 0 && <span style={{ color: '#B45309', marginLeft: 8 }}>{r.misplaced} misplaced</span>}
+                        {r.unknown > 0 && <span style={{ color: '#6D28D9', marginLeft: 8 }}>{r.unknown} unknown</span>}
+                      </td>
+                      <td style={tdStyle}>
+                        <StatusBadge status={r.status} />
+                      </td>
+                      <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{r.countedBy}</td>
+                      <td style={{ ...tdStyle, whiteSpace: 'nowrap', color: '#475569' }}>{fmtWhen(r.completedAt)}</td>
+                      <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <Link
+                          to={`/audits/sessions/${r.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          style={linkBtn}
+                        >
+                          View report
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager page={page} pageSize={sessions.data.pageSize} total={sessions.data.total} onPage={setPage} label="Audit pages" />
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// ===========================================================================
 // Today
 // ===========================================================================
 export function TodayView(props: ViewProps & { status: string; planId: string; onFilter: (status: string, planId: string) => void }) {
@@ -120,7 +284,7 @@ export function TodayView(props: ViewProps & { status: string; planId: string; o
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }} data-testid="audit-kpis">
           <KpiTile label="Due today" value={k.dueToday.toLocaleString('en-US')} sub={`${k.dueBranches} branch${k.dueBranches === 1 ? '' : 'es'}`} onClick={() => onFilter('all', '')} />
           <KpiTile label="In progress" value={k.inProgress.toLocaleString('en-US')} sub={`${k.liveSessions} live on handhelds`} color="#126B34" onClick={() => onFilter('in_progress', '')} />
-          <KpiTile label="To review" value={k.toReview.toLocaleString('en-US')} sub={`submitted, need approval${k.onHold ? ` · ${k.onHold} on hold` : ''}`} color="#8A4B00" onClick={() => navigate('/audits/review')} />
+          <KpiTile label="Completed today" value={(k.completedToday ?? 0).toLocaleString('en-US')} sub="direct & scheduled · auto-approved" color="#126B34" onClick={() => navigate('/audits/sessions')} />
           <KpiTile
             label="Overdue"
             value={k.overdue.toLocaleString('en-US')}

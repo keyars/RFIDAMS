@@ -61,6 +61,9 @@ export function openDb(): Promise<Db> {
       rawHandle = raw;
       await raw.execAsync(`PRAGMA key = "x'${key}'"`);
       await raw.execAsync('PRAGMA journal_mode = WAL');
+      await raw.execAsync('PRAGMA synchronous = NORMAL');
+      await raw.execAsync('PRAGMA temp_store = MEMORY');
+      await raw.execAsync('PRAGMA cache_size = -8000');
       await raw.execAsync('PRAGMA busy_timeout = 5000');
       const db = wrap(raw);
       const have = (await db.all<{ user_version: number }>('PRAGMA user_version'))[0]?.user_version ?? 0;

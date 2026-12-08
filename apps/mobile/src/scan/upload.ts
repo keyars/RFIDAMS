@@ -7,7 +7,7 @@ import type { Decision } from './types';
  * is remembered in `progress`, so a connection that drops half way continues where it stopped and sends nothing twice.
  */
 export type Call = <T>(method: 'GET' | 'POST', path: string, body?: unknown) => Promise<T>;
-export type Progress = { serverId?: string; reads?: number; finished?: boolean; refs?: Record<string, string>; assets?: Record<string, string>; bound?: Record<string, boolean>; resolved?: boolean; confirmed?: boolean };
+export type Progress = { clientId?: string; serverId?: string; reads?: number; finished?: boolean; refs?: Record<string, string>; assets?: Record<string, string>; bound?: Record<string, boolean>; resolved?: boolean; confirmed?: boolean };
 export type ServerResult = { status: string; expected: number; found: number; missing: number; misplaced: number; unknown: number; foundFromLost: number; pendingDecisions: number; foundPct: number };
 type Row = { id: string; result: string; asset_id: string | null; epc: string | null; action: string; linked_asset_id: string | null };
 
@@ -26,7 +26,10 @@ export async function uploadAudit(call: Call, s: AuditSession, progress: Progres
   const step = async (patch: Partial<Progress>) => { Object.assign(p, patch); await save(p); };
 
   if (!p.serverId) {
-    const body: Record<string, unknown> = { clientSessionId: s.id, readMode: opts.readMode === 'single' ? 'single' : 'continuous', locationChosenBy: opts.chosenBy === 'search' || opts.chosenBy === 'location_tag_scan' ? opts.chosenBy : 'list', startedAt: iso(s.report().startedAt) };
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s.id);
+    const clientSessionId = isUuid ? s.id : (p.clientId ?? newRef());
+    if (!isUuid && !p.clientId) await step({ clientId: clientSessionId });
+    const body: Record<string, unknown> = { clientSessionId, readMode: opts.readMode === 'single' ? 'single' : 'continuous', locationChosenBy: opts.chosenBy === 'search' || opts.chosenBy === 'location_tag_scan' ? opts.chosenBy : 'list', startedAt: iso(s.report().startedAt) };
     if (s.taskId) body.taskId = s.taskId; else body.locationId = s.locationId;
     if (opts.powerDbm) body.powerDbm = opts.powerDbm;
     const r = await call<{ id: string }>('POST', 'audit-sessions', body);
@@ -78,8 +81,8 @@ export async function uploadAudit(call: Call, s: AuditSession, progress: Progres
   if (!p.confirmed) {
     const before = await call<ServerResult>('GET', `audit-sessions/${sid}/result`);
     if (before.status === 'on_hold') {
-      if (before.pendingDecisions > 0) throw new NeedsDecisions(before.pendingDecisions, before);
-      await call('POST', `audit-sessions/${sid}/confirm`, { note: s.note || undefined });
+      const note = s.note?.trim() || undefined;
+      await call('POST', `audit-sessions/${sid}/confirm`, { note });
     }
     await step({ confirmed: true });
   }

@@ -94,6 +94,35 @@ export const MIGRATIONS: string[][] = [
     "CREATE TABLE IF NOT EXISTS sync_conflicts (id TEXT PRIMARY KEY NOT NULL, outbox_id TEXT, kind TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, label TEXT NOT NULL, mine_json TEXT NOT NULL, server_reason TEXT NOT NULL, server_json TEXT, status TEXT NOT NULL DEFAULT 'open', resolution TEXT, created_at INTEGER NOT NULL, resolved_at INTEGER)",
     'CREATE INDEX IF NOT EXISTS ix_sync_conflicts_status ON sync_conflicts (status, created_at)',
   ],
+  // Scan v2 (S4 / §7): local columns, indexes, location_counts rollup table, and print_batches cache.
+  [
+    'ALTER TABLE assets ADD COLUMN code_suffix TEXT',
+    'ALTER TABLE assets ADD COLUMN qr_value TEXT',
+    'CREATE INDEX IF NOT EXISTS ix_assets_code_suffix ON assets (code_suffix)',
+    'CREATE INDEX IF NOT EXISTS ix_assets_qr_value ON assets (qr_value)',
+    'ALTER TABLE asset_tags ADD COLUMN label_barcode TEXT',
+    'ALTER TABLE asset_tags ADD COLUMN label_qr TEXT',
+    'ALTER TABLE asset_tags ADD COLUMN replace_reason TEXT',
+    'ALTER TABLE asset_tags ADD COLUMN replace_note TEXT',
+    'ALTER TABLE asset_tags ADD COLUMN replaced_by_tag_id TEXT',
+    'CREATE INDEX IF NOT EXISTS ix_asset_tags_label_qr ON asset_tags (label_qr)',
+    'CREATE INDEX IF NOT EXISTS ix_asset_tags_label_bc ON asset_tags (label_barcode)',
+    'ALTER TABLE locations ADD COLUMN location_tag_qr TEXT',
+    'ALTER TABLE locations ADD COLUMN has_children INTEGER NOT NULL DEFAULT 0',
+    'CREATE INDEX IF NOT EXISTS ix_locations_qr ON locations (location_tag_qr)',
+    'ALTER TABLE scan_sessions ADD COLUMN not_tagged_count INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE scan_sessions ADD COLUMN tag_method TEXT',
+    'ALTER TABLE scan_sessions ADD COLUMN print_batch_id TEXT',
+    "ALTER TABLE scan_reads ADD COLUMN source TEXT NOT NULL DEFAULT 'rfid'",
+    'ALTER TABLE scan_reads ADD COLUMN weak INTEGER NOT NULL DEFAULT 0',
+    'CREATE TABLE IF NOT EXISTS location_counts (location_id TEXT PRIMARY KEY NOT NULL, total INTEGER NOT NULL DEFAULT 0, tagged INTEGER NOT NULL DEFAULT 0, not_tagged INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)',
+    'CREATE TABLE IF NOT EXISTS print_batches (id TEXT PRIMARY KEY NOT NULL, batch_code TEXT NOT NULL, status TEXT NOT NULL, total_items INTEGER NOT NULL DEFAULT 0, applied_items INTEGER NOT NULL DEFAULT 0, created_at TEXT, data TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS print_batch_items (id TEXT PRIMARY KEY NOT NULL, print_batch_id TEXT NOT NULL, asset_id TEXT NOT NULL, epc_planned TEXT NOT NULL, label_barcode TEXT, label_qr TEXT, state TEXT NOT NULL, location_id TEXT, location_name TEXT)',
+    'CREATE INDEX IF NOT EXISTS ix_pbi_batch ON print_batch_items (print_batch_id, state)',
+    'CREATE INDEX IF NOT EXISTS ix_pbi_epc ON print_batch_items (epc_planned)',
+    'CREATE INDEX IF NOT EXISTS ix_pbi_qr ON print_batch_items (label_qr)',
+    'CREATE INDEX IF NOT EXISTS ix_pbi_bc ON print_batch_items (label_barcode)',
+  ],
 ];
 
 /** Tables whose rows come from a server stream, and the columns copied out of each server row (snake_case, as sent). */
@@ -104,13 +133,13 @@ export const TABLES = {
   'lookup-values': { table: 'lookup_values', columns: ['list_type', 'label', 'sort_order'] },
   'tag-types': { table: 'tag_types', columns: ['name'] },
   employees: { table: 'employees', columns: ['employee_code', 'full_name'] },
-  locations: { table: 'locations', columns: ['parent_id', 'path', 'name', 'expected_asset_count', 'next_audit_due', 'last_audited_at'] },
+  locations: { table: 'locations', columns: ['parent_id', 'path', 'name', 'expected_asset_count', 'next_audit_due', 'last_audited_at', 'location_tag_qr', 'has_children'] },
   assets: {
     table: 'assets',
-    columns: ['asset_code', 'name', 'category_id', 'location_id', 'status', 'current_epc', 'barcode_value', 'last_audited_at', 'missing_since', 'tag_state', 'custodian_employee_id', 'sub_category_id', 'serial_number', 'condition', 'last_seen_at', 'last_seen_location_id', 'location_path'],
+    columns: ['asset_code', 'name', 'category_id', 'location_id', 'status', 'current_epc', 'barcode_value', 'qr_value', 'code_suffix', 'last_audited_at', 'missing_since', 'tag_state', 'custodian_employee_id', 'sub_category_id', 'serial_number', 'condition', 'last_seen_at', 'last_seen_location_id', 'location_path'],
     derived: { search_text: (r) => searchText(r) },
   },
-  'asset-tags': { table: 'asset_tags', columns: ['asset_id', 'epc', 'state'] },
+  'asset-tags': { table: 'asset_tags', columns: ['asset_id', 'epc', 'state', 'label_barcode', 'label_qr', 'replace_reason', 'replace_note', 'replaced_by_tag_id'] },
   missing: { table: 'missing_cases', columns: ['asset_id', 'category_id', 'home_location_id', 'status', 'missing_since', 'recovered_at', 'book_value'] },
 } as const satisfies Record<string, TableSpec>;
 export type CursorStream = keyof typeof TABLES;

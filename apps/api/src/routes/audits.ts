@@ -238,6 +238,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           due_today: number;
           due_branches: number;
           in_progress: number;
+          completed_today: number;
           live: number;
           to_review: number;
           on_hold: number;
@@ -248,6 +249,10 @@ export async function registerAuditRoutes(app: FastifyInstance) {
              count(*) FILTER (WHERE t.due_date = $1::date AND t.status <> 'cancelled')::int AS due_today,
              count(DISTINCT l.branch_id) FILTER (WHERE t.due_date = $1::date AND t.status <> 'cancelled')::int AS due_branches,
              count(*) FILTER (WHERE t.status = 'in_progress')::int AS in_progress,
+             (SELECT count(*)::int FROM app.scan_sessions s JOIN app.locations sl ON sl.id = s.location_id
+               WHERE s.purpose = 'audit' AND s.status = 'approved'
+                 AND COALESCE(s.reviewed_at, s.submitted_at, s.finished_at, s.started_at)::date = $1::date
+                 AND ($2::uuid IS NULL OR sl.branch_id = $2)) AS completed_today,
              (SELECT count(*)::int FROM app.scan_sessions s JOIN app.locations sl ON sl.id = s.location_id
                WHERE s.purpose = 'audit' AND s.status IN ('scanning', 'paused') AND ($2::uuid IS NULL OR sl.branch_id = $2)) AS live,
              count(*) FILTER (WHERE t.status = 'to_review')::int AS to_review,
@@ -310,6 +315,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           dueToday: k.due_today,
           dueBranches: k.due_branches,
           inProgress: k.in_progress,
+          completedToday: k.completed_today,
           liveSessions: k.live,
           toReview: k.to_review,
           onHold: k.on_hold,
@@ -1067,6 +1073,104 @@ export async function registerAuditRoutes(app: FastifyInstance) {
   });
 
   // ---- Review queue ----
+  // ---- All audit sessions (direct ad-hoc audits + scheduled task audits, newest first) ----
+  app.get('/api/audits/sessions', { preHandler: read }, async (request) => {
+    const auth = request.auth!;
+    const qs = request.query as { branch?: string; type?: string; q?: string; page?: string; pageSize?: string };
+    const page = Math.max(1, Number(qs.page ?? 1) || 1);
+    const pageSize = Math.min(100, Math.max(10, Number(qs.pageSize ?? 25) || 25));
+    return withTenantContext(tenant(auth), async (client) => {
+      const params: unknown[] = [];
+      const p = (v: unknown) => {
+        params.push(v);
+        return `$${params.length}`;
+      };
+      const clauses = [`s.purpose = 'audit'`, `s.status <> 'abandoned'`];
+      if (isUuid(qs.branch)) clauses.push(`l.branch_id = ${p(qs.branch)}::uuid`);
+      if (qs.type === 'direct') clauses.push(`s.audit_task_id IS NULL`);
+      else if (qs.type === 'task') clauses.push(`s.audit_task_id IS NOT NULL`);
+      if (qs.q?.trim()) {
+        const like = p(`%${qs.q.trim()}%`);
+        clauses.push(`(s.session_code ILIKE ${like} OR l.name ILIKE ${like} OR b.name ILIKE ${like} OR u.full_name ILIKE ${like})`);
+      }
+      const where = clauses.join(' AND ');
+      const total = (
+        await client.query<{ n: number }>(
+          `SELECT count(*)::int AS n
+             FROM app.scan_sessions s
+             JOIN app.locations l ON l.id = s.location_id
+             JOIN app.branches b ON b.id = l.branch_id
+             LEFT JOIN app.users u ON u.id = s.started_by
+            WHERE ${where}`,
+          params,
+        )
+      ).rows[0].n;
+      const rows = (
+        await client.query<{
+          id: string;
+          session_code: string;
+          status: string;
+          audit_task_id: string | null;
+          plan_name: string | null;
+          location_id: string;
+          location_name: string;
+          location_label: string;
+          branch_name: string;
+          expected_count: number;
+          found_count: number;
+          found_from_lost_count: number;
+          missing_count: number;
+          misplaced_count: number;
+          unknown_count: number;
+          counter: string | null;
+          completed_at: Date | null;
+        }>(
+          `SELECT s.id, s.session_code, s.status::text AS status, s.audit_task_id,
+                  p.name AS plan_name,
+                  l.id AS location_id, l.name AS location_name, ${LOCATION_LABEL_SQL('l')} AS location_label,
+                  b.name AS branch_name,
+                  s.expected_count, s.found_count, s.found_from_lost_count, s.missing_count, s.misplaced_count, s.unknown_count,
+                  u.full_name AS counter,
+                  COALESCE(s.reviewed_at, s.submitted_at, s.finished_at, s.started_at) AS completed_at
+             FROM app.scan_sessions s
+             JOIN app.locations l ON l.id = s.location_id
+             JOIN app.branches b ON b.id = l.branch_id
+             LEFT JOIN app.users u ON u.id = s.started_by
+             LEFT JOIN app.audit_tasks t ON t.id = s.audit_task_id
+             LEFT JOIN app.audit_plans p ON p.id = t.plan_id
+            WHERE ${where}
+            ORDER BY COALESCE(s.reviewed_at, s.submitted_at, s.finished_at, s.started_at) DESC, s.created_at DESC
+            LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+          params,
+        )
+      ).rows;
+      return {
+        total,
+        page,
+        pageSize,
+        items: rows.map((r) => ({
+          id: r.id,
+          code: r.session_code,
+          status: r.status,
+          isDirect: r.audit_task_id === null,
+          planName: r.plan_name ?? (r.audit_task_id ? 'Scheduled task' : 'Direct audit'),
+          locationId: r.location_id,
+          locationName: r.location_name,
+          locationLabel: r.location_label,
+          branchName: r.branch_name,
+          expected: r.expected_count,
+          found: r.found_count,
+          foundFromLost: r.found_from_lost_count,
+          missing: r.missing_count,
+          misplaced: r.misplaced_count,
+          unknown: r.unknown_count,
+          countedBy: r.counter ?? 'Handheld user',
+          completedAt: r.completed_at,
+        })),
+      };
+    });
+  });
+
   app.get('/api/audits/review', { preHandler: read }, async (request) => {
     const auth = request.auth!;
     const { branch, overTolerance, planId } = request.query as { branch?: string; overTolerance?: string; planId?: string };
@@ -1317,6 +1421,149 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           [id],
         )
       ).rows;
+
+      // Build comprehensive Audit Activity timeline (asset history + handheld decisions + session milestones)
+      const [histRows, actionRows] = await Promise.all([
+        client.query<{
+          id: string;
+          event_type: string;
+          payload: Record<string, unknown> | null;
+          occurred_at: Date;
+          asset_id: string | null;
+          asset_code: string | null;
+          asset_name: string | null;
+          actor: string | null;
+        }>(
+          `SELECT h.id, h.event_type, h.payload, h.occurred_at, h.asset_id, a.asset_code, a.name AS asset_name, u.full_name AS actor
+             FROM app.asset_history h
+             LEFT JOIN app.assets a ON a.id = h.asset_id
+             LEFT JOIN app.users u ON u.id = h.actor_user_id
+            WHERE h.scan_session_id = $1
+            ORDER BY h.occurred_at DESC
+            LIMIT 100`,
+          [id],
+        ),
+        client.query<{
+          id: string;
+          result: string;
+          action_taken: string;
+          action_note: string | null;
+          action_at: Date | null;
+          epc: string | null;
+          asset_id: string | null;
+          asset_code: string | null;
+          asset_name: string | null;
+          actor: string | null;
+        }>(
+          `SELECT r.id, r.result::text, r.action_taken::text, r.action_note, r.action_at, r.epc,
+                  r.asset_id, a.asset_code, a.name AS asset_name, u.full_name AS actor
+             FROM app.audit_results r
+             LEFT JOIN app.assets a ON a.id = r.asset_id
+             LEFT JOIN app.users u ON u.id = r.action_by
+            WHERE r.session_id = $1 AND r.action_taken <> 'none'
+            ORDER BY r.action_at DESC NULLS LAST
+            LIMIT 200`,
+          [id],
+        ),
+      ]);
+
+      const activity: Array<{
+        id: string;
+        kind: string;
+        badge: string;
+        summary: string;
+        actor: string | null;
+        at: string | null;
+        assetId?: string | null;
+        assetCode?: string | null;
+      }> = [];
+
+      if (s.reviewed_at) {
+        activity.push({
+          id: `ms-approved`,
+          kind: 'approved',
+          badge: 'Approved',
+          summary: s.reviewer ? `Approved by ${s.reviewer}` : 'Auto-approved upon completion',
+          actor: s.reviewer ?? 'Automatic approval',
+          at: s.reviewed_at.toISOString(),
+        });
+      }
+      if (s.report_confirmed_at) {
+        activity.push({
+          id: `ms-confirmed`,
+          kind: 'confirmed',
+          badge: 'Submitted',
+          summary: `Audit report confirmed (${s.found_count + s.found_from_lost_count} of ${s.expected_count} found${s.missing_count > 0 ? `, ${s.missing_count} missing` : ''})`,
+          actor: s.confirmer ?? s.counter,
+          at: s.report_confirmed_at.toISOString(),
+        });
+      }
+      for (const h of histRows.rows) {
+        const p = h.payload ?? {};
+        const summary =
+          typeof p.summary === 'string' && p.summary
+            ? p.summary
+            : `${h.event_type.replace(/_/g, ' ')}${h.asset_code ? ` · ${h.asset_code} (${h.asset_name ?? 'Asset'})` : ''}`;
+        activity.push({
+          id: `hist-${h.id}`,
+          kind: h.event_type,
+          badge: h.event_type.replace(/_/g, ' '),
+          summary,
+          actor: h.actor ?? s.counter,
+          at: h.occurred_at.toISOString(),
+          assetId: h.asset_id,
+          assetCode: h.asset_code,
+        });
+      }
+      let ignoredUnknownCount = 0;
+      const ACTION_TEXT: Record<string, string> = {
+        confirmed_missing: 'Confirmed missing',
+        department_changed: 'Moved to this location',
+        flagged_to_return: 'Flagged to return',
+        marked_found: 'Marked found here',
+        marked_misplaced: 'Marked misplaced',
+        linked_existing_asset: 'Linked tag to asset',
+        created_new_asset: 'Created new asset',
+        reported: 'Reported unknown tag',
+      };
+      for (const a of actionRows.rows) {
+        if (a.result === 'unknown' && a.action_taken === 'ignored') {
+          ignoredUnknownCount++;
+          continue;
+        }
+        const label = ACTION_TEXT[a.action_taken] ?? a.action_taken.replace(/_/g, ' ');
+        const target = a.asset_code ? `${a.asset_code} · ${a.asset_name ?? 'Asset'}` : a.epc ?? 'Tag';
+        activity.push({
+          id: `act-${a.id}`,
+          kind: a.action_taken,
+          badge: label,
+          summary: `${target}${a.action_note ? ` — ${a.action_note}` : ''}`,
+          actor: a.actor ?? s.counter,
+          at: (a.action_at ?? s.finished_at ?? s.started_at)?.toISOString() ?? null,
+          assetId: a.asset_id,
+          assetCode: a.asset_code,
+        });
+      }
+      if (ignoredUnknownCount > 0) {
+        activity.push({
+          id: `act-ignored-unknown`,
+          kind: 'ignored',
+          badge: 'Ignored',
+          summary: `Ignored ${ignoredUnknownCount} unknown tag${ignoredUnknownCount === 1 ? '' : 's'} not belonging to any asset`,
+          actor: s.confirmer ?? s.counter,
+          at: (s.report_confirmed_at ?? s.finished_at)?.toISOString() ?? null,
+        });
+      }
+      if (s.started_at) {
+        activity.push({
+          id: `ms-started`,
+          kind: 'started',
+          badge: 'Started',
+          summary: `Started audit in ${s.location_name} on ${s.device_name}`,
+          actor: s.counter,
+          at: s.started_at.toISOString(),
+        });
+      }
       const missingPct = s.expected_count > 0 ? (100 * s.missing_count) / s.expected_count : 0;
       const tol = s.tolerance_pct !== null ? Number(s.tolerance_pct) : 1;
       const isCounter = s.started_by === auth.userId;
@@ -1368,6 +1615,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           hasSignature: !!s.signature_file_id,
         },
         review: { reviewer: s.reviewer, reviewedAt: s.reviewed_at, comment: s.review_comment },
+        activity,
         canReview: canApprovePerm && !isCounter && s.status === 'submitted',
         reviewBlockedReason: !canApprovePerm
           ? 'Your role cannot approve audits.'

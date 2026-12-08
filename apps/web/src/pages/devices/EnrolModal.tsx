@@ -13,11 +13,25 @@ interface Made {
   server?: string;
 }
 
-export function EnrolModal({ summary, defaultBranchId, onClose, onChanged }: { summary: DeviceSummary; defaultBranchId: string; onClose: () => void; onChanged: (message: string) => void }) {
+export function EnrolModal({
+  summary,
+  defaultBranchId,
+  initialDevice,
+  autoCreate = false,
+  onClose,
+  onChanged,
+}: {
+  summary: DeviceSummary;
+  defaultBranchId: string;
+  initialDevice?: { id?: string; name: string; branchId: string; profileId: string | null };
+  autoCreate?: boolean;
+  onClose: () => void;
+  onChanged: (message: string) => void;
+}) {
   const [form, setForm] = useState({
-    branchId: summary.branches.some((b) => b.id === defaultBranchId) ? defaultBranchId : summary.branches[0]?.id ?? '',
-    name: '',
-    profileId: summary.profiles[0]?.id ?? '',
+    branchId: initialDevice?.branchId ?? (summary.branches.some((b) => b.id === defaultBranchId) ? defaultBranchId : summary.branches[0]?.id ?? ''),
+    name: initialDevice?.name ?? '',
+    profileId: initialDevice?.profileId ?? summary.profiles[0]?.id ?? '',
   });
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
   const [made, setMade] = useState<Made | null>(null);
@@ -27,7 +41,24 @@ export function EnrolModal({ summary, defaultBranchId, onClose, onChanged }: { s
   const follow = useSubmit();
 
   useEffect(() => {
+    if (initialDevice?.name) {
+      if (autoCreate && form.branchId && form.profileId) {
+        void create.run(async () => {
+          const r = await api<Made>('/api/devices/enrolment-codes', 'POST', {
+            branchId: form.branchId,
+            name: initialDevice.name.trim(),
+            profileId: form.profileId,
+            forDeviceId: initialDevice.id,
+          });
+          setMade(r);
+          setNow(Date.now());
+          onChanged(`Enrolment code created for ${initialDevice.name.trim()}.`);
+        });
+      }
+      return;
+    }
     api<{ name: string }>('/api/devices/next-name?model=C72').then((r) => setForm((f) => (f.name ? f : { ...f, name: r.name }))).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Countdown, and watch for the handheld using the code

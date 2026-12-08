@@ -23,7 +23,10 @@ export function ScannerStatusBar({ status, integrated, onPanel, onAction }: Prop
   const l = look[st];
   const tempText = status.tempC !== undefined ? ` · ${Math.round(status.tempC)} °C` : '';
   const text: Record<BarState, [string, string]> = {
-    connected: ['Connected', [status.modelLabel, status.modeLabel ? `${status.modeLabel} mode` : null].filter(Boolean).join(' · ')],
+    connected: [
+      status.charging ? 'Connected · Charging' : 'Connected',
+      [status.modelLabel, status.modeLabel ? `${status.modeLabel} mode` : null].filter(Boolean).join(' · '),
+    ],
     reading: [`Reading · ${status.readingTags ?? 0} tags`, 'Release the trigger to stop'],
     batteryLow: ['Connected', 'Battery low'],
     batteryCritical: ['Charge now', 'Scanning stops when the battery is nearly empty'],
@@ -51,7 +54,7 @@ export function ScannerStatusBar({ status, integrated, onPanel, onAction }: Prop
               <Rect x={3} y={3} width={Math.max(fill, 0.5)} height={8} rx={1.5} fill={l.barColor} />
               <Rect x={21} y={4.5} width={2} height={5} rx={1} fill="#FFFFFF" />
             </Svg>
-            <AppText size={14} weight={700} color="#FFFFFF">{Math.round(pct)}%</AppText>
+            <AppText size={14} weight={700} color="#FFFFFF">{status.charging ? `⚡ ${Math.round(pct)}%` : `${Math.round(pct)}%`}</AppText>
           </View>
         ) : null}
       </Pressable>

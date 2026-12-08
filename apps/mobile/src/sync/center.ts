@@ -81,6 +81,11 @@ const KIND_LABELS: Record<string, string> = {
   tag_move: 'Move tag',
   tag_finish: 'Tag finish',
   unknown_tag: 'Unknown tag report',
+  tag_link: 'Link tag',
+  tag_link_undo: 'Undo tag link',
+  labels_applied: 'Confirm printed labels',
+  untagged_decision: 'Untagged audit decision',
+  asset_verified: 'Asset verified',
 };
 
 function bucketOf(kind: string): { key: string; label: string } {
@@ -233,11 +238,11 @@ export async function resolveConflict(
   conflictId: string,
   choice: 'keep_mine' | 'keep_server' | 'send_to_admin',
   note?: string,
-): Promise<void> {
+): Promise<{ reconflicted: boolean; reason?: string }> {
   const row = (await db.all<{
     id: string; outbox_id: string | null; kind: string; entity_type: string; entity_id: string; mine_json: string; server_reason: string;
   }>('SELECT id, outbox_id, kind, entity_type, entity_id, mine_json, server_reason FROM sync_conflicts WHERE id = ?', [conflictId]))[0];
-  if (!row) return;
+  if (!row) return { reconflicted: false };
 
   // Report resolution to server (best-effort if online)
   const d = useDevice.getState();
@@ -269,14 +274,28 @@ export async function resolveConflict(
   await db.run("UPDATE sync_conflicts SET status = 'resolved', resolution = ?, resolved_at = ? WHERE id = ?", [choice, now, conflictId]);
   if (row.outbox_id) {
     if (choice === 'keep_mine') {
-      await db.run("UPDATE outbox SET status = 'waiting', last_error = NULL WHERE id = ?", [row.outbox_id]);
-      void flushOutbox();
+      const existingOutbox = (await db.all<{ id: string }>('SELECT id FROM outbox WHERE id = ?', [row.outbox_id]))[0];
+      if (existingOutbox) {
+        await db.run("UPDATE outbox SET status = 'waiting', last_error = NULL WHERE id = ?", [row.outbox_id]);
+        // Wait for the resend to complete so SY-03 shows the real post-sync result (not a stale "Resolved")
+        await flushOutbox().catch(() => {});
+        const after = (await db.all<{ status: string; server_reason: string }>(
+          "SELECT status, server_reason FROM sync_conflicts WHERE outbox_id = ? AND status = 'open' LIMIT 1",
+          [row.outbox_id],
+        ))[0];
+        await refreshCounts(db);
+        if (after) {
+          return { reconflicted: true, reason: after.server_reason };
+        }
+        return { reconflicted: false };
+      }
     } else {
       await discardOutboxItem(db, row.outbox_id);
-      return;
+      return { reconflicted: false };
     }
   }
   await refreshCounts(db);
+  return { reconflicted: false };
 }
 
 /** Fetches offline packages from server (caching into `offline_locations`), falling back to local SQLite offline. */

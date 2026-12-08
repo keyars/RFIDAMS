@@ -51,7 +51,7 @@ export function TA06ReplaceTag() {
   };
   const tags = useTagReads('replace-tag', (epc) => { void accept(epc); }, { once: true });
 
-  const scanAsset = useTagReads('replace-find', (epc) => { void openDb().then((db) => findAssets(db, epc, 1)).then((r) => { const a = r[0]; if (!a) setMsg('That tag is not an asset on this handheld.'); else pick(a); }); }, { once: true });
+  const scanAsset = useTagReads('replace-find', (epc) => { void openDb().then((db) => findAssets(db, epc, 1)).then((r) => { const a = r[0]; if (!a) setMsg('That tag is not an asset on this handheld.'); else pick(a); }); }, { once: true, trigger: false });
   const pick = (a: AssetLite) => { if (!a.current_epc) { setMsg(`${a.asset_code} has no tag to replace. Attach a tag instead.`); return; } setAsset(a); setStep(1); setMsg(null); };
 
   const steps: Array<{ t: string; s: string }> = [

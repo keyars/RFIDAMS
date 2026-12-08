@@ -182,7 +182,7 @@ export function AuditResultPage() {
   if (error && !detail) {
     return (
       <AppShell activeModule="audits">
-        <PageHeader module="audits" breadcrumbs={[{ label: 'Audits', to: '/audits/review' }, { label: 'Result' }]} title="Audit result" hideSampleLabel />
+        <PageHeader module="audits" breadcrumbs={[{ label: 'Audits', to: '/audits/sessions' }, { label: 'Result' }]} title="Audit result" hideSampleLabel />
         <ErrorBanner message={error} onRetry={() => void loadDetail()} />
       </AppShell>
     );
@@ -203,7 +203,7 @@ export function AuditResultPage() {
     <AppShell activeModule="audits">
       <PageHeader
         module="audits"
-        breadcrumbs={[{ label: 'RFID' }, { label: 'Audits', to: '/audits/review' }, { label: d?.code ?? 'Result' }]}
+        breadcrumbs={[{ label: 'RFID' }, { label: 'Audits', to: '/audits/sessions' }, { label: d?.code ?? 'Result' }]}
         title={d ? d.locationName : 'Audit result'}
         badge={d ? <StatusBadge status={d.status} /> : undefined}
         hideSampleLabel
@@ -266,24 +266,35 @@ export function AuditResultPage() {
             <Ring pct={d.foundPct} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, flex: 1, minWidth: 0 }} data-testid="result-tiles">
               {[
-                { label: 'Expected', v: d.counts.expected, c: '#0B1B3F', bg: '#F7F9FC' },
-                { label: 'Found', v: d.counts.found + d.counts.foundFromLost, c: '#126B34', bg: '#E7F6EC' },
-                { label: 'Missing', v: d.counts.missing, c: '#A61B1B', bg: '#FDECEC' },
-                { label: 'Misplaced', v: d.counts.misplaced, c: '#8A4B00', bg: '#FFF4E0' },
-                { label: 'Unknown tags', v: d.counts.unknown, c: '#5B21B6', bg: '#F1ECFE' },
+                { label: 'Expected', v: d.counts.expected, c: '#0B1B3F', bg: '#F7F9FC', sub: null },
+                {
+                  label: 'Found',
+                  v: d.counts.found + d.counts.foundFromLost,
+                  c: '#126B34',
+                  bg: '#E7F6EC',
+                  sub: d.counts.foundFromLost > 0 ? `incl. ${d.counts.foundFromLost} from lost` : null,
+                },
+                { label: 'Missing', v: d.counts.missing, c: '#A61B1B', bg: '#FDECEC', sub: null },
+                { label: 'Misplaced', v: d.counts.misplaced, c: '#8A4B00', bg: '#FFF4E0', sub: null },
+                { label: 'Unknown tags', v: d.counts.unknown, c: '#5B21B6', bg: '#F1ECFE', sub: null },
               ].map((t) => (
                 <div key={t.label} style={{ padding: 12, borderRadius: 12, background: t.bg, display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span style={{ fontSize: 12, fontWeight: 600, color: t.c }}>{t.label}</span>
                   <span className="tabular-nums" style={{ fontFamily: HEADING_FONT, fontSize: 22, fontWeight: 800, color: '#0B1B3F' }}>
                     {t.v.toLocaleString('en-US')}
                   </span>
+                  {t.sub && <span style={{ fontSize: 11, color: '#0369A1', fontWeight: 600 }}>{t.sub}</span>}
                 </div>
               ))}
             </div>
             <div style={{ fontSize: 13, color: '#4A5A78', minWidth: 200 }}>
               <div>
-                Missing {d.missingPct}% · tolerance {d.tolerancePct}%{' '}
-                {d.overTolerance ? <strong style={{ color: '#A61B1B' }}>· needs approval</strong> : <span style={{ color: '#126B34' }}>· within tolerance</span>}
+                Missing {d.missingPct}% ·{' '}
+                {d.status === 'approved' ? (
+                  <strong style={{ color: '#126B34' }}>Auto-approved</strong>
+                ) : (
+                  <span>tolerance {d.tolerancePct}%</span>
+                )}
               </div>
               {d.missingValue !== null && <div>Value missing: {fmtAed(d.missingValue)}</div>}
               <div>
@@ -521,6 +532,68 @@ export function AuditResultPage() {
                   </div>
                 ) : (
                   <p style={{ margin: 0, fontSize: 13, color: '#6B7A95' }}>Still being counted on the handheld.</p>
+                )}
+              </section>
+              <section style={cardStyle} aria-label="Audit activity">
+                <h2 style={h2Style}>Audit activity · {d.activity?.length ?? 0}</h2>
+                {!d.activity || d.activity.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: 13, color: '#6B7A95' }}>No activity recorded yet.</p>
+                ) : (
+                  <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {d.activity.map((ev) => (
+                      <li
+                        key={ev.id}
+                        style={{
+                          borderLeft: '2px solid #CBD5E1',
+                          paddingLeft: 10,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 2,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span
+                            style={{
+                              padding: '1px 7px',
+                              borderRadius: 999,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              background:
+                                ev.kind === 'approved' || ev.kind === 'marked_found'
+                                  ? '#DCFCE7'
+                                  : ev.kind === 'confirmed_missing'
+                                    ? '#FDECEC'
+                                    : ev.kind === 'department_changed' || ev.kind === 'linked_existing_asset'
+                                      ? '#EEF4FF'
+                                      : '#F1F5F9',
+                              color:
+                                ev.kind === 'approved' || ev.kind === 'marked_found'
+                                  ? '#14532D'
+                                  : ev.kind === 'confirmed_missing'
+                                    ? '#A61B1B'
+                                    : ev.kind === 'department_changed' || ev.kind === 'linked_existing_asset'
+                                      ? '#1D4ED8'
+                                      : '#334155',
+                              textTransform: 'capitalize',
+                            }}
+                          >
+                            {ev.badge}
+                          </span>
+                          <span style={{ fontSize: 11, color: '#64748B' }}>{fmtWhen(ev.at)}</span>
+                        </div>
+                        <div style={{ fontSize: 13, color: '#0F172A' }}>
+                          {ev.assetId ? (
+                            <Link to={`/assets/${ev.assetId}`} style={{ color: '#1D4ED8', fontWeight: 600, textDecoration: 'none' }}>
+                              {ev.summary}
+                            </Link>
+                          ) : (
+                            ev.summary
+                          )}
+                        </div>
+                        {ev.actor && <div style={{ fontSize: 11, color: '#64748B' }}>by {ev.actor}</div>}
+                      </li>
+                    ))}
+                  </ol>
                 )}
               </section>
               <section style={cardStyle} aria-label="Session">

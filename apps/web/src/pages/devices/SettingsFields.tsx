@@ -40,6 +40,7 @@ export function SettingsFields({
   return (
     <div>
       {select('RFID read power', 'Lower power reads fewer tags from the next room', value.rfidPowerDbm, powers.map((p) => [p, `${p} dBm`]), (v) => set({ rfidPowerDbm: Number(v) }))}
+      {select('Weak read limit (dBm)', 'Reads weaker than this fold as far-away during Scan v2 audits', value.weakReadDbm ?? -65, [-55, -60, -65, -70, -75, -80].map((d) => [d, `${d} dBm`]), (v) => set({ weakReadDbm: Number(v) }))}
       {select('Gen2 session', SESSION_HINT[value.gen2Session] ?? '', value.gen2Session, options.gen2Session.map((s) => [s, `Session ${s}`]), (v) => set({ gen2Session: v }))}
       {select('Default scan mode', 'Users can switch in the app', value.scanMode, options.scanMode.map((s) => [s, s === 'rfid' ? 'RFID' : 'Barcode']), (v) => set({ scanMode: v }))}
       {select('Auto-lock', 'Asks for the PIN again', value.autoLockMinutes, options.autoLockMinutes.map((m) => [m, `After ${m} minute${m === 1 ? '' : 's'}`]), (v) => set({ autoLockMinutes: Number(v) }))}

@@ -14,7 +14,7 @@ interface ProfilePage {
   canEdit: boolean;
 }
 
-const FRESH: Settings = { rfidPowerDbm: 20, gen2Session: 'S1', scanMode: 'rfid', autoLockMinutes: 5, allowedBranchIds: [], offlineLimitHours: 72 };
+const FRESH: Settings = { rfidPowerDbm: 20, gen2Session: 'S1', scanMode: 'rfid', autoLockMinutes: 5, allowedBranchIds: [], offlineLimitHours: 72, weakReadDbm: -65 };
 
 export function ProfilesModal({ summary, onClose, onChanged }: { summary: DeviceSummary; onClose: () => void; onChanged: (message: string) => void }) {
   const [tick, setTick] = useState(0);

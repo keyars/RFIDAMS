@@ -7,21 +7,54 @@ export type Fetcher = (path: string, query?: Record<string, string | number | un
 const cell = (v: unknown): SqlValue => (v === undefined || v === null ? null : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'number' || typeof v === 'string' ? v : JSON.stringify(v));
 
 type Derived = Record<string, (row: Record<string, unknown>) => string | null>;
-async function putRow(tx: Db, table: string, columns: readonly string[], row: Record<string, unknown>, derived: Derived = {}) {
+
+/** Multi-row batched INSERT OR REPLACE — cuts SQLite bridge calls by 25–100×. */
+async function putRows(
+  tx: Db,
+  table: string,
+  columns: readonly string[],
+  rows: Array<Record<string, unknown>>,
+  derived: Derived = {},
+) {
+  if (rows.length === 0) return;
   const extra = Object.keys(derived);
   const cols = ['id', ...columns, ...extra, 'data'];
-  await tx.run(
-    `INSERT OR REPLACE INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
-    [String(row.id), ...columns.map((c) => cell(row[c])), ...extra.map((c) => derived[c]!(row)), JSON.stringify(row)],
-  );
+  const colCount = cols.length;
+  const colSql = cols.join(', ');
+  const rowPlaceholder = `(${cols.map(() => '?').join(', ')})`;
+  // Stay safely below SQLite's 999 bind-parameter limit per statement
+  const batchSize = Math.max(1, Math.floor(900 / colCount));
+
+  for (let i = 0; i < rows.length; i += batchSize) {
+    const chunk = rows.slice(i, i + batchSize);
+    const params: SqlValue[] = [];
+    for (const row of chunk) {
+      params.push(String(row.id));
+      for (const c of columns) params.push(cell(row[c]));
+      for (const c of extra) params.push(derived[c]!(row));
+      params.push(JSON.stringify(row));
+    }
+    const placeholders = chunk.map(() => rowPlaceholder).join(', ');
+    await tx.run(`INSERT OR REPLACE INTO ${table} (${colSql}) VALUES ${placeholders}`, params);
+  }
 }
 
-/** Applies one page: upsert changed rows, delete rows the server marked removed. */
+/** Applies one page: batched upsert of changed rows, batched delete of rows the server marked removed. */
 export async function applyPage(tx: Db, stream: CursorStream, rows: Array<Record<string, unknown>>) {
+  if (rows.length === 0) return;
   const spec = TABLES[stream] as TableSpec;
+  const toDelete: string[] = [];
+  const toUpsert: Array<Record<string, unknown>> = [];
   for (const row of rows) {
-    if (row.removed === true) await tx.run(`DELETE FROM ${spec.table} WHERE id = ?`, [String(row.id)]);
-    else await putRow(tx, spec.table, spec.columns, row, spec.derived);
+    if (row.removed === true) toDelete.push(String(row.id));
+    else toUpsert.push(row);
+  }
+  for (let i = 0; i < toDelete.length; i += 200) {
+    const chunk = toDelete.slice(i, i + 200);
+    await tx.run(`DELETE FROM ${spec.table} WHERE id IN (${chunk.map(() => '?').join(', ')})`, chunk);
+  }
+  if (toUpsert.length > 0) {
+    await putRows(tx, spec.table, spec.columns, toUpsert, spec.derived);
   }
 }
 
@@ -33,16 +66,22 @@ export type PullResult = { rows: number; pages: number; serverTime: string | nul
  * page is harmless.
  */
 export async function pullCursorStream(db: Db, fetch: Fetcher, stream: CursorStream, branchId: string, opts: { stop?: () => boolean; onPage?: (rows: number) => void } = {}): Promise<PullResult> {
-  let cursor = (await db.all<{ cursor: string | null }>('SELECT cursor FROM sync_cursors WHERE stream = ? AND branch_id = ?', [stream, branchId]))[0]?.cursor ?? undefined;
+  const existing = (await db.all<{ cursor: string | null }>('SELECT cursor FROM sync_cursors WHERE stream = ? AND branch_id = ?', [stream, branchId]))[0];
+  let cursor = existing?.cursor ?? undefined;
+  const hadCursorRow = existing !== undefined;
   let rows = 0, pages = 0, serverTime: string | null = null;
   for (;;) {
     if (opts.stop?.()) break;
     const page = await fetch(`sync/${stream}`, { branch: branchId, cursor });
-    await db.transaction(async (tx) => {
-      await applyPage(tx, stream, page.rows);
-      await tx.run('INSERT OR REPLACE INTO sync_cursors (stream, branch_id, cursor, last_pulled_at) VALUES (?, ?, ?, ?)', [stream, branchId, page.nextCursor ?? cursor ?? null, Date.now()]);
-    });
-    cursor = page.nextCursor ?? cursor;
+    const nextCursor = page.nextCursor ?? cursor ?? null;
+    // Skip disk write transaction completely when an unchanged delta returns 0 rows
+    if (page.rows.length > 0 || !hadCursorRow || nextCursor !== (cursor ?? null)) {
+      await db.transaction(async (tx) => {
+        if (page.rows.length > 0) await applyPage(tx, stream, page.rows);
+        await tx.run('INSERT OR REPLACE INTO sync_cursors (stream, branch_id, cursor, last_pulled_at) VALUES (?, ?, ?, ?)', [stream, branchId, nextCursor, Date.now()]);
+      });
+    }
+    cursor = nextCursor ?? undefined;
     rows += page.rows.length; pages += 1; serverTime = page.serverTime ?? serverTime;
     opts.onPage?.(page.rows.length);
     if (!page.hasMore) break;
@@ -66,7 +105,7 @@ export async function pullReplaceStream(db: Db, fetch: Fetcher, path: string, br
       } else {
         await tx.run(`DELETE FROM ${spec.table}`);
       }
-      for (const row of (body[k] ?? []) as Array<Record<string, unknown>>) await putRow(tx, spec.table, spec.columns, row);
+      await putRows(tx, spec.table, spec.columns, (body[k] ?? []) as Array<Record<string, unknown>>);
     }
     await tx.run('INSERT OR REPLACE INTO sync_cursors (stream, branch_id, cursor, last_pulled_at) VALUES (?, ?, NULL, ?)', [path, branchId, Date.now()]);
   });

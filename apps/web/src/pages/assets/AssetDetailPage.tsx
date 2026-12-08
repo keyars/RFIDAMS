@@ -22,6 +22,7 @@ import {
 import { AssetLabelCard } from './AssetLabelCard';
 import { AssetMaintenanceTab } from './AssetMaintenanceTab';
 import { MoreMenu } from './MoreMenu';
+import { AddCopiesModal } from './AddCopiesModal';
 import { NewDisposalModal } from '../operations/NewDisposalModal';
 import { api, type OpsOptions } from '../operations/operationsApi';
 import { ServiceModal } from '../operations/ServiceModal';
@@ -220,6 +221,7 @@ export function AssetDetailPage() {
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
 
+  const canCreate = hasPermission('edit_assets') || hasPermission('asset.create');
   const canUpdate = hasPermission('edit_assets') || hasPermission('asset.update');
   const activeTab: DetailTab =
     tab === 'financial' || tab === 'tags' || tab === 'timeline' || tab === 'maintenance' ? tab : 'overview';
@@ -231,6 +233,7 @@ export function AssetDetailPage() {
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteReason, setDeleteReason] = useState('');
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
   const [mutating, setMutating] = useState(false);
 
   // Operations started from this record
@@ -333,6 +336,11 @@ export function AssetDetailPage() {
               <Button to={`/assets/${asset.id}/tags`} variant="secondary">
                 Tag &amp; print label
               </Button>
+              {canCreate && asset.isActive && (
+                <Button variant="secondary" onClick={() => setDuplicateOpen(true)}>
+                  + Add copies
+                </Button>
+              )}
               {asset.isActive && (
                 <MoreMenu
                   items={[
@@ -758,6 +766,29 @@ export function AssetDetailPage() {
           />
         </label>
       </ModalWindow>
+
+      <AddCopiesModal
+        open={duplicateOpen}
+        source={
+          asset
+            ? {
+                id: asset.id,
+                assetCode: asset.assetCode,
+                name: asset.name,
+                locationName: asset.locationName,
+                categoryName: asset.categoryName,
+              }
+            : null
+        }
+        onClose={() => setDuplicateOpen(false)}
+        onSuccess={(res) => {
+          const codes = res.created.slice(0, 5).map((r) => r.assetCode).join(', ');
+          const extra = res.created.length > 5 ? ` +${res.created.length - 5} more` : '';
+          setToast(
+            `Added ${res.count} cop${res.count === 1 ? 'y' : 'ies'} of ${res.sourceName}: ${codes}${extra}`,
+          );
+        }}
+      />
     </AppShell>
   );
 }

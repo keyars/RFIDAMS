@@ -46,7 +46,7 @@ const startSchema = z.object({
   clientSessionId: z.string().uuid(),
   powerDbm: z.number().int().min(5).max(30).optional(),
   readMode: z.enum(['continuous', 'single']).optional().default('continuous'),
-  locationChosenBy: z.enum(['list', 'search', 'location_tag_scan']).optional().default('list'),
+  locationChosenBy: z.enum(['list', 'search', 'location_tag_scan', 'qr_scan']).optional().default('list'),
   appVersion: z.string().max(40).optional(),
   /** When the counter really began, for an audit uploaded later from a handheld that was offline. */
   startedAt: z.string().datetime({ offset: true }).optional(),
@@ -75,7 +75,7 @@ const resolveSchema = z.object({
     .array(
       z.object({
         resultId: z.string().uuid(),
-        action: z.enum(['confirmed_missing', 'linked_existing_asset', 'created_new_asset', 'marked_found', 'marked_misplaced', 'department_changed', 'flagged_to_return', 'reported', 'ignored']),
+        action: z.enum(['confirmed_missing', 'linked_existing_asset', 'created_new_asset', 'marked_found', 'marked_misplaced', 'department_changed', 'flagged_to_return', 'reported', 'ignored', 'tag_assigned', 'tag_changed', 'seen_no_tag', 'not_here']),
         linkedAssetId: z.string().uuid().optional(),
         actionLocationId: z.string().uuid().optional(),
         note: z.string().trim().max(500).optional(),
@@ -85,8 +85,8 @@ const resolveSchema = z.object({
     .optional(),
   bulk: z
     .object({
-      result: z.enum(['missing', 'unknown', 'misplaced', 'found_from_lost']),
-      action: z.enum(['confirmed_missing', 'marked_found', 'marked_misplaced', 'department_changed', 'flagged_to_return', 'reported', 'ignored']),
+      result: z.enum(['missing', 'unknown', 'misplaced', 'found_from_lost', 'not_tagged']),
+      action: z.enum(['confirmed_missing', 'marked_found', 'marked_misplaced', 'department_changed', 'flagged_to_return', 'reported', 'ignored', 'seen_no_tag', 'not_here']),
     })
     .optional(),
 });
@@ -565,14 +565,19 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
         const device = await requireDevice(client, auth, request);
         const s = await loadSession(client, id, auth.userId);
         if (s.status !== 'on_hold') throw new HttpError(409, `Session is ${s.status}; only an on-hold final report can be confirmed.`);
-        if (s.pending_action_count > 0) {
-          throw new HttpError(409, `${s.pending_action_count} item(s) still need a decision before the report can be confirmed.`);
-        }
+        const cleanNote = body.note?.trim() || null;
+        // Default any undecided unknown tags to 'ignored' so far-away/stray reads never block audit submission
+        await client.query(
+          `UPDATE app.audit_results
+              SET action_taken = 'ignored', updated_by = $2
+            WHERE session_id = $1 AND result = 'unknown' AND action_taken = 'none'`,
+          [id, auth.userId],
+        );
         await client.query(
           `UPDATE app.scan_sessions
               SET status = 'submitted', submitted_at = now(), report_confirmed_by = $2, report_confirmed_at = now(), counter_note = $3
             WHERE id = $1`,
-          [id, auth.userId, body.note?.trim() || null],
+          [id, auth.userId, cleanNote],
         );
         if (s.audit_task_id) {
           await client.query(`UPDATE app.audit_tasks SET status = 'to_review', submitted_at = now() WHERE id = $1`, [s.audit_task_id]);

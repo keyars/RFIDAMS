@@ -19,6 +19,7 @@ export interface AuditSummary {
     dueToday: number;
     dueBranches: number;
     inProgress: number;
+    completedToday?: number;
     liveSessions: number;
     toReview: number;
     onHold: number;
@@ -64,6 +65,33 @@ export interface TasksResponse {
   page: number;
   pageSize: number;
   items: AuditTaskItem[];
+}
+
+export interface AuditSessionListItem {
+  id: string;
+  code: string;
+  status: string;
+  isDirect: boolean;
+  planName: string;
+  locationId: string;
+  locationName: string;
+  locationLabel: string;
+  branchName: string;
+  expected: number;
+  found: number;
+  foundFromLost: number;
+  missing: number;
+  misplaced: number;
+  unknown: number;
+  countedBy: string;
+  completedAt: string | null;
+}
+
+export interface AuditSessionsResponse {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: AuditSessionListItem[];
 }
 
 export interface TaskDetail {
@@ -157,6 +185,7 @@ export interface ReviewItem {
   planName: string | null;
   expected: number;
   found: number;
+  foundFromLost: number;
   missing: number;
   misplaced: number;
   unknown: number;
@@ -229,6 +258,16 @@ export interface SessionDetail {
     hasSignature: boolean;
   };
   review: { reviewer: string | null; reviewedAt: string | null; comment: string | null };
+  activity?: Array<{
+    id: string;
+    kind: string;
+    badge: string;
+    summary: string;
+    actor: string | null;
+    at: string | null;
+    assetId?: string | null;
+    assetCode?: string | null;
+  }>;
   canReview: boolean;
   reviewBlockedReason: string | null;
 }

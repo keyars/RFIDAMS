@@ -75,8 +75,14 @@ export function SY03Conflicts() {
           void (async () => {
             try {
               const db = await openDb();
-              await resolveConflict(db, cf.id, choice, notes[cf.id]);
+              const res = await resolveConflict(db, cf.id, choice, notes[cf.id]);
               await load();
+              if (res.reconflicted) {
+                Alert.alert(
+                  'Still conflicted on server',
+                  `${res.reason || 'The server rejected this change again.'}\n\nChoose "Keep server" or "Send to admin" to clear this conflict.`,
+                );
+              }
             } finally {
               setBusyId(null);
             }

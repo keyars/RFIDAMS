@@ -22,6 +22,7 @@ export const OP_KINDS = ['asset_move', 'checkout', 'checkin', 'tag_replace', 'si
 export type OpKind = (typeof OP_KINDS)[number];
 export const TAG_KINDS = ['tag_job_create', 'tag_bind', 'tag_skip', 'tag_problem', 'tag_reset', 'tag_move', 'tag_finish'] as const;
 export type TagOutboxKind = (typeof TAG_KINDS)[number];
+export const SCAN_V2_KINDS = ['tag_link', 'tag_replace', 'tag_link_undo', 'tag_move', 'labels_applied', 'untagged_decision', 'asset_verified'] as const;
 export type TagOutboxPayload = {
   runId: string;
   assetId?: string;
@@ -71,8 +72,15 @@ export async function cancelOutboxItem(db: Db, id: string): Promise<boolean> {
   return true;
 }
 
-/** Errors that will not get better by trying again (the server understood and said no). */
-const final = (e: unknown) => e instanceof NeedsDecisions || e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && e.status !== 401;
+/** Errors that are transient network/server/auth issues where pausing the queue makes sense. */
+const isTransientNetworkError = (e: unknown) =>
+  e instanceof ApiError && (e.network || e.status === 401 || e.status === 408 || e.status === 429 || e.status >= 500);
+
+/** Errors that will not get better by trying again (server rejected 4xx, NeedsDecisions, or local payload/code error). */
+const final = (e: unknown) =>
+  e instanceof NeedsDecisions ||
+  (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && e.status !== 401) ||
+  !isTransientNetworkError(e);
 
 let flushing: Promise<void> | null = null;
 /** Sends what is waiting, oldest first. Stops at the first connection problem. Safe to call at any time. */
@@ -86,6 +94,7 @@ export function flushOutbox(): Promise<void> {
     const rows = await db.all<OutboxRow>("SELECT * FROM outbox WHERE status IN ('waiting', 'sending') ORDER BY created_at");
     for (const row of rows) {
       await db.run("UPDATE outbox SET status = 'sending', attempts = attempts + 1 WHERE id = ?", [row.id]);
+      let parsedRaw: Record<string, unknown> | null = null;
       try {
         if (row.kind === 'issue_report') {
           const p = JSON.parse(row.payload) as IssuePayload;
@@ -110,14 +119,31 @@ export function flushOutbox(): Promise<void> {
             throw e;
           }
         }
-        if ((OP_KINDS as readonly string[]).includes(row.kind)) {
+        parsedRaw = (() => { try { return JSON.parse(row.payload) as Record<string, unknown>; } catch { return null; } })();
+        if ((SCAN_V2_KINDS as readonly string[]).includes(row.kind) && parsedRaw && typeof parsedRaw.path !== 'string') {
+          const clientBatchId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.id) ? row.id : newId();
+          const res = await call<{ applied: number; conflicts: number; results?: Array<{ status: string; reason?: string }> }>('POST', 'sync/batches', {
+            clientBatchId,
+            items: [parsedRaw],
+          });
+          if (res.conflicts > 0) {
+            const reason = res.results?.[0]?.reason ?? 'Conflict detected on server.';
+            await db.run("UPDATE outbox SET status = 'failed', last_error = ? WHERE id = ?", [reason, row.id]);
+            await db.run(
+              `INSERT OR REPLACE INTO sync_conflicts (id, outbox_id, kind, entity_type, entity_id, label, mine_json, server_reason, status, created_at)
+               VALUES (?, ?, ?, 'asset', ?, ?, ?, ?, 'open', ?)`,
+              [`cf-${row.id}`, row.id, row.kind, row.entity_id ?? row.id, row.kind.replace(/_/g, ' '), row.payload, reason, Date.now()],
+            );
+            await refreshCounts(db);
+            continue;
+          }
+        } else if ((OP_KINDS as readonly string[]).includes(row.kind)) {
           const p = JSON.parse(row.payload) as OpPayload;
           const body = p.body && typeof p.body === 'object' && !Array.isArray(p.body)
             ? { ...(p.body as Record<string, unknown>), clientOpId: (p.body as Record<string, unknown>).clientOpId ?? row.id }
             : p.body;
           await call('POST', p.path, body);
-        }
-        if ((TAG_KINDS as readonly string[]).includes(row.kind)) {
+        } else if ((TAG_KINDS as readonly string[]).includes(row.kind)) {
           const p = JSON.parse(row.payload) as TagOutboxPayload;
           const body = row.kind === 'tag_job_create' ? p.body : { ...p.body, clientOpId: row.id };
           const res = await call<{ job?: { id?: string } }>('POST', p.path, body);
@@ -151,7 +177,7 @@ export function flushOutbox(): Promise<void> {
           }
           // The server said no: put the phone back as it was, so it never shows something that did not happen
           if ((OP_KINDS as readonly string[]).includes(row.kind)) { try { const p = JSON.parse(row.payload) as OpPayload; if (p.snap) await restore(db, p.snap); } catch { /* keep the failed row for the person to read */ } }
-          if ((TAG_KINDS as readonly string[]).includes(row.kind)) {
+          if ((TAG_KINDS as readonly string[]).includes(row.kind) && typeof parsedRaw?.path === 'string') {
             try {
               const p = JSON.parse(row.payload) as TagOutboxPayload;
               if (p.snap) await restore(db, p.snap);
@@ -164,6 +190,9 @@ export function flushOutbox(): Promise<void> {
               }
             } catch { /* keep the failed row for the person to read */ }
           }
+          await refreshCounts(db);
+          // Do NOT break: let all remaining queued items continue syncing!
+          continue;
         }
         else { await db.run("UPDATE outbox SET status = 'waiting', last_error = ? WHERE id = ?", [message, row.id]); await refreshCounts(db); break; }
       }

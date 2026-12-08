@@ -35,6 +35,7 @@ const codeSchema = z.object({
   branchId: uuid,
   name: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ._-]{1,39}$/, 'Use 2 to 40 letters, numbers, spaces or - . _ for the name.'),
   profileId: uuid,
+  forDeviceId: uuid.optional(),
 });
 const settingsShape = z.object({
   rfidPowerDbm: z.number().int().min(5).max(30),
@@ -43,6 +44,7 @@ const settingsShape = z.object({
   autoLockMinutes: z.number().int().refine((v) => SETTING_OPTIONS.autoLockMinutes.includes(v), 'Choose an auto-lock time from the list.'),
   allowedBranchIds: z.array(uuid).max(50),
   offlineLimitHours: z.number().int().refine((v) => SETTING_OPTIONS.offlineLimitHours.includes(v), 'Choose an offline limit from the list.'),
+  weakReadDbm: z.number().int().min(-100).max(-30).optional().default(-65),
 });
 const settingsSchema = z.object({ settings: settingsShape.nullable(), version: z.number().int() });
 const profileSchema = settingsShape.omit({ scanMode: true }).extend({ name: z.string().trim().min(2).max(60), scanMode: z.enum(SETTING_OPTIONS.scanMode) });
@@ -378,9 +380,34 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
     return run(request, async (client, auth) => {
       const r = await loadDevice(client, auth, id, true);
       requireState(r.status === 'disabled', 'Only a disabled handheld can be enabled.');
-      requireState(!r.wipe_requested_at, 'A wipe is waiting for this handheld. Withdraw it first.');
-      await client.query(`UPDATE app.devices SET status = 'active', disabled_reason = NULL, updated_by = $2 WHERE id = $1`, [id, auth.userId]);
+      await client.query(
+        `UPDATE app.devices
+            SET status = 'active', disabled_reason = NULL, wipe_requested_at = NULL, wipe_approved_at = NULL, updated_by = $2
+          WHERE id = $1`,
+        [id, auth.userId],
+      );
+      await client.query(`DELETE FROM app.approvals WHERE entity_type = 'device_wipe' AND entity_id = $1`, [id]);
       await logDevice(client, who(auth, request), 'enabled', `${r.name} enabled again`, { id, branchId: r.branch_id });
+      return { ok: true };
+    });
+  });
+
+  app.post('/api/devices/:id/remove', manage, async (request) => {
+    const id = idParam(request.params);
+    const reason = String((request.body as { reason?: string } | undefined)?.reason ?? '').trim() || 'Removed by admin';
+    return run(request, async (client, auth) => {
+      const r = await loadDevice(client, auth, id, true);
+      requireState(r.status !== 'wiped', 'This handheld is already removed.');
+      await client.query(
+        `UPDATE app.devices
+            SET status = 'wiped', wiped_at = now(), disabled_reason = $2, current_user_id = NULL,
+                wipe_requested_at = NULL, wipe_approved_at = NULL, updated_by = $3
+          WHERE id = $1`,
+        [id, reason, auth.userId],
+      );
+      await endHandheldSessions(client, id, 'Handheld removed');
+      await client.query(`DELETE FROM app.approvals WHERE entity_type = 'device_wipe' AND entity_id = $1`, [id]);
+      await logDevice(client, who(auth, request), 'wiped', `${r.name} removed (${reason})`, { id, branchId: r.branch_id });
       return { ok: true };
     });
   });
@@ -489,10 +516,21 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
       requireBranch(auth, b.branchId);
       await branchNames(client, [b.branchId]);
       await requireProfile(client, b.profileId);
-      if ((await client.query(`SELECT 1 FROM app.devices WHERE name = $1 AND status <> 'wiped'`, [b.name])).rowCount) throw new AuditHttpError(409, 'A handheld already has that name.');
-      if ((await client.query(`SELECT 1 FROM app.device_enrolment_codes WHERE device_name = $1 AND status = 'active' AND expires_at > now()`, [b.name])).rowCount) {
-        throw new AuditHttpError(409, 'There is already a live code for that name. Cancel it first.');
+      if (
+        (
+          await client.query(
+            `SELECT 1 FROM app.devices WHERE name = $1 AND status NOT IN ('wiped', 'disabled') AND ($2::uuid IS NULL OR id <> $2::uuid)`,
+            [b.name, b.forDeviceId ?? null],
+          )
+        ).rowCount
+      ) {
+        throw new AuditHttpError(409, 'An active handheld already has that name.');
       }
+      // Replace any previous live code for the same name so re-generating a QR / one-time code always works cleanly
+      await client.query(
+        `UPDATE app.device_enrolment_codes SET status = 'cancelled', updated_by = $2 WHERE device_name = $1 AND status = 'active'`,
+        [b.name, auth.userId],
+      );
       let code = newEnrolCode();
       while ((await client.query(`SELECT 1 FROM app.device_enrolment_codes WHERE code_hash = $1`, [sha256Hex(normalizeEnrolCode(code))])).rowCount) code = newEnrolCode();
       const row = (
@@ -583,11 +621,11 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
       companyWide(auth);
       await branchNames(client, b.allowedBranchIds);
       if ((await client.query(`SELECT 1 FROM app.device_profiles WHERE lower(name) = lower($1) AND id IS DISTINCT FROM $2`, [b.name, id])).rowCount) throw new AuditHttpError(409, 'A profile with that name exists.');
-      const v = [b.name, b.rfidPowerDbm, b.gen2Session, b.scanMode, b.autoLockMinutes, b.allowedBranchIds, b.offlineLimitHours, auth.userId];
+      const v = [b.name, b.rfidPowerDbm, b.gen2Session, b.scanMode, b.autoLockMinutes, b.allowedBranchIds, b.offlineLimitHours, b.weakReadDbm ?? -65, auth.userId];
       let saved = id;
       if (id) {
         const r = await client.query(
-          `UPDATE app.device_profiles SET name = $1, rfid_power_dbm = $2, gen2_session = $3, default_scan_mode = $4, auto_lock_minutes = $5, allowed_branch_ids = $6, offline_limit_hours = $7, updated_by = $8 WHERE id = $9 AND is_active`,
+          `UPDATE app.device_profiles SET name = $1, rfid_power_dbm = $2, gen2_session = $3, default_scan_mode = $4, auto_lock_minutes = $5, allowed_branch_ids = $6, offline_limit_hours = $7, weak_read_dbm = $8, updated_by = $9 WHERE id = $10 AND is_active`,
           [...v, id],
         );
         if (!r.rowCount) throw new AuditHttpError(404, 'Profile not found.');
@@ -595,8 +633,8 @@ export async function registerDeviceRoutes(app: FastifyInstance) {
       } else {
         saved = (
           await client.query<{ id: string }>(
-            `INSERT INTO app.device_profiles (company_id, name, rfid_power_dbm, gen2_session, default_scan_mode, auto_lock_minutes, allowed_branch_ids, offline_limit_hours, created_by, updated_by)
-             VALUES (app.current_company_id(), $1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING id`,
+            `INSERT INTO app.device_profiles (company_id, name, rfid_power_dbm, gen2_session, default_scan_mode, auto_lock_minutes, allowed_branch_ids, offline_limit_hours, weak_read_dbm, created_by, updated_by)
+             VALUES (app.current_company_id(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $9) RETURNING id`,
             v,
           )
         ).rows[0].id;

@@ -39,6 +39,7 @@ import { registerHandheldBranchRoutes } from './routes/handheld-branches.js';
 import { registerHandheldSyncRoutes } from './routes/handheld-sync.js';
 import { registerHandheldInventoryRoutes } from './routes/handheld-inventory.js';
 import { registerHandheldScanRoutes } from './routes/handheld-scan.js';
+import { registerHandheldScanV2Routes } from './routes/handheld-scan-v2.js';
 import { registerHandheldDashboardRoutes } from './routes/handheld-dashboard.js';
 import { registerUserRoutes } from './routes/users.js';
 import { registerRoleRoutes } from './routes/roles.js';
@@ -127,6 +128,7 @@ export async function buildApp() {
   await registerHandheldSyncRoutes(app);
   await registerHandheldInventoryRoutes(app);
   await registerHandheldScanRoutes(app);
+  await registerHandheldScanV2Routes(app);
   await registerHandheldDashboardRoutes(app);
   await registerUserRoutes(app);
   await registerRoleRoutes(app);

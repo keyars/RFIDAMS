@@ -1,4 +1,17 @@
-import type { ReaderDiagnostics, ReaderDriver, ReaderProblem, ReaderStatus, TagRead, TriggerEvent } from './types';
+import type {
+  ImagerScanResult,
+  InventorySnapshot,
+  LocateEvent,
+  ReaderDiagnostics,
+  ReaderDriver,
+  ReaderProblem,
+  ReaderStatus,
+  ReadNearestOptions,
+  ReadNearestResult,
+  TagRead,
+  TriggerEngineMode,
+  TriggerEvent,
+} from './types';
 
 /**
  * The Chainway C72 / C66 behind the contract. It talks to the native module `RfidHalModule`, which batches tags every 100 ms
@@ -34,6 +47,12 @@ export function parseRssi(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Infers symbology when the native driver only sends raw decoded text. */
+export function guessSymbology(raw: string): 'QR' | 'CODE128' {
+  if (/^(https?:|LOC:|ASSET:|TAG:|\{)/i.test(raw) || raw.includes('|') || raw.includes('\n')) return 'QR';
+  return 'CODE128';
+}
+
 export class ChainwayReader implements ReaderDriver {
   readonly integrated = true;
   private st: ReaderStatus = { connected: false, rfidReady: false, batteryPct: null, charging: false };
@@ -46,8 +65,10 @@ export class ChainwayReader implements ReaderDriver {
   private subs: Array<{ remove(): void }>;
   private opened = false;
   private readerMode: 'RFID' | 'BARCODE_QR' = 'RFID';
+  private triggerMode: TriggerEngineMode = 'off';
   private powerDbm: number | null = null;
-  private barcodeWaiter: ((value: string | null) => void) | null = null;
+  private weakReadDbm = -65;
+  private barcodeWaiter: ((value: ImagerScanResult) => void) | null = null;
   private batteryTimer: ReturnType<typeof setInterval> | null = null;
   /** Strongest-first tags of the current run: used for the live count shown by the status bar. */
   private seen = new Set<string>();
@@ -64,9 +85,14 @@ export class ChainwayReader implements ReaderDriver {
         this.patch({ readingTags: p?.scanning ? this.seen.size : undefined, overheated: p?.state === 'OVERHEATED' });
       }),
       events.addListener('hardware_gun_trigger', (p: { action?: string }) => { const e = { pressed: p?.action === 'DOWN' }; this.triggerFns.forEach((f) => f(e)); }),
-      events.addListener('barcode_read', (p: { data?: string }) => {
+      events.addListener('barcode_read', (p: { data?: string; symbology?: string; barcodeType?: string }) => {
         const val = typeof p?.data === 'string' && p.data.trim() ? p.data.trim() : null;
-        if (val && this.barcodeWaiter) { const fn = this.barcodeWaiter; this.barcodeWaiter = null; fn(val); }
+        if (val && this.barcodeWaiter) {
+          const fn = this.barcodeWaiter;
+          this.barcodeWaiter = null;
+          const symbology = (p?.symbology || p?.barcodeType || guessSymbology(val)).toUpperCase();
+          fn({ value: val, symbology });
+        }
       }),
       events.addListener('optical_scan_result', (p: { outcome?: string }) => {
         if (p?.outcome === 'TIMEOUT' && this.barcodeWaiter) { const fn = this.barcodeWaiter; this.barcodeWaiter = null; fn(null); }
@@ -97,7 +123,15 @@ export class ChainwayReader implements ReaderDriver {
     for (const r of b?.reads ?? []) {
       if (typeof r?.epc !== 'string' || !r.epc) continue;
       this.seen.add(r.epc);
-      reads.push({ epc: r.epc, rssi: parseRssi(r.rssi), count: Math.max(1, Math.floor(r.count ?? 1)), at: typeof r.timestamp === 'number' ? r.timestamp : this.now() });
+      const rssi = parseRssi(r.rssi);
+      reads.push({
+        epc: r.epc,
+        rssi,
+        count: Math.max(1, Math.floor(r.count ?? 1)),
+        at: typeof r.timestamp === 'number' ? r.timestamp : this.now(),
+        source: 'rfid',
+        weak: rssi !== null && rssi < this.weakReadDbm,
+      });
     }
     if (!reads.length) return;
     this.patch({ readingTags: this.seen.size });
@@ -137,7 +171,16 @@ export class ChainwayReader implements ReaderDriver {
   }
 
   async claim(owner: string): Promise<boolean> {
-    if (this.owner && this.owner !== owner) return false;
+    if (this.owner && this.owner !== owner) {
+      // Seamless foreground handoff: stop any prior screen's inventory and release it so the active screen never hits "busy with another screen"
+      const prevOwner = this.owner;
+      this.reading = false;
+      this.seen.clear();
+      this.patch({ readingTags: undefined });
+      try { await this.native.stopInventory(); } catch { /* ignore */ }
+      try { await this.native.revokeWorkflow(prevOwner); } catch { /* ignore */ }
+      this.owner = null;
+    }
     try {
       if (!this.opened) await this.reconnect();
       await this.native.claimWorkflow(owner);
@@ -165,24 +208,35 @@ export class ChainwayReader implements ReaderDriver {
   }
 
   async scanBarcode(timeoutMs: number): Promise<string | null> {
+    const res = await this.scanImager(timeoutMs);
+    return res ? res.value : null;
+  }
+
+  async scanImager(timeoutMs = 8000): Promise<ImagerScanResult> {
     if (!this.owner) throw new Error('The scanner is not claimed by a screen.');
     if (this.native.scanBarcode) {
-      try { const v = await this.native.scanBarcode(timeoutMs); return typeof v === 'string' && v.trim() ? v.trim() : null; } catch { return null; }
+      try {
+        const v = await this.native.scanBarcode(timeoutMs);
+        const trimmed = typeof v === 'string' && v.trim() ? v.trim() : null;
+        return trimmed ? { value: trimmed, symbology: guessSymbology(trimmed) } : null;
+      } catch {
+        return null;
+      }
     }
     if (!this.native.setReaderMode || !this.native.requestScanAction) return null;
     try {
       await this.native.setReaderMode('BARCODE_QR');
       this.readerMode = 'BARCODE_QR';
-      const result = await new Promise<string | null>((resolve) => {
+      const result = await new Promise<ImagerScanResult>((resolve) => {
         let done = false;
-        const finish = (v: string | null) => {
+        const finish = (v: ImagerScanResult) => {
           if (done) return;
           done = true;
           clearTimeout(timer);
           if (this.barcodeWaiter === finish) this.barcodeWaiter = null;
           resolve(v);
         };
-        const timer = setTimeout(() => finish(null), Math.max(1000, timeoutMs));
+        const timer = setTimeout(() => finish(null), Math.max(500, timeoutMs));
         this.barcodeWaiter = finish;
         void this.native.requestScanAction!().catch(() => finish(null));
       });
@@ -251,6 +305,129 @@ export class ChainwayReader implements ReaderDriver {
       this.readerMode = 'RFID';
       this.patch({ modeLabel: this.powerDbm ? `RFID · ${this.powerDbm} dBm` : 'RFID' });
     }
+  }
+
+  setWeakReadDbm(dbm: number) {
+    if (Number.isFinite(dbm)) this.weakReadDbm = Math.round(dbm);
+  }
+
+  getPower(): number {
+    return this.powerDbm ?? 20;
+  }
+
+  getTriggerMode(): TriggerEngineMode {
+    return this.triggerMode;
+  }
+
+  async setTriggerMode(mode: TriggerEngineMode): Promise<void> {
+    this.triggerMode = mode;
+    if (mode === 'off' || mode === 'imager') {
+      if (this.reading) await this.stopInventory();
+    }
+    if (this.native.setReaderMode) {
+      const target = mode === 'imager' ? 'BARCODE_QR' : 'RFID';
+      if (this.readerMode !== target) {
+        try {
+          await this.native.setReaderMode(target);
+          this.readerMode = target;
+        } catch { /* ignore when hardware is disconnected */ }
+      }
+    }
+  }
+
+  async readNearest(opts?: ReadNearestOptions): Promise<ReadNearestResult> {
+    if (!this.owner) throw new Error('The scanner is not claimed by a screen.');
+    const powerDbm = opts?.powerDbm ?? 12;
+    const windowMs = Math.max(80, opts?.windowMs ?? 650);
+    const marginDb = opts?.marginDb ?? 6;
+    const prevPower = this.powerDbm;
+    const wasReading = this.reading;
+
+    if (wasReading) await this.stopInventory();
+    const byEpc = new Map<string, TagRead>();
+    const unsub = this.onTags((reads) => {
+      for (const r of reads) {
+        const key = r.epc.toUpperCase();
+        const prev = byEpc.get(key);
+        if (!prev) {
+          byEpc.set(key, { ...r, epc: key });
+        } else {
+          const bestRssi =
+            prev.rssi === null ? r.rssi : r.rssi === null ? prev.rssi : Math.max(prev.rssi, r.rssi);
+          byEpc.set(key, {
+            ...prev,
+            rssi: bestRssi,
+            count: prev.count + r.count,
+            at: Math.max(prev.at, r.at),
+            weak: bestRssi !== null && bestRssi < this.weakReadDbm,
+          });
+        }
+      }
+    });
+
+    try {
+      await this.setPower(powerDbm);
+      await this.startInventory();
+      await new Promise((r) => setTimeout(r, windowMs));
+    } finally {
+      unsub();
+      await this.stopInventory();
+      if (prevPower !== null) {
+        try { await this.setPower(prevPower); } catch { /* ignore */ }
+      }
+    }
+
+    const candidates = [...byEpc.values()].sort((a, b) => {
+      if (a.rssi === null && b.rssi === null) return b.count - a.count;
+      if (a.rssi === null) return 1;
+      if (b.rssi === null) return -1;
+      return b.rssi - a.rssi;
+    });
+    const best = candidates[0];
+    const second = candidates[1];
+    const clear =
+      candidates.length === 1 ||
+      (candidates.length >= 2 &&
+        best!.rssi !== null &&
+        (second!.rssi === null || best!.rssi - second!.rssi >= marginDb));
+    return { best, candidates, clear };
+  }
+
+  locate(epc: string, onEvent: (e: LocateEvent) => void): () => void {
+    const target = epc.trim().toUpperCase();
+    let startedHere = false;
+    const unsub = this.onTags((reads) => {
+      for (const r of reads) {
+        if (r.epc.toUpperCase() === target && r.rssi !== null) {
+          onEvent({ epc: target, rssi: r.rssi, at: r.at });
+        }
+      }
+    });
+    if (this.owner && !this.reading) {
+      startedHere = true;
+      void this.startInventory().catch(() => { startedHere = false; });
+    }
+    return () => {
+      unsub();
+      if (startedHere) void this.stopInventory().catch(() => {});
+    };
+  }
+
+  async pauseForSheet(): Promise<InventorySnapshot> {
+    const snapshot: InventorySnapshot = {
+      wasReading: this.reading,
+      powerDbm: this.getPower(),
+      triggerMode: this.triggerMode,
+    };
+    if (this.reading) await this.stopInventory();
+    await this.setTriggerMode('rfid-nearest');
+    return snapshot;
+  }
+
+  async resumeFromSheet(snapshot: InventorySnapshot): Promise<void> {
+    await this.setPower(snapshot.powerDbm);
+    await this.setTriggerMode(snapshot.triggerMode);
+    // Intentionally leaves continuous inventory paused so the audit screen shows Resume (§6).
   }
 
   dispose() {
