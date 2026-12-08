@@ -69,13 +69,18 @@ export function I08Asset() {
     const a = await readAsset(db, id);
     if (!a) return { asset: null, places: [] as string[], category: null as string | null, sub: null as string | null, custodian: null as { name: string; code: string | null } | null, tags: [], statusLabel: null, conditionLabel: null, checkedOut: false };
     const one = async <T,>(sql: string, p: string[]) => (await db.all<T>(sql, p))[0] ?? null;
-    const cat = a.category_id ? await one<{ name: string | null }>('SELECT name FROM categories WHERE id = ?', [a.category_id]) : null;
-    const sub = a.sub_category_id ? await one<{ name: string | null }>('SELECT name FROM sub_categories WHERE id = ?', [a.sub_category_id]) : null;
-    const emp = a.custodian_employee_id ? await one<{ full_name: string | null; employee_code: string | null }>('SELECT full_name, employee_code FROM employees WHERE id = ?', [a.custodian_employee_id]) : null;
-    const lab = async (type: string, code?: string | null) => (code ? (await db.all<{ label: string | null; data: string }>('SELECT label, data FROM lookup_values WHERE list_type = ?', [type])).find((r) => { try { return (JSON.parse(r.data) as { code?: string }).code === code; } catch { return false; } })?.label ?? null : null);
-    const tags = await db.all<{ id: string; epc: string; state: string; data: string }>('SELECT id, epc, state, data FROM asset_tags WHERE asset_id = ?', [id]);
-    await addRecentAsset(db, id, Date.now()).catch(() => {});
-    return { asset: a, places: await placeNames(db, a.location_path), category: cat?.name ?? null, sub: sub?.name ?? null, custodian: emp ? { name: emp.full_name ?? '—', code: emp.employee_code } : null, tags, statusLabel: await lab('asset_status', a.status), conditionLabel: await lab('condition', a.condition), checkedOut: a.status === 'checked_out' };
+    const [cat, sub, emp, lookups, tags, places] = await Promise.all([
+      a.category_id ? one<{ name: string | null }>('SELECT name FROM categories WHERE id = ?', [a.category_id]) : Promise.resolve(null),
+      a.sub_category_id ? one<{ name: string | null }>('SELECT name FROM sub_categories WHERE id = ?', [a.sub_category_id]) : Promise.resolve(null),
+      a.custodian_employee_id ? one<{ full_name: string | null; employee_code: string | null }>('SELECT full_name, employee_code FROM employees WHERE id = ?', [a.custodian_employee_id]) : Promise.resolve(null),
+      db.all<{ list_type: string; label: string | null; data: string }>("SELECT list_type, label, data FROM lookup_values WHERE list_type IN ('asset_status', 'condition')"),
+      db.all<{ id: string; epc: string; state: string; data: string }>('SELECT id, epc, state, data FROM asset_tags WHERE asset_id = ?', [id]),
+      placeNames(db, a.location_path),
+    ]);
+    void addRecentAsset(db, id, Date.now()).catch(() => {});
+    const lab = (type: string, code?: string | null) =>
+      code ? lookups.find((r) => r.list_type === type && (() => { try { return (JSON.parse(r.data) as { code?: string }).code === code; } catch { return false; } })())?.label ?? null : null;
+    return { asset: a, places, category: cat?.name ?? null, sub: sub?.name ?? null, custodian: emp ? { name: emp.full_name ?? '—', code: emp.employee_code } : null, tags, statusLabel: lab('asset_status', a.status), conditionLabel: lab('condition', a.condition), checkedOut: a.status === 'checked_out' };
   }, [id]);
 
   // Coming back from Move, Check out, Check in or Replace tag: show what they changed

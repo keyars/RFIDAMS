@@ -38,16 +38,40 @@ export function I03Location() {
   const local = useLocal(async (db) => {
     if (!id || !clock) return null;
     const scope = { kind: 'location' as const, id };
-    const rows = await pageAssets(db, scope, NO_FILTERS, clock, { sort: 'last_seen', group: 'none', limit: 4, offset: 0 });
-    const mine = Number((await db.all<{ n: number }>('SELECT count(*) AS n FROM assets WHERE location_id = ?', [id]))[0]?.n ?? 0);
-    const held = await countAssets(db, scope, NO_FILTERS, clock);
     const path = node?.path ?? '';
-    const missing = path ? Number((await db.all<{ n: number }>(`SELECT count(*) AS n FROM missing_cases m JOIN locations l ON l.id = m.home_location_id WHERE m.status IN ('missing','watching','write_off_requested') AND (l.path = ? OR l.path LIKE ? ESCAPE '\\')`, [path, `${path.replace(/[\\%_]/g, (x) => `\\${x}`)}.%`]))[0]?.n ?? 0) : 0;
-    const untagged = path ? Number((await db.all<{ n: number }>(`SELECT count(*) AS n FROM assets WHERE status <> 'disposed' AND coalesce(tag_state, 'not_tagged') IN ('not_tagged', 'printed') AND (location_path = ? OR location_path LIKE ? ESCAPE '\\')`, [path, `${path.replace(/[\\%_]/g, (x) => `\\${x}`)}.%`]))[0]?.n ?? 0) : 0;
-    const task = (await db.all<{ id: string; status: string; data: string }>(`SELECT id, status, data FROM audit_tasks WHERE location_id = ? AND status IN ('not_started','in_progress','on_hold','re_audit') ORDER BY due_date LIMIT 1`, [id]))[0] ?? null;
+    const escPath = path ? `${path.replace(/[\\%_]/g, (x) => `\\${x}`)}.%` : '';
+    const [rows, mineRows, held, missingRows, untaggedRows, taskRows] = await Promise.all([
+      pageAssets(db, scope, NO_FILTERS, clock, { sort: 'last_seen', group: 'none', limit: 4, offset: 0 }),
+      db.all<{ n: number }>('SELECT count(*) AS n FROM assets WHERE location_id = ?', [id]),
+      countAssets(db, scope, NO_FILTERS, clock),
+      path
+        ? db.all<{ n: number }>(
+            `SELECT count(*) AS n FROM missing_cases m JOIN locations l ON l.id = m.home_location_id WHERE m.status IN ('missing','watching','write_off_requested') AND (l.path = ? OR l.path LIKE ? ESCAPE '\\')`,
+            [path, escPath],
+          )
+        : Promise.resolve([{ n: 0 }]),
+      path
+        ? db.all<{ n: number }>(
+            `SELECT count(*) AS n FROM assets WHERE status <> 'disposed' AND coalesce(tag_state, 'not_tagged') IN ('not_tagged', 'printed') AND (location_path = ? OR location_path LIKE ? ESCAPE '\\')`,
+            [path, escPath],
+          )
+        : Promise.resolve([{ n: 0 }]),
+      db.all<{ id: string; status: string; data: string }>(
+        `SELECT id, status, data FROM audit_tasks WHERE location_id = ? AND status IN ('not_started','in_progress','on_hold','re_audit') ORDER BY due_date LIMIT 1`,
+        [id],
+      ),
+    ]);
+    const task = taskRows[0] ?? null;
     let progress: number | null = null;
     try { progress = task ? Number(JSON.parse(task.data).progress_pct ?? 0) : null; } catch { progress = null; }
-    return { rows, mine, held, missing, untagged, task: task ? { id: task.id, status: task.status, progress } : null };
+    return {
+      rows,
+      mine: Number(mineRows[0]?.n ?? 0),
+      held,
+      missing: Number(missingRows[0]?.n ?? 0),
+      untagged: Number(untaggedRows[0]?.n ?? 0),
+      task: task ? { id: task.id, status: task.status, progress } : null,
+    };
   }, [id, clock?.today, node?.path]);
 
   const fmt = s?.company.dateFormat ?? 'DD MMM YYYY';

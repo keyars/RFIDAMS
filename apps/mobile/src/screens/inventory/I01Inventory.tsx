@@ -25,16 +25,30 @@ export function I01Inventory() {
   const clock = useClock();
   const [refreshing, setRefreshing] = useState(false);
   const { data, error, loading, reload } = useLocal(async (db) => {
-    const one = async (sql: string) => Number((await db.all<{ n: number }>(sql))[0]?.n ?? 0);
-    const levels = await db.all<{ depth: number | null; type: string | null }>(`SELECT json_extract(data, '$.depth') AS depth, json_extract(data, '$.type') AS type FROM locations GROUP BY depth ORDER BY depth`);
+    // Run all counts in 1 SQLite query + levels & recent in parallel instead of 7 sequential awaits
+    const [summaryRows, levels, recent] = await Promise.all([
+      db.all<{ assets: number; categories: number; subs: number; places: number; pulledAt: number | null }>(
+        `SELECT
+           (SELECT count(*) FROM assets) AS assets,
+           (SELECT count(*) FROM categories) AS categories,
+           (SELECT count(*) FROM sub_categories) AS subs,
+           (SELECT count(DISTINCT location_id) FROM assets) AS places,
+           (SELECT max(last_pulled_at) FROM sync_cursors WHERE stream = 'assets') AS pulledAt`,
+      ),
+      db.all<{ depth: number | null; type: string | null }>(
+        `SELECT json_extract(data, '$.depth') AS depth, json_extract(data, '$.type') AS type FROM locations GROUP BY depth ORDER BY depth`,
+      ),
+      recentAssets(db),
+    ]);
+    const s0 = summaryRows[0];
     return {
-      assets: await one('SELECT count(*) AS n FROM assets'),
-      categories: await one('SELECT count(*) AS n FROM categories'),
-      subs: await one('SELECT count(*) AS n FROM sub_categories'),
-      places: await one('SELECT count(DISTINCT location_id) AS n FROM assets'),
-      pulledAt: (await db.all<{ t: number | null }>(`SELECT max(last_pulled_at) AS t FROM sync_cursors WHERE stream = 'assets'`))[0]?.t ?? null,
+      assets: Number(s0?.assets ?? 0),
+      categories: Number(s0?.categories ?? 0),
+      subs: Number(s0?.subs ?? 0),
+      places: Number(s0?.places ?? 0),
+      pulledAt: s0?.pulledAt ?? null,
       levels: levels.map((l) => l.type).filter((t): t is string => !!t),
-      recent: await recentAssets(db),
+      recent,
     };
   }, []);
 

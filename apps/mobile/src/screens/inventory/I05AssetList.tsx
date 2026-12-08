@@ -14,9 +14,9 @@ import { int } from '../../dashboard/format';
 import { useClock, useLocal } from '../../inventory/hooks';
 import { NO_FILTERS, activeFilterCount, countAssets, distinctValues, groupCounts, pageAssets, type Filters, type Group, type ListRow, type Scope, type Sort, type TagFilter } from '../../inventory/queries';
 import { serverNow, useSync } from '../../sync/syncStore';
-import { AssetRowView, HEADER_HEIGHT } from './parts';
+import { AssetRowView, HEADER_HEIGHT, ROW_HEIGHT } from './parts';
 
-const PAGE = 100;
+const PAGE = 40;
 type Item = { t: 'h'; key: string; label: string } | { t: 'r'; key: string; row: ListRow };
 const SORTS: Array<{ id: Sort; label: string }> = [{ id: 'last_seen', label: 'Last seen' }, { id: 'code', label: 'Code' }, { id: 'name', label: 'Name' }, { id: 'location', label: 'Location' }, { id: 'value', label: 'Value' }];
 const GROUPS: Array<{ id: Group; label: string }> = [{ id: 'none', label: 'None' }, { id: 'location', label: 'Location' }, { id: 'category', label: 'Category' }, { id: 'status', label: 'Status' }, { id: 'custodian', label: 'Custodian' }];
@@ -61,13 +61,20 @@ export function I05AssetList() {
     try {
       const db = await openDb();
       const offset = reset ? 0 : rowsRef.current.length;
-      const page = await pageAssets(db, scope, filters, clock, { sort, group, limit: PAGE, offset });
-      if (mine !== run.current) return;
       if (reset) {
-        const [n, g] = await Promise.all([countAssets(db, scope, filters, clock), group === 'none' ? Promise.resolve([]) : groupCounts(db, scope, filters, clock, group)]);
+        // Run page query, count, and group counts in parallel for instant first paint
+        const [page, n, g] = await Promise.all([
+          pageAssets(db, scope, filters, clock, { sort, group, limit: PAGE, offset: 0 }),
+          countAssets(db, scope, filters, clock),
+          group === 'none' ? Promise.resolve([]) : groupCounts(db, scope, filters, clock, group),
+        ]);
         if (mine !== run.current) return;
         setTotal(n); setHeads(new Map(g.map((x) => [x.grp, x.n]))); setRows(page); rowsRef.current = page;
-      } else { const next = rowsRef.current.concat(page); rowsRef.current = next; setRows(next); }
+      } else {
+        const page = await pageAssets(db, scope, filters, clock, { sort, group, limit: PAGE, offset });
+        if (mine !== run.current) return;
+        const next = rowsRef.current.concat(page); rowsRef.current = next; setRows(next);
+      }
       setError(null);
     } catch (e) {
       if (mine === run.current) setError(e instanceof Error ? e.message : 'Could not read the saved assets.');
@@ -108,27 +115,34 @@ export function I05AssetList() {
     </Pressable>
   );
 
+  const getItemLayout = useMemo(
+    () => (group === 'none' ? (_: unknown, index: number) => ({ length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index }) : undefined),
+    [group],
+  );
+
   return (
     <ScreenFrame routeId="I-05" frame="inner" title={title} sub={subtitle ?? (total === null ? undefined : `${int(total)} ${total === 1 ? 'asset' : 'assets'}`)}>
+      {/* Pinned Filter / Sort / Group controls above FlatList so scrolling & updates never remount header */}
+      <View style={{ backgroundColor: c.bg, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 8 }}>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {control('Filter', () => setSheet('filter'), count > 0, count)}
+          {control(`Sort: ${SORTS.find((x) => x.id === sort)?.label}`, () => setSheet('sort'))}
+          {control(`Group: ${GROUPS.find((x) => x.id === group)?.label}`, () => setSheet('group'), group !== 'none')}
+        </View>
+        {(chips.length > 0 || total !== null) ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            {chips.map((ch) => <Chip key={ch.key} label={`${ch.label} ×`} tone="primary" onPress={ch.clear} />)}
+            <AppText size={13} color={c.muted} style={{ marginLeft: 'auto' }}>{total === null ? '' : `${int(total)} shown`}</AppText>
+          </View>
+        ) : null}
+      </View>
+
       <FlatList
         data={items} keyExtractor={(i) => i.key} extraData={ctx?.today}
-        initialNumToRender={14} maxToRenderPerBatch={20} windowSize={9} removeClippedSubviews
+        getItemLayout={getItemLayout}
+        initialNumToRender={12} maxToRenderPerBatch={16} windowSize={7} removeClippedSubviews
         onEndReached={() => { if (rows.length < (total ?? 0)) void load(false); }} onEndReachedThreshold={0.6}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, flexGrow: 1 }}
-        stickyHeaderIndices={[0]}
-        ListHeaderComponent={(
-          <View style={{ backgroundColor: c.bg, paddingTop: 12, paddingBottom: 8, gap: 10 }}>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {control('Filter', () => setSheet('filter'), count > 0, count)}
-              {control(`Sort: ${SORTS.find((x) => x.id === sort)?.label}`, () => setSheet('sort'))}
-              {control(`Group: ${GROUPS.find((x) => x.id === group)?.label}`, () => setSheet('group'), group !== 'none')}
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-              {chips.map((ch) => <Chip key={ch.key} label={`${ch.label} ×`} tone="primary" onPress={ch.clear} />)}
-              <AppText size={13} color={c.muted} style={{ marginLeft: 'auto' }}>{total === null ? '' : `${int(total)} shown`}</AppText>
-            </View>
-          </View>
-        )}
         ListEmptyComponent={error ? <View style={{ gap: 12 }}><EmptyState title="Could not read the saved assets" hint={error} /><Button label="Try again" onPress={() => void load(true)} /></View>
           : loading ? <EmptyState title="Loading…" />
           : count > 0 ? <View style={{ gap: 12 }}><EmptyState title="No asset matches" hint="Clear a filter to see more." /><Button label="Clear all filters" kind="secondary" onPress={() => setFilters(NO_FILTERS)} /></View>
