@@ -17,6 +17,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { PlaceholderScreen } from '../screens/PlaceholderScreen';
 import { DevIndexScreen } from '../screens/DevIndexScreen';
 import { SVDevReader } from '../screens/scan-v2/SVDevReader';
+import { SVDevComponents } from '../screens/scan-v2/SVDevComponents';
 import { routes, tabs } from './routes';
 import { S01Splash } from '../screens/start/S01Splash';
 import { S02Enrol } from '../screens/start/S02Enrol';
@@ -151,6 +152,7 @@ export function RootNavigator() {
         ))}
         {__DEV__ ? <Stack.Screen name="DEV" component={DevIndexScreen} /> : null}
         {__DEV__ ? <Stack.Screen name="SV-DEV-READER" component={SVDevReader} /> : null}
+        {__DEV__ ? <Stack.Screen name="SV-DEV-COMPONENTS" component={SVDevComponents} /> : null}
       </Stack.Navigator>
     </NavigationContainer>
     </View>

@@ -52,6 +52,9 @@ export function DevIndexScreen() {
         <Pressable onPress={() => nav.navigate('SV-DEV-READER')} style={{ minHeight: 44, justifyContent: 'center' }}>
           <AppText size={14}>SV-DEV-READER · Reader &amp; imager §6 harness</AppText>
         </Pressable>
+        <Pressable onPress={() => nav.navigate('SV-DEV-COMPONENTS')} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <AppText size={14}>SV-DEV-COMPONENTS · Shared S3 components gallery</AppText>
+        </Pressable>
         <AppText weight={700} style={{ marginTop: 12 }}>Open a route</AppText>
         {routes.map((r) => (
           <Pressable key={r.id} onPress={() => nav.navigate(r.frame === 'tab' ? 'Main' : r.id, r.frame === 'tab' ? { screen: r.id } : undefined)} style={{ minHeight: 44, justifyContent: 'center' }}>
