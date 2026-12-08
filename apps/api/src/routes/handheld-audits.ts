@@ -565,14 +565,15 @@ export async function registerHandheldAuditRoutes(app: FastifyInstance) {
         const device = await requireDevice(client, auth, request);
         const s = await loadSession(client, id, auth.userId);
         if (s.status !== 'on_hold') throw new HttpError(409, `Session is ${s.status}; only an on-hold final report can be confirmed.`);
-        if (s.pending_action_count > 0) {
-          throw new HttpError(409, `${s.pending_action_count} item(s) still need a decision before the report can be confirmed.`);
+        const cleanNote = body.note?.trim() || null;
+        if (s.pending_action_count > 0 && !cleanNote) {
+          throw new HttpError(409, `${s.pending_action_count} item(s) still need a decision, or provide a note to confirm a partial audit.`);
         }
         await client.query(
           `UPDATE app.scan_sessions
               SET status = 'submitted', submitted_at = now(), report_confirmed_by = $2, report_confirmed_at = now(), counter_note = $3
             WHERE id = $1`,
-          [id, auth.userId, body.note?.trim() || null],
+          [id, auth.userId, cleanNote],
         );
         if (s.audit_task_id) {
           await client.query(`UPDATE app.audit_tasks SET status = 'to_review', submitted_at = now() WHERE id = $1`, [s.audit_task_id]);

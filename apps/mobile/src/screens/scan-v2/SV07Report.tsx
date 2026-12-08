@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,8 +25,9 @@ export function SV07Report() {
 
   const [snap, setSnap] = useState<AuditSnapshotV2 | null>(null);
   const [note, setNote] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmed, setConfirmed] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const noteInputRef = useRef<TextInput>(null);
 
   const load = useCallback(async () => {
     if (!sessionId) return;
@@ -42,9 +43,14 @@ export function SV07Report() {
   };
 
   const handleSubmit = async () => {
-    if (!snap || !confirmed || submitting) return;
+    if (!snap || submitting) return;
     if (snap.pending > 0 && note.trim().length === 0) {
-      Alert.alert('Note required', `Add a note explaining the ${snap.pending} open items before submitting.`);
+      noteInputRef.current?.focus();
+      Alert.alert('Note required', `Add a short note explaining the ${snap.pending.toLocaleString()} open items, then tap Confirm & save.`);
+      return;
+    }
+    if (!confirmed) {
+      Alert.alert('Confirm audit', 'Please tick the confirmation box before saving.');
       return;
     }
     setSubmitting(true);
@@ -105,12 +111,12 @@ export function SV07Report() {
     >
       <View style={styles.root}>
         <ScrollView contentContainerStyle={styles.body}>
-          {/* On-hold amber banner */}
+          {/* Info banner */}
           <View style={styles.holdBanner}>
             <AppText size={13} weight={800} color={SV.amberDark} style={{ lineHeight: 19 }}>
               {pending > 0
-                ? `Not submitted · ${pending} ${pending === 1 ? 'item still needs' : 'items still need'} a decision. The audit stays on hold until you confirm.`
-                : 'Not submitted yet · the audit stays on hold until you confirm.'}
+                ? `Partial audit · ${pending.toLocaleString()} open ${pending === 1 ? 'item' : 'items'}. Add a note below and tap Confirm & save to record this audit in history.`
+                : 'Ready to finish · review the counts below and tap Confirm & save.'}
             </AppText>
           </View>
 
@@ -119,11 +125,11 @@ export function SV07Report() {
             <View style={styles.summaryWrap}>
               <ProgressStrip
                 tone="green"
-                progress={snap.expectedCount > 0 ? snap.found.length / snap.expectedCount : 0}
+                progress={snap.expectedCount > 0 ? snap.counts.found / snap.expectedCount : 0}
                 state="done"
-                title={`${snap.found.length.toLocaleString()} of ${snap.expectedCount.toLocaleString()} found`}
+                title={`${snap.counts.found.toLocaleString()} of ${snap.expectedCount.toLocaleString()} found`}
                 subtitle={`${snap.totalReads.toLocaleString()} tags read · ${userName} · ${deviceName}`}
-                statusLabel={pending === 0 ? 'Ready' : 'On hold'}
+                statusLabel={pending === 0 ? 'Ready' : 'Partial'}
               />
               {r && r.taggedDuringAudit > 0 ? (
                 <AppText size={13} weight={800} color={SV.assignPurple} style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
@@ -133,70 +139,16 @@ export function SV07Report() {
             </View>
           ) : null}
 
-          <AppText size={12} weight={800} color={SV.muted} style={{ letterSpacing: 0.6 }}>
-            WHAT WAS DECIDED
-          </AppText>
-
-          {snap && r ? (
-            <View style={styles.card}>
-              {lineRow(
-                SV.auditGreen,
-                `Found · ${snap.found.length}`,
-                r.taggedDuringAudit > 0
-                  ? `${r.foundRead} read + ${r.taggedDuringAudit} tagged during this audit`
-                  : `${r.foundRead} read`,
-                0,
-              )}
-              {lineRow(
-                SV.red,
-                `Missing · ${snap.missing.length}`,
-                `${r.missingConfirmed} confirmed missing`,
-                snap.pendingByTab.missing,
-                'missing',
-              )}
-              {lineRow(
-                SV.greyStripe,
-                `Not tagged · ${snap.notTagged.length}`,
-                `${r.notTaggedSeen} seen with no tag · ${r.notTaggedNotHere} not here`,
-                snap.pendingByTab.not_tagged,
-                'not_tagged',
-              )}
-              {lineRow(
-                SV.assignPurple,
-                `Unknown tags · ${snap.unknown.length}`,
-                `${r.unknownAssigned} assigned · ${r.unknownIgnored} ignored${r.unknownWeak > 0 ? ` · ${r.unknownWeak} far-away reads not counted` : ''}`,
-                snap.pendingByTab.unknown,
-                'unknown',
-              )}
-              {lineRow(
-                SV.amber,
-                `Misplaced · ${snap.misplaced.length}`,
-                `${r.misplacedMoved} moved here · ${r.misplacedFlagged} flagged to return${r.misplacedWeak > 0 ? ` · ${r.misplacedWeak} weak reads not counted` : ''}`,
-                snap.pendingByTab.misplaced,
-                'misplaced',
-              )}
-              {lineRow(
-                SV.verifyBlue,
-                `From lost · ${snap.fromLost.length}`,
-                `${r.fromLostMarkedFound} marked found · ${r.fromLostMisplaced} misplaced`,
-                snap.pendingByTab.from_lost,
-                'from_lost',
-              )}
-              {r.tagsChanged > 0
-                ? lineRow(SV.assignPurple, `Tags changed · ${r.tagsChanged}`, 'Replaced during this audit', 0)
-                : null}
-            </View>
-          ) : null}
-
-          {/* Reviewer note */}
+          {/* Reviewer note — placed near top so it's immediately visible without scrolling */}
           <View style={styles.noteCard}>
             <AppText size={13} weight={700} color={SV.ink}>
-              {pending > 0 ? 'Note for reviewer (required to submit with open items)' : 'Note for reviewer (optional)'}
+              {pending > 0 ? 'Note (required to save partial audit)' : 'Note for reviewer (optional)'}
             </AppText>
             <TextInput
+              ref={noteInputRef}
               value={note}
               onChangeText={setNote}
-              placeholder={pending > 0 ? 'e.g. Partial audit — remaining assets yet to be tagged…' : 'Add any comment about this location…'}
+              placeholder={pending > 0 ? 'e.g. Partial audit — remaining items yet to be tagged…' : 'Add any comment about this location…'}
               placeholderTextColor={SV.mutedLight}
               multiline
               style={styles.noteInput}
@@ -214,20 +166,75 @@ export function SV07Report() {
               {confirmed ? <AppText size={14} weight={800} color="#FFFFFF">✓</AppText> : null}
             </View>
             <AppText size={14} weight={600} color={SV.ink} style={{ flex: 1 }}>
-              I confirm this audit count and all decisions above are accurate.
+              I confirm this audit count and all decisions below are accurate.
             </AppText>
           </Pressable>
+
+          <AppText size={12} weight={800} color={SV.muted} style={{ letterSpacing: 0.6 }}>
+            SCAN REPORT SUMMARY
+          </AppText>
+
+          {snap && r ? (
+            <View style={styles.card}>
+              {lineRow(
+                SV.auditGreen,
+                `Found · ${snap.counts.found.toLocaleString()}`,
+                r.taggedDuringAudit > 0
+                  ? `${r.foundRead} read + ${r.taggedDuringAudit} tagged during this audit`
+                  : `${r.foundRead} read`,
+                0,
+              )}
+              {lineRow(
+                SV.red,
+                `Missing · ${snap.counts.missing.toLocaleString()}`,
+                `${r.missingConfirmed} confirmed missing`,
+                snap.pendingByTab.missing,
+                'missing',
+              )}
+              {lineRow(
+                SV.greyStripe,
+                `Not tagged · ${snap.counts.notTagged.toLocaleString()}`,
+                `${r.notTaggedSeen} seen with no tag · ${r.notTaggedNotHere} not here`,
+                snap.pendingByTab.not_tagged,
+                'not_tagged',
+              )}
+              {lineRow(
+                SV.assignPurple,
+                `Unknown · ${snap.counts.unknown.toLocaleString()}`,
+                `${r.unknownAssigned} assigned · ${r.unknownIgnored} ignored${r.unknownWeak > 0 ? ` · ${r.unknownWeak} far-away reads not counted` : ''}`,
+                snap.pendingByTab.unknown,
+                'unknown',
+              )}
+              {lineRow(
+                SV.amber,
+                `Misplaced · ${snap.counts.misplaced.toLocaleString()}`,
+                `${r.misplacedMoved} moved here · ${r.misplacedFlagged} flagged to return${r.misplacedWeak > 0 ? ` · ${r.misplacedWeak} weak reads not counted` : ''}`,
+                snap.pendingByTab.misplaced,
+                'misplaced',
+              )}
+              {lineRow(
+                SV.verifyBlue,
+                `From lost · ${snap.counts.fromLost.toLocaleString()}`,
+                `${r.fromLostMarkedFound} marked found · ${r.fromLostMisplaced} misplaced`,
+                snap.pendingByTab.from_lost,
+                'from_lost',
+              )}
+              {r.tagsChanged > 0
+                ? lineRow(SV.assignPurple, `Tags changed · ${r.tagsChanged}`, 'Replaced during this audit', 0)
+                : null}
+            </View>
+          ) : null}
         </ScrollView>
 
         {/* Sticky footer */}
         <View style={[styles.footer, { paddingBottom: Math.max(14, insets.bottom + 6) }]}>
           <AppText size={13} weight={700} color={canSubmit ? SV.auditGreenDark : SV.muted} style={{ textAlign: 'center' }}>
             {pending > 0 && !hasNote
-              ? `Add a note above to submit with ${pending} open ${pending === 1 ? 'item' : 'items'}, or decide them first`
+              ? `Add a note above to save with ${pending.toLocaleString()} open ${pending === 1 ? 'item' : 'items'}`
               : !confirmed
-                ? 'Tick the confirmation box above to submit'
+                ? 'Tick the confirmation box above to save'
                 : pending > 0
-                  ? 'Ready to submit (with note)'
+                  ? 'Ready to save partial audit'
                   : 'Ready to submit'}
           </AppText>
           <View style={styles.footerBtns}>
@@ -236,14 +243,16 @@ export function SV07Report() {
             </Pressable>
             <Pressable
               onPress={() => void handleSubmit()}
-              disabled={!canSubmit}
+              disabled={submitting}
               style={({ pressed }) => [
                 styles.submitBtn,
-                !canSubmit && { backgroundColor: '#CBD5E1' },
-                pressed && canSubmit && { opacity: 0.85 },
+                !canSubmit && { backgroundColor: '#64748B' },
+                pressed && { opacity: 0.85 },
               ]}
             >
-              <AppText size={15} weight={800} color="#FFFFFF">Confirm and submit</AppText>
+              <AppText size={15} weight={800} color="#FFFFFF">
+                {submitting ? 'Saving…' : 'Confirm & save'}
+              </AppText>
             </Pressable>
           </View>
         </View>
