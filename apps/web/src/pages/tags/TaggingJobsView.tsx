@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBranch } from '../../context/BranchContext';
 import { SessionExpiredError } from '../../lib/apiClient';
@@ -36,25 +36,31 @@ export function TaggingJobsView({ refreshKey }: { refreshKey: number }) {
   const [jobs, setJobs] = useState<TaggingJobItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams({ limit: '100', status });
       if (selectedBranch.id !== 'all') qs.set('branch', selectedBranch.id);
-      const res = await tagsJson<{ items: TaggingJobItem[] }>(`/api/tags/tagging-jobs?${qs.toString()}`);
+      const res = await tagsJson<{ items: TaggingJobItem[] }>(`/api/tags/tagging-jobs?${qs.toString()}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setJobs(res.items);
     } catch (err) {
-      if (err instanceof SessionExpiredError) return;
+      if (err instanceof SessionExpiredError || (err as DOMException)?.name === 'AbortError') return;
       setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [status, selectedBranch.id]);
 
   useEffect(() => {
     void load();
+    return () => abortRef.current?.abort();
   }, [load, refreshKey]);
 
   return (

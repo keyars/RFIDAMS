@@ -56,7 +56,7 @@ function splitParam(v: string | null): string[] {
 }
 
 export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | null; onChanged: () => void }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { selectedBranch } = useBranch();
   const { enqueueJob, updateJob } = useJobs();
@@ -86,10 +86,12 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
   const [previewLoading, setPreviewLoading] = useState(true);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [recent, setRecent] = useState<BatchListResponse | null>(null);
+  const [recentError, setRecentError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'generate' | 'job' | null>(null);
   const [gen, setGen] = useState<GenPhase | null>(null);
   const [result, setResult] = useState<{ tone: 'success' | 'error'; text: string; batchCode?: string; fileCount?: number } | null>(null);
   const seq = useRef(0);
+  const recentAbort = useRef<AbortController | null>(null);
 
   const branch = selectedBranch.id !== 'all' ? selectedBranch.id : undefined;
 
@@ -116,16 +118,39 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
     [branch, ids, assetCodes, categoryId, departmentId, tagState, debouncedQ, includeTagged],
   );
 
+  const clearUrlParams = useCallback(
+    (...keys: string[]) => {
+      const next = new URLSearchParams(searchParams);
+      let changed = false;
+      for (const k of keys) {
+        if (next.has(k)) {
+          next.delete(k);
+          changed = true;
+        }
+      }
+      if (changed) setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
   const loadRecent = useCallback(() => {
+    recentAbort.current?.abort();
+    const controller = new AbortController();
+    recentAbort.current = controller;
+    setRecentError(null);
     const qs = new URLSearchParams({ pageSize: '5' });
     if (branch) qs.set('branch', branch);
-    tagsJson<BatchListResponse>(`/api/tags/batches?${qs.toString()}`)
+    tagsJson<BatchListResponse>(`/api/tags/batches?${qs.toString()}`, { signal: controller.signal })
       .then(setRecent)
-      .catch(() => {});
+      .catch((err) => {
+        if (err instanceof SessionExpiredError || (err as DOMException)?.name === 'AbortError') return;
+        setRecentError((err as Error).message);
+      });
   }, [branch]);
 
   useEffect(() => {
     loadRecent();
+    return () => recentAbort.current?.abort();
   }, [loadRecent]);
 
   const activeTypes = useMemo(() => (lookups?.tagTypes ?? []).filter((t) => t.isActive), [lookups]);
@@ -167,8 +192,26 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
 
   const chips: Array<{ key: string; label: string; onRemove?: () => void }> = [];
   chips.push({ key: 'branch', label: selectedBranch.id === 'all' ? 'All branches' : selectedBranch.name });
-  if (ids.length > 0) chips.push({ key: 'ids', label: `${ids.length.toLocaleString('en-US')} selected in Assets`, onRemove: () => setIds([]) });
-  if (assetCodes.length > 0) chips.push({ key: 'codes', label: assetCodes.join(', '), onRemove: () => setAssetCodes([]) });
+  if (ids.length > 0) {
+    chips.push({
+      key: 'ids',
+      label: `${ids.length.toLocaleString('en-US')} selected in Assets`,
+      onRemove: () => {
+        setIds([]);
+        clearUrlParams('ids');
+      },
+    });
+  }
+  if (assetCodes.length > 0) {
+    chips.push({
+      key: 'codes',
+      label: assetCodes.join(', '),
+      onRemove: () => {
+        setAssetCodes([]);
+        clearUrlParams('asset');
+      },
+    });
+  }
   if (departmentId) {
     const loc = assetLookups?.locations.find((l) => l.id === departmentId);
     chips.push({ key: 'dept', label: loc ? loc.name : 'Location', onRemove: () => setDepartmentId('') });
@@ -186,6 +229,13 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
       .map((l) => ({ ...l, depth: l.path.split('.').length - 1 }))
       .sort((a, b) => a.path.localeCompare(b.path));
   }, [assetLookups, branch]);
+
+  useEffect(() => {
+    if (!departmentId || !assetLookups) return;
+    if (!locationOptions.some((l) => l.id === departmentId)) {
+      setDepartmentId('');
+    }
+  }, [departmentId, locationOptions, assetLookups]);
 
   async function handleGenerate() {
     if (!tagTypeId || printable === 0 || busy) return;
@@ -218,6 +268,7 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
       onChanged();
       setIds([]);
       setAssetCodes([]);
+      clearUrlParams('ids', 'asset');
 
       // Start the download(s) straight away
       let downloaded = 0;
@@ -634,7 +685,9 @@ export function PrintTagsView({ lookups, onChanged }: { lookups: TagsLookups | n
             All batches
           </button>
         </div>
-        {!recent ? (
+        {recentError ? (
+          <Notice tone="error">{recentError}</Notice>
+        ) : !recent ? (
           <CardSkeleton lines={4} />
         ) : recent.items.length === 0 ? (
           <p style={{ margin: 0, fontSize: 13, color: '#6B7A95' }}>No print batches yet.</p>

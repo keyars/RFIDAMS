@@ -46,6 +46,7 @@ export function TagsTemplatesPage() {
   const [busy, setBusy] = useState(false);
 
   const [showNew, setShowNew] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [newTagTypeId, setNewTagTypeId] = useState('');
   const [newName, setNewName] = useState('');
   const [newDpi, setNewDpi] = useState<203 | 300 | 600>(203);
@@ -82,13 +83,13 @@ export function TagsTemplatesPage() {
   useEffect(() => {
     const preset = searchParams.get('new');
     if (preset && groups) {
-      openNew(preset);
+      if (canManage) openNew(preset);
       const next = new URLSearchParams(searchParams);
       next.delete('new');
       setSearchParams(next, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups]);
+  }, [groups, canManage]);
 
   useEffect(() => {
     if (!id) return;
@@ -96,6 +97,7 @@ export function TagsTemplatesPage() {
     setDraft(null);
     setEditingRaw(false);
     setErrorNotice(null);
+    setLoadError(null);
     tagsJson<TemplateDetail>(`/api/tags/templates/${id}`)
       .then(setDetail)
       .catch((err) => {
@@ -212,30 +214,32 @@ export function TagsTemplatesPage() {
     setNewDpi(203);
     setStartFrom(tt && tt.versions.length > 0 ? 'copy' : 'blank');
     setPasteBody('');
-    setErrorNotice(null);
+    setModalError(null);
     setShowNew(true);
   }
 
   async function handleCreate() {
     if (busy || !newTagTypeId) return;
-    const g = groups?.find((x) => x.tagType.id === newTagTypeId);
-    let body = BLANK_BODY;
-    if (startFrom === 'paste') body = pasteBody;
-    if (startFrom === 'copy') {
-      const cur = g?.versions.find((v) => v.isCurrent) ?? groups?.flatMap((x) => x.versions).find((v) => v.isCurrent);
-      if (cur) body = (await tagsJson<TemplateDetail>(`/api/tags/templates/${cur.id}`)).body;
-    }
     setBusy(true);
+    setModalError(null);
     try {
+      const g = groups?.find((x) => x.tagType.id === newTagTypeId);
+      let body = BLANK_BODY;
+      if (startFrom === 'paste') body = pasteBody;
+      if (startFrom === 'copy') {
+        const cur = g?.versions.find((v) => v.isCurrent) ?? groups?.flatMap((x) => x.versions).find((v) => v.isCurrent);
+        if (cur) body = (await tagsJson<TemplateDetail>(`/api/tags/templates/${cur.id}`)).body;
+      }
       const r = await tagsJson<{ id: string; version: number }>('/api/tags/templates', {
         body: { tagTypeId: newTagTypeId, name: newName.trim(), dpi: newDpi, widthDots: Number(newW), heightDots: Number(newH), body },
       });
       setShowNew(false);
+      setModalError(null);
       setFeedback(`Created ${newName.trim()} v${r.version}.`);
       await loadGroups();
       navigate(`/tags/templates/${r.id}`);
     } catch (err) {
-      if (!(err instanceof SessionExpiredError)) setErrorNotice((err as Error).message);
+      if (!(err instanceof SessionExpiredError)) setModalError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -298,6 +302,9 @@ export function TagsTemplatesPage() {
         </Link>
         <Link to="/tags/batches" role="tab" aria-selected={false} style={tabStyle}>
           Print batches
+        </Link>
+        <Link to="/tags/jobs" role="tab" aria-selected={false} style={tabStyle}>
+          Tagging jobs
         </Link>
         <Link to="/tags/types" role="tab" aria-selected={false} style={tabStyle}>
           Tag types
@@ -520,13 +527,23 @@ export function TagsTemplatesPage() {
 
       <ModalWindow
         open={showNew}
-        onClose={() => setShowNew(false)}
+        onClose={() => {
+          setShowNew(false);
+          setModalError(null);
+        }}
         module="tags"
         title="New ZPL template"
         subtitle="Saved as version 1 for the chosen tag type and made current."
         footer={
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" style={secondaryBtn} onClick={() => setShowNew(false)}>
+            <button
+              type="button"
+              style={secondaryBtn}
+              onClick={() => {
+                setShowNew(false);
+                setModalError(null);
+              }}
+            >
               Cancel
             </button>
             <button
@@ -541,7 +558,7 @@ export function TagsTemplatesPage() {
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {errorNotice && <Notice tone="error">{errorNotice}</Notice>}
+          {modalError && <Notice tone="error">{modalError}</Notice>}
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
             Tag type
             <select value={newTagTypeId} onChange={(e) => setNewTagTypeId(e.target.value)} style={inputStyle}>

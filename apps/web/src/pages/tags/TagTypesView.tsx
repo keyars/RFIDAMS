@@ -43,7 +43,7 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
   const [form, setForm] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
 
   function openEdit(t: TagTypeItem) {
     setError(null);
@@ -89,10 +89,13 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
         const created = await tagsJson<{ id?: string; item?: { id?: string } }>('/api/masters/tag-types', { body: payload });
         targetId = created.id ?? created.item?.id ?? null;
       }
-      if (targetId && (lookups?.canManageTemplates || prefixes.length > 0)) {
-        await tagsJson(`/api/tags/tag-types/${targetId}/prefixes`, { method: 'PATCH', body: { epcPrefixes: prefixes } }).catch(() => {});
+      if (targetId && lookups?.canManageTemplates) {
+        await tagsJson(`/api/tags/tag-types/${targetId}/prefixes`, { method: 'PATCH', body: { epcPrefixes: prefixes } });
       }
-      setNotice(`${form.id ? 'Updated' : 'Added'} tag type ${payload.name}.${form.id ? '' : ' Create a ZPL template for it before printing.'}`);
+      setNotice({
+        tone: 'success',
+        text: `${form.id ? 'Updated' : 'Added'} tag type ${payload.name}.${form.id ? '' : ' Create a ZPL template for it before printing.'}`,
+      });
       setForm(null);
       onChanged();
     } catch (err) {
@@ -106,11 +109,11 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
   async function toggleActive(t: TagTypeItem) {
     try {
       await tagsJson(`/api/masters/tag-types/${t.id}/${t.isActive ? 'deactivate' : 'reactivate'}`, { body: {} });
-      setNotice(`${t.isActive ? 'Deactivated' : 'Reactivated'} ${t.name}.`);
+      setNotice({ tone: 'success', text: `${t.isActive ? 'Deactivated' : 'Reactivated'} ${t.name}.` });
       onChanged();
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
-      setNotice((err as Error).message);
+      setNotice({ tone: 'error', text: (err as Error).message });
     }
   }
 
@@ -124,12 +127,23 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
           <Link to="/masters/tag-types" style={{ textDecoration: 'underline' }}>Masters › Tag types</Link>.
         </p>
         {canManage && (
-          <button type="button" style={primaryBtn} onClick={() => setForm({ ...EMPTY })}>
+          <button
+            type="button"
+            style={primaryBtn}
+            onClick={() => {
+              setError(null);
+              setForm({ ...EMPTY });
+            }}
+          >
             + Add tag type
           </button>
         )}
       </div>
-      {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
+      {notice && (
+        <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
+          {notice.text}
+        </Notice>
+      )}
 
       {!lookups ? (
         <CardSkeleton lines={4} />
@@ -171,8 +185,10 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
                         v{t.currentTemplate.version} · {t.currentTemplate.encodesEpc ? 'encodes EPC' : 'barcode + QR'}
                         {t.currentTemplate.isExample ? ' · example' : ''}
                       </Link>
-                    ) : (
+                    ) : lookups?.canManageTemplates ? (
                       <Link to={`/tags/templates?new=${t.id}`}>Create template →</Link>
+                    ) : (
+                      <span style={{ color: '#6B7A95' }}>No template</span>
                     )}
                   </dd>
                   <dt style={{ color: '#6B7A95' }}>Assets tagged</dt>
@@ -268,15 +284,17 @@ export function TagTypesView({ lookups, onChanged }: { lookups: TagsLookups | nu
               <input type="checkbox" checked={form.supportsLock} onChange={(e) => setForm({ ...form, supportsLock: e.target.checked })} />
               Supports EPC lock
             </label>
-            <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
-              EPC prefixes (optional, hex, comma-separated — leave empty to skip automatic tag-type checks on handhelds)
-              <input
-                value={form.epcPrefixes}
-                placeholder="e.g. E280AA, E280AB"
-                onChange={(e) => setForm({ ...form, epcPrefixes: e.target.value })}
-                style={{ ...inputStyle, fontFamily: 'ui-monospace, Menlo, monospace' }}
-              />
-            </label>
+            {lookups?.canManageTemplates && (
+              <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                EPC prefixes (optional, hex, comma-separated — leave empty to skip automatic tag-type checks on handhelds)
+                <input
+                  value={form.epcPrefixes}
+                  placeholder="e.g. E280AA, E280AB"
+                  onChange={(e) => setForm({ ...form, epcPrefixes: e.target.value })}
+                  style={{ ...inputStyle, fontFamily: 'ui-monospace, Menlo, monospace' }}
+                />
+              </label>
+            )}
             <label style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
               Notes
               <input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} style={inputStyle} />

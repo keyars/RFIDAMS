@@ -32,12 +32,13 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
   const [itemsTotal, setItemsTotal] = useState(0);
   const [stateFilter, setStateFilter] = useState<'all' | 'printed' | 'applied' | 'voided'>('all');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Map<string, BatchItem['state']>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string; link?: string } | null>(null);
   const [voidOpen, setVoidOpen] = useState<null | 'selected' | 'all'>(null);
   const [voidReason, setVoidReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [downloadingFile, setDownloadingFile] = useState<number | null>(null);
 
   const loadDetail = useCallback(async () => {
     try {
@@ -72,28 +73,39 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
   }, [loadItems]);
 
   // Live refresh while labels are still waiting for handheld confirmation
+  const detailStatus = detail?.status;
   useEffect(() => {
-    if (!detail || detail.status === 'voided' || detail.status === 'applied') return;
+    if (!detailStatus || detailStatus === 'voided' || detailStatus === 'applied') return;
     const t = window.setInterval(() => {
       void loadDetail();
       void loadItems();
     }, 10_000);
     return () => window.clearInterval(t);
-  }, [detail, loadDetail, loadItems]);
+  }, [detailStatus, loadDetail, loadItems]);
 
-  function toggle(id: string) {
+  function toggle(item: BatchItem) {
     setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const next = new Map(prev);
+      if (next.has(item.id)) next.delete(item.id);
+      else next.set(item.id, item.state);
       return next;
     });
   }
 
   const selectableOnPage = items.filter((i) => i.state !== 'applied');
   const allOnPage = selectableOnPage.length > 0 && selectableOnPage.every((i) => selected.has(i.id));
+  const voidableSelected = Array.from(selected.entries())
+    .filter(([, st]) => st === 'printed')
+    .map(([id]) => id);
+
+  function closeVoidModal() {
+    setVoidOpen(null);
+    setVoidReason('');
+  }
 
   async function handleDownload(fileIndex: number) {
+    if (downloadingFile !== null) return;
+    setDownloadingFile(fileIndex);
     try {
       const name = await downloadBatchFile(code, fileIndex);
       setNotice({ tone: 'success', text: `Downloaded ${name}. The 5-minute link has been used and logged.` });
@@ -101,6 +113,8 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
       setNotice({ tone: 'error', text: (err as Error).message });
+    } finally {
+      setDownloadingFile(null);
     }
   }
 
@@ -109,10 +123,10 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
     setBusy(true);
     try {
       const r = await tagsJson<{ code: string; assetCount: number }>(`/api/tags/batches/${encodeURIComponent(code)}/reprint`, {
-        body: { itemIds: Array.from(selected) },
+        body: { itemIds: Array.from(selected.keys()) },
       });
       setNotice({ tone: 'success', text: `Reprinted ${r.assetCount} label(s) as ${r.code}. The originals are now voided.`, link: r.code });
-      setSelected(new Set());
+      setSelected(new Map());
       await Promise.all([loadDetail(), loadItems()]);
       onChanged();
     } catch (err) {
@@ -125,18 +139,18 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
 
   async function handleVoid() {
     if (!voidOpen || !voidReason.trim() || busy) return;
+    if (voidOpen === 'selected' && voidableSelected.length === 0) return;
     setBusy(true);
     try {
       const r = await tagsJson<{ voided: number; batchVoided: boolean }>(`/api/tags/batches/${encodeURIComponent(code)}/void`, {
-        body: voidOpen === 'all' ? { all: true, reason: voidReason.trim() } : { itemIds: Array.from(selected), reason: voidReason.trim() },
+        body: voidOpen === 'all' ? { all: true, reason: voidReason.trim() } : { itemIds: voidableSelected, reason: voidReason.trim() },
       });
       setNotice({
         tone: 'success',
         text: r.batchVoided ? `Voided batch ${code} (${r.voided} labels).` : `Voided ${r.voided} label(s). Their assets are back to Not tagged unless they have another label.`,
       });
-      setVoidOpen(null);
-      setVoidReason('');
-      setSelected(new Set());
+      closeVoidModal();
+      setSelected(new Map());
       await Promise.all([loadDetail(), loadItems()]);
       onChanged();
     } catch (err) {
@@ -207,11 +221,11 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
             type="button"
-            style={disabledStyle(secondaryBtn, !canAct || selected.size === 0 || busy)}
-            disabled={!canAct || selected.size === 0 || busy}
+            style={disabledStyle(secondaryBtn, !canAct || voidableSelected.length === 0 || busy)}
+            disabled={!canAct || voidableSelected.length === 0 || busy}
             onClick={() => setVoidOpen('selected')}
           >
-            Void selected
+            Void selected{voidableSelected.length > 0 ? ` (${voidableSelected.length})` : ''}
           </button>
           <button
             type="button"
@@ -224,15 +238,25 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
           {detail.files.length <= 1 && (
             <button
               type="button"
-              style={disabledStyle(primaryBtn, !canAct)}
-              disabled={!canAct}
+              style={disabledStyle(primaryBtn, !canAct || downloadingFile !== null)}
+              disabled={!canAct || downloadingFile !== null}
               onClick={() => void handleDownload(1)}
             >
-              Download .zpl
+              {downloadingFile === 1 ? 'Downloading…' : 'Download .zpl'}
             </button>
           )}
         </div>
       </div>
+
+      {error && (
+        <ErrorBanner
+          message={error}
+          onRetry={() => {
+            void loadDetail();
+            void loadItems();
+          }}
+        />
+      )}
 
       {notice && (
         <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
@@ -299,9 +323,9 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
                       disabled={!canAct || selectableOnPage.length === 0}
                       onChange={(e) =>
                         setSelected((prev) => {
-                          const next = new Set(prev);
+                          const next = new Map(prev);
                           for (const i of selectableOnPage) {
-                            if (e.target.checked) next.add(i.id);
+                            if (e.target.checked) next.set(i.id, i.state);
                             else next.delete(i.id);
                           }
                           return next;
@@ -325,7 +349,7 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
                         aria-label={`Select label ${i.sequence} (${i.assetCode})`}
                         checked={selected.has(i.id)}
                         disabled={!canAct || i.state === 'applied'}
-                        onChange={() => toggle(i.id)}
+                        onChange={() => toggle(i)}
                       />
                     </td>
                     <td style={{ ...tdStyle, color: '#6B7A95' }} className="tabular-nums">
@@ -370,8 +394,13 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
                   <span>
                     File {f.index} · labels {f.labelRange}
                   </span>
-                  <button type="button" style={disabledStyle(smallBtn, !canAct)} disabled={!canAct} onClick={() => void handleDownload(f.index)}>
-                    Download .zpl
+                  <button
+                    type="button"
+                    style={disabledStyle(smallBtn, !canAct || downloadingFile !== null)}
+                    disabled={!canAct || downloadingFile !== null}
+                    onClick={() => void handleDownload(f.index)}
+                  >
+                    {downloadingFile === f.index ? 'Downloading…' : 'Download .zpl'}
                   </button>
                 </div>
               ))}
@@ -429,14 +458,14 @@ export function BatchDetailView({ code, onChanged }: { code: string; onChanged: 
 
       <ModalWindow
         open={voidOpen !== null}
-        onClose={() => setVoidOpen(null)}
+        onClose={closeVoidModal}
         module="tags"
         destructive
-        title={voidOpen === 'all' ? `Void batch ${detail.code}` : `Void ${selected.size} label(s)`}
+        title={voidOpen === 'all' ? `Void batch ${detail.code}` : `Void ${voidableSelected.length} label(s)`}
         subtitle="Voided labels can no longer be confirmed on a handheld. Assets without another label go back to Not tagged."
         footer={
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button type="button" style={secondaryBtn} onClick={() => setVoidOpen(null)}>
+            <button type="button" style={secondaryBtn} onClick={closeVoidModal}>
               Cancel
             </button>
             <button

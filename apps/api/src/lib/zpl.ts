@@ -30,6 +30,20 @@ export const FORBIDDEN_ZPL_COMMANDS = [
   '^KL', // Define language
   '~SD', // Set darkness globally
   '~WC', // Print configuration label
+  '^CC', // Change format command prefix
+  '~CC', // Change format command prefix
+  '^CT', // Change control command prefix
+  '~CT', // Change control command prefix
+  '^CD', // Change delimiter
+  '~CD', // Change delimiter
+  '~DG', // Download graphic
+  '~DY', // Download objects
+  '^RL', // RFID lock
+  '^RFL', // RFID lock (legacy)
+  '^NC', // Connect to primary network
+  '^ND', // Change network settings
+  '^NS', // Change wired networking settings
+  '^NT', // Set SMTP server
 ];
 
 export interface ZplCheck {
@@ -129,6 +143,8 @@ function fhIndicatorForLine(line: string): string {
   if (!m) return '_';
   const c = m[1];
   if (!c || c === '^' || c === '~' || c === ',') return '_';
+  const code = c.charCodeAt(0);
+  if (code <= 0x20 || code >= 0x7f || /[0-9a-fA-F]/.test(c)) return '_';
   return c;
 }
 
@@ -155,6 +171,16 @@ export function renderLabel(body: string, values: LabelValues): string {
 }
 
 export function formatEpc(prefixHex: string, serial: bigint, totalHex = 24): string {
-  const serialHexLen = Math.max(1, totalHex - prefixHex.length);
-  return `${prefixHex.toUpperCase()}${serial.toString(16).toUpperCase().padStart(serialHexLen, '0')}`;
+  const serialHexLen = totalHex - prefixHex.length;
+  if (serialHexLen < 1) {
+    throw new Error(`EPC prefix length (${prefixHex.length}) must be less than ${totalHex} hex characters.`);
+  }
+  if (serial < 0n) {
+    throw new Error('EPC serial must be non-negative.');
+  }
+  const serialHex = serial.toString(16).toUpperCase();
+  if (serialHex.length > serialHexLen) {
+    throw new Error(`EPC serial overflow: ${serialHex.length} hex digits exceeds ${serialHexLen} available for ${totalHex}-hex EPC.`);
+  }
+  return `${prefixHex.toUpperCase()}${serialHex.padStart(serialHexLen, '0')}`;
 }

@@ -41,22 +41,27 @@ export function Sidebar({
   const { hasPermission } = useAuth();
   const { selectedBranch } = useBranch();
 
-  // Pages that already load live stats pass them in; the others get them here
+  // Pages that already load live stats pass them in; the others get them here and auto-refresh every 30s
   const [fetched, setFetched] = useState<LiveShellStats | null>(null);
   useEffect(() => {
     if (shellStats) return;
     let live = true;
-    apiFetch(`/api/shell/stats${selectedBranch.id === 'all' ? '' : `?branch=${selectedBranch.id}`}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!live || !d) return;
-        const secs = d.lastSyncAt ? Math.max(0, Math.round((Date.now() - new Date(d.lastSyncAt).getTime()) / 1000)) : null;
-        const ago = secs === null ? 'never' : secs < 60 ? `${secs} s ago` : secs < 3600 ? `${Math.round(secs / 60)} min ago` : secs < 86400 ? `${Math.round(secs / 3600)} h ago` : `${Math.round(secs / 86400)} d ago`;
-        setFetched({ ...d, lastSyncAgo: ago });
-      })
-      .catch(() => {});
+    const load = () => {
+      apiFetch(`/api/shell/stats${selectedBranch.id === 'all' ? '' : `?branch=${encodeURIComponent(selectedBranch.id)}`}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!live || !d) return;
+          const secs = d.lastSyncAt ? Math.max(0, Math.round((Date.now() - new Date(d.lastSyncAt).getTime()) / 1000)) : null;
+          const ago = secs === null ? 'never' : secs < 60 ? `${secs} s ago` : secs < 3600 ? `${Math.round(secs / 60)} min ago` : secs < 86400 ? `${Math.round(secs / 3600)} h ago` : `${Math.round(secs / 86400)} d ago`;
+          setFetched({ ...d, lastSyncAgo: ago });
+        })
+        .catch(() => {});
+    };
+    load();
+    const timer = window.setInterval(load, 30_000);
     return () => {
       live = false;
+      window.clearInterval(timer);
     };
   }, [shellStats, pathname, selectedBranch.id]);
 
@@ -122,7 +127,11 @@ export function Sidebar({
 
       <div className={styles.footerCard}>
         <div className={styles.footerLine}>
-          <span className={styles.footerDot} aria-hidden="true" />
+          <span
+            className={styles.footerDot}
+            aria-hidden="true"
+            style={scanningCount === 0 ? { background: '#94A3B8', boxShadow: 'none' } : undefined}
+          />
           <span>
             {scanningCount} {scanningCount === 1 ? 'handheld' : 'handhelds'} scanning now
           </span>

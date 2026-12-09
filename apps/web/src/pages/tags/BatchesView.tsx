@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBranch } from '../../context/BranchContext';
 import { SessionExpiredError } from '../../lib/apiClient';
@@ -34,6 +34,11 @@ export function BatchesView({ refreshKey }: { refreshKey: number }) {
   const [jobs, setJobs] = useState<TaggingJobItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [selectedBranch.id]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -44,28 +49,37 @@ export function BatchesView({ refreshKey }: { refreshKey: number }) {
   }, [q]);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams({ page: String(page), pageSize: '25', status });
-      if (selectedBranch.id !== 'all') qs.set('branch', selectedBranch.id);
+      const jobQs = new URLSearchParams({ limit: '10' });
+      if (selectedBranch.id !== 'all') {
+        qs.set('branch', selectedBranch.id);
+        jobQs.set('branch', selectedBranch.id);
+      }
       if (debouncedQ) qs.set('q', debouncedQ);
       const [b, j] = await Promise.all([
-        tagsJson<BatchListResponse>(`/api/tags/batches?${qs.toString()}`),
-        tagsJson<{ items: TaggingJobItem[] }>('/api/tags/tagging-jobs?limit=10'),
+        tagsJson<BatchListResponse>(`/api/tags/batches?${qs.toString()}`, { signal: controller.signal }),
+        tagsJson<{ items: TaggingJobItem[] }>(`/api/tags/tagging-jobs?${jobQs.toString()}`, { signal: controller.signal }),
       ]);
+      if (controller.signal.aborted) return;
       setData(b);
       setJobs(j.items);
     } catch (err) {
-      if (err instanceof SessionExpiredError) return;
+      if (err instanceof SessionExpiredError || (err as DOMException)?.name === 'AbortError') return;
       setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [page, status, selectedBranch.id, debouncedQ]);
 
   useEffect(() => {
     void load();
+    return () => abortRef.current?.abort();
   }, [load, refreshKey]);
 
   return (
@@ -188,7 +202,9 @@ export function BatchesView({ refreshKey }: { refreshKey: number }) {
           <h2 style={h2Style}>Tagging jobs</h2>
           <Link to="/tags/jobs" style={{ fontSize: 13, fontWeight: 600, color: '#5B21B6' }}>Manage all tagging jobs →</Link>
         </div>
-        {!jobs ? (
+        {error && !jobs ? (
+          <ErrorBanner message={error} onRetry={() => void load()} />
+        ) : !jobs ? (
           <TableSkeleton rows={3} columns={6} />
         ) : jobs.length === 0 ? (
           <p style={{ margin: 0, fontSize: 13, color: '#6B7A95' }}>No tagging jobs yet.</p>

@@ -108,6 +108,53 @@ function cleanOptNum(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function mapRouteError(err: unknown, duplicateMsg?: string): { status: number; error: string } | null {
+  if (err instanceof HttpError) {
+    return { status: err.status, error: err.message };
+  }
+  if (err instanceof z.ZodError) {
+    return { status: 400, error: err.issues[0]?.message ?? 'Validation failed.' };
+  }
+  const pgErr = err as { code?: string };
+  switch (pgErr.code) {
+    case '23505':
+      return { status: 409, error: duplicateMsg ?? 'A record with that code, name, or key already exists.' };
+    case '23503':
+      return { status: 400, error: 'One of the referenced parent/lookup IDs was not found.' };
+    case '23514':
+    case '22P02':
+    case '22007':
+    case '22008':
+      return { status: 400, error: 'Invalid field value or format.' };
+    case '42501':
+      return { status: 403, error: 'Permission denied by database policy.' };
+    default:
+      return null;
+  }
+}
+
+function escapeLike(s: string): string {
+  return s.replace(/[\\%_]/g, '\\$&');
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+const MAX_CSV_BYTES = 2 * 1024 * 1024;
+
 // ---- Zod schemas per master ----
 const categorySchema = z.object({
   code: z.string().trim().min(1).max(32),
@@ -194,21 +241,31 @@ const employeeSchema = z.object({
   version: z.number().int().positive().optional(),
 });
 
-const customFieldSchema = z.object({
-  scopeType: z.enum(['category', 'sub_category']).default('category'),
-  scopeId: z.string().uuid('Select a category or sub-category'),
-  key: z
-    .string()
-    .trim()
-    .regex(/^[a-z][a-z0-9_]{1,40}$/, 'Key must start with a lowercase letter and use only a-z, 0-9, _ (2–41 chars)'),
-  label: z.string().trim().min(1).max(100),
-  fieldType: z.enum(FIELD_TYPES),
-  options: z.array(z.string().trim().min(1)).nullable().optional(),
-  isMandatory: z.boolean().optional().default(false),
-  showOnMobile: z.boolean().optional().default(false),
-  sortOrder: z.number().int().min(0).max(999).optional(),
-  version: z.number().int().positive().optional(),
-});
+const customFieldSchema = z
+  .object({
+    scopeType: z.enum(['category', 'sub_category']).default('category'),
+    scopeId: z.string().uuid('Select a category or sub-category'),
+    key: z
+      .string()
+      .trim()
+      .regex(/^[a-z][a-z0-9_]{1,40}$/, 'Key must start with a lowercase letter and use only a-z, 0-9, _ (2–41 chars)'),
+    label: z.string().trim().min(1).max(100),
+    fieldType: z.enum(FIELD_TYPES),
+    options: z.array(z.string().trim().min(1)).nullable().optional(),
+    isMandatory: z.boolean().optional().default(false),
+    showOnMobile: z.boolean().optional().default(false),
+    sortOrder: z.number().int().min(0).max(999).optional(),
+    version: z.number().int().positive().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.fieldType === 'dropdown' && (!val.options || val.options.length < 1)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['options'],
+        message: 'Dropdown fields require at least one option.',
+      });
+    }
+  });
 
 const lookupValueSchema = z.object({
   listType: z.enum(LOOKUP_TYPES),
@@ -236,12 +293,15 @@ const tagTypeSchema = z.object({
 const reorderFieldsSchema = z.object({
   scopeType: z.enum(['category', 'sub_category']),
   scopeId: z.string().uuid(),
-  orderedIds: z.array(z.string().uuid()).min(1),
+  orderedIds: z.array(z.string().uuid()).min(1).max(200),
 });
 
 const importPreviewSchema = z.object({
   fileName: z.string().trim().min(1).max(200).default('masters_import.csv'),
-  csvText: z.string().min(1, 'Upload or paste a CSV file with a header row and at least one row'),
+  csvText: z
+    .string()
+    .min(1, 'Upload or paste a CSV file with a header row and at least one row')
+    .refine((s) => Buffer.byteLength(s, 'utf8') <= MAX_CSV_BYTES, 'CSV file exceeds maximum size of 2 MB'),
 });
 
 const importCommitSchema = importPreviewSchema.extend({
@@ -301,6 +361,7 @@ async function validateMasterImport(
   client: PoolClient,
   slug: MasterSlug,
   csvText: string,
+  scope: { scopeAll: boolean; branchIds: string[] },
 ): Promise<{
   headers: string[];
   totalRows: number;
@@ -333,6 +394,7 @@ async function validateMasterImport(
 
   // Preload lookups depending on slug
   const existingMap = new Map<string, string>();
+  const existingBranchMap = new Map<string, string | null>();
   const parentMap = new Map<string, string>();
   const branchMap = new Map<string, string>();
 
@@ -379,8 +441,13 @@ async function validateMasterImport(
       branchMap.set(x.code.toUpperCase(), x.id);
       branchMap.set(x.name.toLowerCase(), x.id);
     });
-    const r = await client.query<{ id: string; employee_code: string }>(`SELECT id, employee_code FROM app.employees`);
-    r.rows.forEach((x) => existingMap.set(x.employee_code.toUpperCase(), x.id));
+    const r = await client.query<{ id: string; employee_code: string; branch_id: string | null }>(
+      `SELECT id, employee_code, branch_id FROM app.employees`,
+    );
+    r.rows.forEach((x) => {
+      existingMap.set(x.employee_code.toUpperCase(), x.id);
+      existingBranchMap.set(x.id, x.branch_id);
+    });
   } else if (slug === 'tag-types') {
     const r = await client.query<{ id: string; code: string }>(`SELECT id, code FROM app.tag_types`);
     r.rows.forEach((x) => existingMap.set(x.code.toUpperCase(), x.id));
@@ -593,7 +660,25 @@ async function validateMasterImport(
       const branchId = branchRef
         ? (branchMap.get(branchRef.toUpperCase()) ?? branchMap.get(branchRef.toLowerCase()) ?? null)
         : null;
+      if (branchRef && !branchId) {
+        pushErr(code, fullName, `Branch "${branchRef}" not found.`);
+        continue;
+      }
       const existingId = existingMap.get(code);
+      if (!scope.scopeAll) {
+        if (existingId) {
+          const existingBranchId = existingBranchMap.get(existingId) ?? null;
+          if (!existingBranchId || !scope.branchIds.includes(existingBranchId)) {
+            pushErr(code, fullName, 'Existing employee belongs to a branch outside your scope.');
+            continue;
+          }
+        }
+        const effectiveBranchId = branchId ?? (existingId ? (existingBranchMap.get(existingId) ?? null) : null);
+        if (!effectiveBranchId || !scope.branchIds.includes(effectiveBranchId)) {
+          pushErr(code, fullName, 'Branch is required and must be within your assigned branches.');
+          continue;
+        }
+      }
       rows.push({
         rowNumber,
         action: existingId ? 'update' : 'new',
@@ -665,7 +750,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
     { preHandler: [requireAuth, requirePermission('master.read')] },
     async (request) => {
       const auth = request.auth!;
-      const canManage = auth.permissions.includes('master.manage');
+      const canManage = auth.permissions.includes('master.manage') && auth.scopeAll;
       const canViewFinancial = auth.permissions.includes('asset.view_financial');
 
       return withTenantContext(
@@ -676,6 +761,12 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           scopePaths: auth.scopePaths,
         },
         async (client) => {
+          const companyRes = await client.query<{ base_currency: string | null }>(
+            `SELECT base_currency FROM app.companies WHERE id = $1`,
+            [auth.companyId],
+          );
+          const currency = companyRes.rows[0]?.base_currency ?? 'AED';
+
           const countsRes = (
             await client.query<{
               categories: number;
@@ -689,20 +780,21 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               custom_fields: number;
               lookup_lists: number;
               tag_types: number;
-            }>(`
-              SELECT
+            }>(
+              `SELECT
                 (SELECT count(*)::int FROM app.categories WHERE is_active = true) AS categories,
                 (SELECT count(*)::int FROM app.sub_categories WHERE is_active = true) AS sub_categories,
                 (SELECT count(*)::int FROM app.manufacturers WHERE is_active = true) AS manufacturers,
                 (SELECT count(*)::int FROM app.models WHERE is_active = true) AS models,
                 (SELECT count(*)::int FROM app.vendors WHERE is_active = true) AS vendors,
-                (SELECT count(*)::int FROM app.gl_accounts WHERE is_active = true) AS gl_accounts,
+                (CASE WHEN $1::boolean THEN (SELECT count(*)::int FROM app.gl_accounts WHERE is_active = true) ELSE 0 END) AS gl_accounts,
                 (SELECT count(*)::int FROM app.cost_centres WHERE is_active = true) AS cost_centres,
-                (SELECT count(*)::int FROM app.employees WHERE is_active = true) AS employees,
+                (SELECT count(*)::int FROM app.employees WHERE is_active = true AND ($2::boolean OR branch_id = ANY($3::uuid[]))) AS employees,
                 (SELECT count(*)::int FROM app.custom_field_defs WHERE is_active = true) AS custom_fields,
                 (SELECT count(DISTINCT list_type)::int FROM app.lookup_values WHERE is_active = true) AS lookup_lists,
-                (SELECT count(*)::int FROM app.tag_types WHERE is_active = true) AS tag_types
-            `)
+                (SELECT count(*)::int FROM app.tag_types WHERE is_active = true) AS tag_types`,
+              [canViewFinancial, auth.scopeAll, auth.branchIds],
+            )
           ).rows[0];
 
           const cats = (
@@ -720,11 +812,13 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               `SELECT id, name FROM app.manufacturers WHERE is_active = true ORDER BY name`,
             )
           ).rows;
-          const gls = (
-            await client.query<{ id: string; code: string; name: string; type: string }>(
-              `SELECT id, code, name, type::text FROM app.gl_accounts WHERE is_active = true ORDER BY code`,
-            )
-          ).rows;
+          const gls = canViewFinancial
+            ? (
+                await client.query<{ id: string; code: string; name: string; type: string }>(
+                  `SELECT id, code, name, type::text FROM app.gl_accounts WHERE is_active = true ORDER BY code`,
+                )
+              ).rows
+            : null;
           const tagTypes = (
             await client.query<{ id: string; code: string; name: string }>(
               `SELECT id, code, name FROM app.tag_types WHERE is_active = true ORDER BY name`,
@@ -732,7 +826,8 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           ).rows;
           const branches = (
             await client.query<{ id: string; code: string; name: string }>(
-              `SELECT id, code, name FROM app.branches WHERE is_active = true ORDER BY name`,
+              `SELECT id, code, name FROM app.branches WHERE is_active = true AND ($1::boolean OR id = ANY($2::uuid[])) ORDER BY name`,
+              [auth.scopeAll, auth.branchIds],
             )
           ).rows;
           const departments = (
@@ -741,7 +836,9 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                  FROM app.locations l
                  JOIN app.branches b ON b.id = l.branch_id
                 WHERE l.is_active = true AND l.depth >= 3
+                  AND ($1::boolean OR l.branch_id = ANY($2::uuid[]))
                 ORDER BY CASE WHEN l.type = 'department' THEN 0 ELSE 1 END, l.name`,
+              [auth.scopeAll, auth.branchIds],
             )
           ).rows;
 
@@ -763,7 +860,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               categories: cats,
               subCategories: subCats.map((s) => ({ id: s.id, categoryId: s.category_id, code: s.code, name: s.name })),
               manufacturers: mfgs,
-              glAccounts: gls,
+              ...(gls !== null ? { glAccounts: gls } : {}),
               tagTypes,
               branches,
               departments: departments.map((d) => ({
@@ -774,6 +871,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                 branchName: d.branch_name,
               })),
             },
+            currency,
             canManage,
             canViewFinancial,
           };
@@ -788,6 +886,9 @@ export async function registerMasterRoutes(app: FastifyInstance) {
     { preHandler: [requireAuth, requirePermission('master.manage')] },
     async (request, reply) => {
       const auth = request.auth!;
+      if (!auth.scopeAll) {
+        return reply.status(403).send({ error: 'Company-wide scope is required to reorder custom fields.' });
+      }
       const parsed = reorderFieldsSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid reorder payload.' });
@@ -802,14 +903,16 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           scopePaths: auth.scopePaths,
         },
         async (client) => {
-          for (let idx = 0; idx < orderedIds.length; idx++) {
-            await client.query(
-              `UPDATE app.custom_field_defs
-                  SET sort_order = $2, updated_by = $3::uuid
-                WHERE id = $1 AND scope_type = $4::app.custom_field_scope AND scope_id = $5`,
-              [orderedIds[idx], (idx + 1) * 10, auth.userId, scopeType, scopeId],
-            );
-          }
+          await client.query(
+            `UPDATE app.custom_field_defs AS cfd
+                SET sort_order = (u.ord * 10)::int,
+                    updated_by = $2::uuid
+               FROM unnest($1::uuid[]) WITH ORDINALITY AS u(id, ord)
+              WHERE cfd.id = u.id
+                AND cfd.scope_type = $3::app.custom_field_scope
+                AND cfd.scope_id = $4`,
+            [orderedIds, auth.userId, scopeType, scopeId],
+          );
         },
       );
 
@@ -830,88 +933,111 @@ export async function registerMasterRoutes(app: FastifyInstance) {
         return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid revert key.' });
       }
       const ip = request.ip || null;
+      const canViewFinancial = auth.permissions.includes('asset.view_financial');
 
-      const result = await withTenantContext(
-        {
-          companyId: auth.companyId,
-          userId: auth.userId,
-          scopeAll: auth.scopeAll,
-          scopePaths: auth.scopePaths,
-        },
-        async (client) => {
-          const batchRes = await client.query<{
-            id: string;
-            options: {
-              masterSlug?: MasterSlug;
-              revertKeyHash?: string;
-              revertExpiresAt?: string;
-              revertedAt?: string;
-              insertedIds?: string[];
-            };
-          }>(`SELECT id, options FROM app.import_batches WHERE id = $1 FOR UPDATE`, [batchId]);
-          const batch = batchRes.rows[0];
-          if (!batch || !batch.options.masterSlug || !isValidMasterSlug(batch.options.masterSlug)) {
-            return { status: 404, error: 'Master import batch not found.' };
-          }
-          if (batch.options.revertedAt) {
-            return { status: 409, error: 'This import batch was already reverted.' };
-          }
-          if (
-            batch.options.revertExpiresAt &&
-            Date.now() > new Date(batch.options.revertExpiresAt).getTime()
-          ) {
-            return { status: 410, error: 'Revert window has expired for this import batch.' };
-          }
-          const suppliedHash = sha256Hex(normalizeRevertKey(parsed.data.revertKey));
-          if (!batch.options.revertKeyHash || suppliedHash !== batch.options.revertKeyHash) {
-            return { status: 403, error: 'Invalid Revert Key.' };
-          }
+      try {
+        const result = await withTenantContext(
+          {
+            companyId: auth.companyId,
+            userId: auth.userId,
+            scopeAll: auth.scopeAll,
+            scopePaths: auth.scopePaths,
+          },
+          async (client) => {
+            const batchRes = await client.query<{
+              id: string;
+              options: {
+                masterSlug?: MasterSlug;
+                revertKeyHash?: string;
+                revertExpiresAt?: string;
+                revertedAt?: string;
+                insertedIds?: string[];
+              };
+            }>(`SELECT id, options FROM app.import_batches WHERE id = $1 FOR UPDATE`, [batchId]);
+            const batch = batchRes.rows[0];
+            if (!batch || !batch.options.masterSlug || !isValidMasterSlug(batch.options.masterSlug)) {
+              return { status: 404, error: 'Master import batch not found.' };
+            }
+            const slug = batch.options.masterSlug;
+            if (slug === 'general-ledgers' && !canViewFinancial) {
+              return { status: 403, error: 'Financial view permission is required to revert General Ledger imports.' };
+            }
+            if (slug !== 'employees' && !auth.scopeAll) {
+              return { status: 403, error: 'Company-wide scope is required to revert company-wide master imports.' };
+            }
+            if (batch.options.revertedAt) {
+              return { status: 409, error: 'This import batch was already reverted.' };
+            }
+            if (
+              batch.options.revertExpiresAt &&
+              Date.now() > new Date(batch.options.revertExpiresAt).getTime()
+            ) {
+              return { status: 410, error: 'Revert window has expired for this import batch.' };
+            }
+            const suppliedHash = sha256Hex(normalizeRevertKey(parsed.data.revertKey));
+            if (!batch.options.revertKeyHash || !timingSafeHexEqual(suppliedHash, batch.options.revertKeyHash)) {
+              return { status: 403, error: 'Invalid Revert Key.' };
+            }
 
-          const ids = batch.options.insertedIds ?? [];
-          const tbl = tableForSlug(batch.options.masterSlug);
-          let revertedCount = 0;
-          if (ids.length > 0) {
-            // Soft-deactivate newly inserted rows (or delete if unreferenced) — safe with FKs
-            const up = await client.query(
-              `UPDATE ${tbl} SET is_active = false, updated_by = $2::uuid WHERE id = ANY($1::uuid[]) AND is_active = true`,
-              [ids, auth.userId],
+            const ids = batch.options.insertedIds ?? [];
+            const tbl = tableForSlug(slug);
+            let revertedCount = 0;
+            if (ids.length > 0) {
+              if (slug === 'employees' && !auth.scopeAll) {
+                const outOfScope = await client.query<{ cnt: number }>(
+                  `SELECT count(*)::int AS cnt FROM app.employees WHERE id = ANY($1::uuid[]) AND (branch_id IS NULL OR NOT (branch_id = ANY($2::uuid[])))`,
+                  [ids, auth.branchIds],
+                );
+                if ((outOfScope.rows[0]?.cnt ?? 0) > 0) {
+                  return { status: 403, error: 'Import batch contains employees outside your branch scope.' };
+                }
+              }
+              // Soft-deactivate newly inserted rows (or delete if unreferenced) — safe with FKs
+              const up = await client.query(
+                `UPDATE ${tbl} SET is_active = false, updated_by = $2::uuid WHERE id = ANY($1::uuid[]) AND is_active = true`,
+                [ids, auth.userId],
+              );
+              revertedCount = up.rowCount ?? 0;
+            }
+
+            await client.query(
+              `UPDATE app.import_batches
+                  SET options = options || jsonb_build_object(
+                        'revertedAt', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+                        'revertedByName', $2::text,
+                        'revertedCount', $3::int
+                      ),
+                      updated_by = $4::uuid
+                WHERE id = $1`,
+              [batchId, auth.fullName, revertedCount, auth.userId],
             );
-            revertedCount = up.rowCount ?? 0;
-          }
 
-          await client.query(
-            `UPDATE app.import_batches
-                SET options = options || jsonb_build_object(
-                      'revertedAt', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
-                      'revertedByName', $2::text,
-                      'revertedCount', $3::int
-                    ),
-                    updated_by = $4::uuid
-              WHERE id = $1`,
-            [batchId, auth.fullName, revertedCount, auth.userId],
-          );
+            await client.query(
+              `INSERT INTO app.activity_log (
+                 company_id, actor_user_id, ip, category, module, action, entity_type, entity_id, summary
+               ) VALUES ($1, $2, $3::inet, 'data', 'masters', 'master.import_revert', 'import_batch', $4, $5)`,
+              [
+                auth.companyId,
+                auth.userId,
+                ip,
+                batchId,
+                `Reverted ${slug} import (${revertedCount} record(s) deactivated)`,
+              ],
+            );
 
-          await client.query(
-            `INSERT INTO app.activity_log (
-               company_id, actor_user_id, ip, category, module, action, entity_type, entity_id, summary
-             ) VALUES ($1, $2, $3::inet, 'data', 'masters', 'master.import_revert', 'import_batch', $4, $5)`,
-            [
-              auth.companyId,
-              auth.userId,
-              ip,
-              batchId,
-              `Reverted ${batch.options.masterSlug} import (${revertedCount} record(s) deactivated)`,
-            ],
-          );
+            return { status: 200, revertedCount };
+          },
+        );
 
-          return { status: 200, revertedCount };
-        },
-      );
-
-      if (result.status !== 200) {
-        return reply.status(result.status).send({ error: result.error });
+        if (result.status !== 200) {
+          return reply.status(result.status).send({ error: result.error });
+        }
+        return reply.send({ ok: true, revertedCount: result.revertedCount });
+      } catch (err: unknown) {
+        const mapped = mapRouteError(err);
+        if (mapped) return reply.status(mapped.status).send({ error: mapped.error });
+        throw err;
       }
-      return reply.send({ ok: true, revertedCount: result.revertedCount });
     },
   );
 
@@ -936,7 +1062,16 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       const page = Math.max(1, Number(qs.page || '1') || 1);
       const pageSize = Math.min(100, Math.max(10, Number(qs.pageSize || '50') || 50));
       const canViewFinancial = auth.permissions.includes('asset.view_financial');
-      const canManage = auth.permissions.includes('master.manage');
+      if (list === 'general-ledgers' && !canViewFinancial) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required to view General Ledgers.' });
+      }
+      const hasMasterManage = auth.permissions.includes('master.manage');
+      const canManage =
+        list === 'employees'
+          ? hasMasterManage && (auth.scopeAll || auth.branchIds.length > 0)
+          : list === 'general-ledgers'
+            ? hasMasterManage && auth.scopeAll && canViewFinancial
+            : hasMasterManage && auth.scopeAll;
 
       const data = await withTenantContext(
         {
@@ -1410,11 +1545,15 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           if (list === 'employees') {
             const params: unknown[] = [];
             const whereClauses: string[] = [`e.${statusSql}`];
+            if (!auth.scopeAll) {
+              params.push(auth.branchIds);
+              whereClauses.push(`e.branch_id = ANY($${params.length}::uuid[])`);
+            }
             if (q) {
-              params.push(`%${q}%`);
+              params.push(`%${escapeLike(q)}%`);
               const p = `$${params.length}`;
               whereClauses.push(
-                `(lower(e.employee_code) LIKE ${p} OR lower(e.full_name) LIKE ${p} OR lower(COALESCE(e.email::text,'')) LIKE ${p} OR lower(COALESCE(e.job_title,'')) LIKE ${p})`,
+                `(lower(e.employee_code) LIKE ${p} ESCAPE '\\' OR lower(e.full_name) LIKE ${p} ESCAPE '\\' OR lower(COALESCE(e.email::text,'')) LIKE ${p} ESCAPE '\\' OR lower(COALESCE(e.job_title,'')) LIKE ${p} ESCAPE '\\')`,
               );
             }
             const whereSql = whereClauses.join(' AND ');
@@ -1689,6 +1828,12 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       if (!isValidMasterSlug(list)) {
         return reply.status(404).send({ error: `Unknown master list "${list}".` });
       }
+      if (list === 'general-ledgers' && !auth.permissions.includes('asset.view_financial')) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required to manage General Ledgers.' });
+      }
+      if (list !== 'employees' && !auth.scopeAll) {
+        return reply.status(403).send({ error: 'Company-wide scope is required to create company-wide master records.' });
+      }
       const ip = request.ip || null;
 
       try {
@@ -1854,6 +1999,25 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               summary = `Created cost centre ${d.code.toUpperCase()} · ${d.name}`;
             } else if (list === 'employees') {
               const d = employeeSchema.parse(request.body);
+              const branchId = cleanOptUuid(d.branchId);
+              const deptId = cleanOptUuid(d.departmentLocationId);
+              if (!auth.scopeAll) {
+                if (!branchId || !auth.branchIds.includes(branchId)) {
+                  throw new HttpError(403, 'You can only create employees in your assigned branches.');
+                }
+              }
+              if (deptId) {
+                if (!branchId) {
+                  throw new HttpError(400, 'Select a branch before assigning a department.');
+                }
+                const deptRes = await client.query(
+                  `SELECT 1 FROM app.locations WHERE id = $1 AND branch_id = $2 AND is_active = true`,
+                  [deptId, branchId],
+                );
+                if ((deptRes.rowCount ?? 0) === 0) {
+                  throw new HttpError(400, 'Selected department does not belong to the chosen branch or is inactive.');
+                }
+              }
               const res = await client.query<{ id: string }>(
                 `INSERT INTO app.employees (
                    company_id, employee_code, full_name, branch_id, department_location_id,
@@ -1864,8 +2028,8 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   auth.companyId,
                   d.employeeCode.toUpperCase(),
                   d.fullName,
-                  cleanOptUuid(d.branchId),
-                  cleanOptUuid(d.departmentLocationId),
+                  branchId,
+                  deptId,
                   cleanOptStr(d.jobTitle),
                   cleanOptStr(d.email),
                   cleanOptStr(d.phone),
@@ -1878,6 +2042,14 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               summary = `Created employee ${d.fullName} (${d.employeeCode.toUpperCase()})`;
             } else if (list === 'custom-fields') {
               const d = customFieldSchema.parse(request.body);
+              const scopeTable = d.scopeType === 'category' ? 'app.categories' : 'app.sub_categories';
+              const scopeCheck = await client.query(`SELECT 1 FROM ${scopeTable} WHERE id = $1`, [d.scopeId]);
+              if ((scopeCheck.rowCount ?? 0) === 0) {
+                throw new HttpError(
+                  400,
+                  `Referenced ${d.scopeType === 'category' ? 'category' : 'sub-category'} was not found.`,
+                );
+              }
               const maxSort = (
                 await client.query<{ mx: number }>(
                   `SELECT COALESCE(MAX(sort_order), 0)::int AS mx FROM app.custom_field_defs WHERE scope_type = $1::app.custom_field_scope AND scope_id = $2`,
@@ -1972,16 +2144,8 @@ export async function registerMasterRoutes(app: FastifyInstance) {
 
         return reply.status(201).send({ ok: true, id: created.id, summary: created.summary });
       } catch (err: unknown) {
-        if (err instanceof z.ZodError) {
-          return reply.status(400).send({ error: err.issues[0]?.message ?? 'Validation failed.' });
-        }
-        const pgErr = err as { code?: string };
-        if (pgErr.code === '23505') {
-          return reply.status(409).send({ error: 'A record with that code, name, or key already exists.' });
-        }
-        if (pgErr.code === '23503') {
-          return reply.status(400).send({ error: 'One of the referenced parent/lookup IDs was not found.' });
-        }
+        const mapped = mapRouteError(err);
+        if (mapped) return reply.status(mapped.status).send({ error: mapped.error });
         throw err;
       }
     },
@@ -1996,6 +2160,12 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       const { list, id } = request.params as { list: string; id: string };
       if (!isValidMasterSlug(list)) return reply.status(404).send({ error: `Unknown master list "${list}".` });
       if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid record ID.' });
+      if (list === 'general-ledgers' && !auth.permissions.includes('asset.view_financial')) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required to manage General Ledgers.' });
+      }
+      if (list !== 'employees' && !auth.scopeAll) {
+        return reply.status(403).send({ error: 'Company-wide scope is required to update company-wide master records.' });
+      }
       const ip = request.ip || null;
 
       try {
@@ -2009,10 +2179,22 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           async (client) => {
             let rowCount = 0;
             let summary = '';
+            let expectedVersion: number | undefined;
+
+            const withVersion = (baseSql: string, baseParams: unknown[], version?: number) => {
+              expectedVersion = version;
+              if (version !== undefined) {
+                return {
+                  sql: `${baseSql} AND version = $${baseParams.length + 1}`,
+                  params: [...baseParams, version],
+                };
+              }
+              return { sql: baseSql, params: baseParams };
+            };
 
             if (list === 'categories') {
               const d = categorySchema.parse(request.body);
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.categories
                     SET code = $2, name = $3, icon = COALESCE($4, icon), colour = COALESCE($5, colour),
                         default_depreciation_method = $6::app.depreciation_method,
@@ -2034,12 +2216,14 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   d.defaultAuditFrequencyDays ?? null,
                   auth.userId,
                 ],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated category ${d.name} (${d.code.toUpperCase()})`;
             } else if (list === 'sub-categories') {
               const d = subCategorySchema.parse(request.body);
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.sub_categories
                     SET category_id = $2, code = $3, name = $4,
                         depreciation_method = $5::app.depreciation_method,
@@ -2060,7 +2244,9 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   d.auditFrequencyDays ?? null,
                   auth.userId,
                 ],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated sub-category ${d.name} (${d.code.toUpperCase()})`;
             } else if (list === 'manufacturers') {
@@ -2073,7 +2259,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                       portal: cleanOptStr(d.supportPortal),
                     }
                   : null;
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.manufacturers
                     SET name = $2, country = $3, website = $4, support_contact = $5::jsonb, updated_by = $6::uuid
                   WHERE id = $1`,
@@ -2085,13 +2271,15 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   contact ? JSON.stringify(contact) : null,
                   auth.userId,
                 ],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated manufacturer ${d.name}`;
             } else if (list === 'models') {
               const d = modelSchema.parse(request.body);
               const specs = cleanOptStr(d.specsText) ? { summary: cleanOptStr(d.specsText) } : null;
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.models
                     SET manufacturer_id = $2, name = $3, category_id = $4, specs = $5::jsonb, updated_by = $6::uuid
                   WHERE id = $1`,
@@ -2103,7 +2291,9 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   specs ? JSON.stringify(specs) : null,
                   auth.userId,
                 ],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated model ${d.name}`;
             } else if (list === 'vendors') {
@@ -2116,7 +2306,7 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                       phone: cleanOptStr(d.contactPhone),
                     }
                   : null;
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.vendors
                     SET code = $2, name = $3, contact = $4::jsonb, tax_number = $5,
                         payment_terms = $6, is_service_provider = $7, notes = $8, updated_by = $9::uuid
@@ -2132,30 +2322,64 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   cleanOptStr(d.notes),
                   auth.userId,
                 ],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated vendor ${d.name} (${d.code.toUpperCase()})`;
             } else if (list === 'general-ledgers') {
               const d = glAccountSchema.parse(request.body);
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.gl_accounts
                     SET code = $2, name = $3, type = $4::app.gl_account_type, external_ref = $5, updated_by = $6::uuid
                   WHERE id = $1`,
                 [id, d.code.toUpperCase(), d.name, d.type, cleanOptStr(d.externalRef), auth.userId],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated GL account ${d.code.toUpperCase()} · ${d.name}`;
             } else if (list === 'cost-centres') {
               const d = costCentreSchema.parse(request.body);
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.cost_centres SET code = $2, name = $3, updated_by = $4::uuid WHERE id = $1`,
                 [id, d.code.toUpperCase(), d.name, auth.userId],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated cost centre ${d.code.toUpperCase()} · ${d.name}`;
             } else if (list === 'employees') {
               const d = employeeSchema.parse(request.body);
-              const res = await client.query(
+              const branchId = cleanOptUuid(d.branchId);
+              const deptId = cleanOptUuid(d.departmentLocationId);
+              if (!auth.scopeAll) {
+                const existingRes = await client.query<{ branch_id: string | null }>(
+                  `SELECT branch_id FROM app.employees WHERE id = $1`,
+                  [id],
+                );
+                if (existingRes.rows.length === 0) return null;
+                const existingBranchId = existingRes.rows[0].branch_id;
+                if (!existingBranchId || !auth.branchIds.includes(existingBranchId)) {
+                  throw new HttpError(403, 'Employee belongs to a branch outside your scope.');
+                }
+                if (!branchId || !auth.branchIds.includes(branchId)) {
+                  throw new HttpError(403, 'You can only assign employees to your assigned branches.');
+                }
+              }
+              if (deptId) {
+                if (!branchId) {
+                  throw new HttpError(400, 'Select a branch before assigning a department.');
+                }
+                const deptRes = await client.query(
+                  `SELECT 1 FROM app.locations WHERE id = $1 AND branch_id = $2 AND is_active = true`,
+                  [deptId, branchId],
+                );
+                if ((deptRes.rowCount ?? 0) === 0) {
+                  throw new HttpError(400, 'Selected department does not belong to the chosen branch or is inactive.');
+                }
+              }
+              const q = withVersion(
                 `UPDATE app.employees
                     SET employee_code = $2, full_name = $3, branch_id = $4, department_location_id = $5,
                         job_title = $6, email = $7, phone = $8, badge_value = $9, left_on = $10::date,
@@ -2165,8 +2389,8 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   id,
                   d.employeeCode.toUpperCase(),
                   d.fullName,
-                  cleanOptUuid(d.branchId),
-                  cleanOptUuid(d.departmentLocationId),
+                  branchId,
+                  deptId,
                   cleanOptStr(d.jobTitle),
                   cleanOptStr(d.email),
                   cleanOptStr(d.phone),
@@ -2174,13 +2398,23 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   d.leftOn ?? null,
                   auth.userId,
                 ],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated employee ${d.fullName} (${d.employeeCode.toUpperCase()})`;
             } else if (list === 'custom-fields') {
               const d = customFieldSchema.parse(request.body);
+              const scopeTable = d.scopeType === 'category' ? 'app.categories' : 'app.sub_categories';
+              const scopeCheck = await client.query(`SELECT 1 FROM ${scopeTable} WHERE id = $1`, [d.scopeId]);
+              if ((scopeCheck.rowCount ?? 0) === 0) {
+                throw new HttpError(
+                  400,
+                  `Referenced ${d.scopeType === 'category' ? 'category' : 'sub-category'} was not found.`,
+                );
+              }
               const opts = d.fieldType === 'dropdown' ? (d.options ?? []) : null;
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.custom_field_defs
                     SET scope_type = $2::app.custom_field_scope, scope_id = $3, key = $4, label = $5,
                         field_type = $6::app.custom_field_type, options = $7::jsonb,
@@ -2198,23 +2432,27 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   d.showOnMobile,
                   auth.userId,
                 ],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated custom field "${d.label}" (${d.key})`;
             } else if (list === 'lookup-lists') {
               const d = lookupValueSchema.partial({ listType: true, code: true }).parse(request.body);
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.lookup_values
                     SET label = COALESCE($2, label), colour = COALESCE($3, colour),
                         sort_order = COALESCE($4, sort_order), updated_by = $5::uuid
                   WHERE id = $1`,
                 [id, d.label ?? null, d.colour ?? null, d.sortOrder ?? null, auth.userId],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated lookup value "${d.label ?? id}"`;
             } else {
               const d = tagTypeSchema.parse(request.body);
-              const res = await client.query(
+              const q = withVersion(
                 `UPDATE app.tag_types
                     SET code = $2, name = $3, surface = $4::app.tag_surface, width_mm = $5,
                         height_mm = $6, chip = $7, epc_bits = $8, user_memory_bits = $9,
@@ -2234,12 +2472,22 @@ export async function registerMasterRoutes(app: FastifyInstance) {
                   cleanOptStr(d.notes),
                   auth.userId,
                 ],
+                d.version,
               );
+              const res = await client.query(q.sql, q.params);
               rowCount = res.rowCount ?? 0;
               summary = `Updated tag type ${d.name} (${d.code.toUpperCase()})`;
             }
 
-            if (rowCount === 0) return null;
+            if (rowCount === 0) {
+              if (expectedVersion !== undefined) {
+                const exists = await client.query(`SELECT 1 FROM ${tableForSlug(list)} WHERE id = $1`, [id]);
+                if ((exists.rowCount ?? 0) > 0) {
+                  throw new HttpError(409, 'Record was modified by another user. Reload and try again.');
+                }
+              }
+              return null;
+            }
 
             await client.query(
               `INSERT INTO app.activity_log (
@@ -2254,13 +2502,8 @@ export async function registerMasterRoutes(app: FastifyInstance) {
         if (!result) return reply.status(404).send({ error: 'Record not found.' });
         return reply.send({ ok: true, id: result.id, summary: result.summary });
       } catch (err: unknown) {
-        if (err instanceof z.ZodError) {
-          return reply.status(400).send({ error: err.issues[0]?.message ?? 'Validation failed.' });
-        }
-        const pgErr = err as { code?: string };
-        if (pgErr.code === '23505') {
-          return reply.status(409).send({ error: 'Another record already uses that code, name, or key.' });
-        }
+        const mapped = mapRouteError(err, 'Another record already uses that code, name, or key.');
+        if (mapped) return reply.status(mapped.status).send({ error: mapped.error });
         throw err;
       }
     },
@@ -2275,6 +2518,12 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       const { list, id } = request.params as { list: string; id: string };
       if (!isValidMasterSlug(list)) return reply.status(404).send({ error: `Unknown master list "${list}".` });
       if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid record ID.' });
+      if (list === 'general-ledgers' && !auth.permissions.includes('asset.view_financial')) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required to manage General Ledgers.' });
+      }
+      if (list !== 'employees' && !auth.scopeAll) {
+        return reply.status(403).send({ error: 'Company-wide scope is required to deactivate company-wide master records.' });
+      }
       const tbl = tableForSlug(list);
       const ip = request.ip || null;
 
@@ -2286,6 +2535,18 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           scopePaths: auth.scopePaths,
         },
         async (client) => {
+          if (list === 'employees' && !auth.scopeAll) {
+            const empRes = await client.query<{ branch_id: string | null }>(
+              `SELECT branch_id FROM app.employees WHERE id = $1`,
+              [id],
+            );
+            if (!empRes.rows[0]) return { status: 404, error: 'Active record not found.' };
+            const empBranchId = empRes.rows[0].branch_id;
+            if (!empBranchId || !auth.branchIds.includes(empBranchId)) {
+              return { status: 403, error: 'Employee belongs to a branch outside your scope.' };
+            }
+          }
+
           if (list === 'lookup-lists') {
             const sysCheck = await client.query<{ is_system: boolean; label: string }>(
               `SELECT is_system, label FROM app.lookup_values WHERE id = $1`,
@@ -2296,6 +2557,150 @@ export async function registerMasterRoutes(app: FastifyInstance) {
               return {
                 status: 409,
                 error: `"${sysCheck.rows[0].label}" is a system lookup value and cannot be deactivated (you may rename it).`,
+              };
+            }
+          }
+
+          // Deactivation reference guards
+          if (list === 'categories') {
+            const subCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.sub_categories WHERE category_id = $1 AND is_active = true`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (subCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate category: ${subCnt} active sub-categor${subCnt === 1 ? 'y' : 'ies'} still reference it.`,
+              };
+            }
+            const assetCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.assets WHERE category_id = $1 AND is_active = true AND status <> 'disposed'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (assetCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate category: ${assetCnt} active asset${assetCnt === 1 ? '' : 's'} still reference it.`,
+              };
+            }
+          } else if (list === 'sub-categories') {
+            const assetCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.assets WHERE sub_category_id = $1 AND is_active = true AND status <> 'disposed'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (assetCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate sub-category: ${assetCnt} active asset${assetCnt === 1 ? '' : 's'} still reference it.`,
+              };
+            }
+          } else if (list === 'manufacturers') {
+            const modelCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.models WHERE manufacturer_id = $1 AND is_active = true`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (modelCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate manufacturer: ${modelCnt} active model${modelCnt === 1 ? '' : 's'} still reference it.`,
+              };
+            }
+            const assetCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.assets WHERE manufacturer_id = $1 AND is_active = true AND status <> 'disposed'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (assetCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate manufacturer: ${assetCnt} active asset${assetCnt === 1 ? '' : 's'} still reference it.`,
+              };
+            }
+          } else if (list === 'models') {
+            const assetCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.assets WHERE model_id = $1 AND is_active = true AND status <> 'disposed'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (assetCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate model: ${assetCnt} active asset${assetCnt === 1 ? '' : 's'} still reference it.`,
+              };
+            }
+          } else if (list === 'vendors') {
+            const assetCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.assets WHERE vendor_id = $1 AND is_active = true AND status <> 'disposed'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (assetCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate vendor: ${assetCnt} active asset${assetCnt === 1 ? '' : 's'} still reference it.`,
+              };
+            }
+          } else if (list === 'general-ledgers') {
+            const assetCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.assets WHERE gl_account_id = $1 AND is_active = true AND status <> 'disposed'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (assetCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate GL account: ${assetCnt} active asset${assetCnt === 1 ? '' : 's'} still reference it.`,
+              };
+            }
+          } else if (list === 'cost-centres') {
+            const assetCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.assets WHERE cost_centre_id = $1 AND is_active = true AND status <> 'disposed'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (assetCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate cost centre: ${assetCnt} active asset${assetCnt === 1 ? '' : 's'} still reference it.`,
+              };
+            }
+          } else if (list === 'employees') {
+            const assetCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.assets WHERE custodian_employee_id = $1 AND is_active = true AND status <> 'disposed'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (assetCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate employee: ${assetCnt} active asset${assetCnt === 1 ? '' : 's'} are still assigned to this custodian.`,
+              };
+            }
+          } else if (list === 'tag-types') {
+            const tagCnt = (
+              await client.query<{ cnt: number }>(
+                `SELECT count(*)::int AS cnt FROM app.asset_tags WHERE tag_type_id = $1 AND state = 'active'`,
+                [id],
+              )
+            ).rows[0]?.cnt ?? 0;
+            if (tagCnt > 0) {
+              return {
+                status: 409,
+                error: `Cannot deactivate tag type: ${tagCnt} active asset tag${tagCnt === 1 ? '' : 's'} still use it.`,
               };
             }
           }
@@ -2330,10 +2735,16 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       const { list, id } = request.params as { list: string; id: string };
       if (!isValidMasterSlug(list)) return reply.status(404).send({ error: `Unknown master list "${list}".` });
       if (!isUuid(id)) return reply.status(400).send({ error: 'Invalid record ID.' });
+      if (list === 'general-ledgers' && !auth.permissions.includes('asset.view_financial')) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required to manage General Ledgers.' });
+      }
+      if (list !== 'employees' && !auth.scopeAll) {
+        return reply.status(403).send({ error: 'Company-wide scope is required to reactivate company-wide master records.' });
+      }
       const tbl = tableForSlug(list);
       const ip = request.ip || null;
 
-      const updated = await withTenantContext(
+      const res = await withTenantContext(
         {
           companyId: auth.companyId,
           userId: auth.userId,
@@ -2341,22 +2752,33 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           scopePaths: auth.scopePaths,
         },
         async (client) => {
+          if (list === 'employees' && !auth.scopeAll) {
+            const empRes = await client.query<{ branch_id: string | null }>(
+              `SELECT branch_id FROM app.employees WHERE id = $1`,
+              [id],
+            );
+            if (!empRes.rows[0]) return { status: 404, error: 'Inactive record not found.' };
+            const empBranchId = empRes.rows[0].branch_id;
+            if (!empBranchId || !auth.branchIds.includes(empBranchId)) {
+              return { status: 403, error: 'Employee belongs to a branch outside your scope.' };
+            }
+          }
           const up = await client.query(
             `UPDATE ${tbl} SET is_active = true, updated_by = $2::uuid WHERE id = $1 AND is_active = false`,
             [id, auth.userId],
           );
-          if ((up.rowCount ?? 0) === 0) return false;
+          if ((up.rowCount ?? 0) === 0) return { status: 404, error: 'Inactive record not found.' };
           await client.query(
             `INSERT INTO app.activity_log (
                company_id, actor_user_id, ip, category, module, action, entity_type, entity_id, summary
              ) VALUES ($1, $2, $3::inet, 'data', 'masters', $4, $5, $6, $7)`,
             [auth.companyId, auth.userId, ip, `master.${list}.reactivate`, list, id, `Reactivated ${list} record`],
           );
-          return true;
+          return { status: 200 };
         },
       );
 
-      if (!updated) return reply.status(404).send({ error: 'Inactive record not found.' });
+      if (res.status !== 200) return reply.status(res.status).send({ error: res.error });
       return reply.send({ ok: true });
     },
   );
@@ -2370,6 +2792,9 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       const { list } = request.params as { list: string };
       if (!isValidMasterSlug(list)) return reply.status(404).send({ error: `Unknown master list "${list}".` });
       const canViewFinancial = auth.permissions.includes('asset.view_financial');
+      if (list === 'general-ledgers' && !canViewFinancial) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required to export General Ledgers.' });
+      }
       const qs = request.query as { status?: string };
       const status = qs.status === 'inactive' || qs.status === 'all' ? qs.status : 'active';
       const statusSql =
@@ -2406,14 +2831,22 @@ export async function registerMasterRoutes(app: FastifyInstance) {
             const r = await client.query(`SELECT code, name, tax_number, payment_terms, is_service_provider, is_active FROM app.vendors WHERE ${statusSql} ORDER BY code`);
             for (const x of r.rows) lines.push(toCsvRow([x.code, x.name, x.tax_number ?? '', x.payment_terms ?? '', x.is_service_provider ? 'Yes' : 'No', x.is_active ? 'Active' : 'Inactive']));
           } else if (list === 'general-ledgers') {
-            const headers = ['Code', 'Name', 'Type', 'External Ref', 'Status'];
-            if (canViewFinancial) headers.push('Book Value');
-            lines.push(toCsvRow(headers));
-            const r = await client.query(`SELECT gl.code, gl.name, gl.type::text, gl.external_ref, gl.is_active, COALESCE((SELECT SUM(a.book_value) FROM app.assets a WHERE a.is_active = true AND a.status <> 'disposed' AND a.gl_account_id = gl.id), 0)::text AS bv FROM app.gl_accounts gl WHERE gl.${statusSql} ORDER BY gl.code`);
+            lines.push(toCsvRow(['Code', 'Name', 'Type', 'External Ref', 'Status', 'Book Value']));
+            const r = await client.query(
+              `SELECT gl.code, gl.name, gl.type::text, gl.external_ref, gl.is_active,
+                      COALESCE(agg.bv, 0)::text AS bv
+                 FROM app.gl_accounts gl
+                 LEFT JOIN (
+                   SELECT gl_account_id, SUM(book_value) AS bv
+                     FROM app.assets
+                    WHERE is_active = true AND status <> 'disposed' AND gl_account_id IS NOT NULL
+                    GROUP BY gl_account_id
+                 ) agg ON agg.gl_account_id = gl.id
+                WHERE gl.${statusSql}
+                ORDER BY gl.code`,
+            );
             for (const x of r.rows) {
-              const row = [x.code, x.name, x.type, x.external_ref ?? '', x.is_active ? 'Active' : 'Inactive'];
-              if (canViewFinancial) row.push(x.bv);
-              lines.push(toCsvRow(row));
+              lines.push(toCsvRow([x.code, x.name, x.type, x.external_ref ?? '', x.is_active ? 'Active' : 'Inactive', x.bv]));
             }
           } else if (list === 'cost-centres') {
             lines.push(toCsvRow(['Code', 'Name', 'Status']));
@@ -2421,7 +2854,22 @@ export async function registerMasterRoutes(app: FastifyInstance) {
             for (const x of r.rows) lines.push(toCsvRow([x.code, x.name, x.is_active ? 'Active' : 'Inactive']));
           } else if (list === 'employees') {
             lines.push(toCsvRow(['Employee Code', 'Full Name', 'Branch', 'Job Title', 'Email', 'Phone', 'Badge', 'Status']));
-            const r = await client.query(`SELECT e.employee_code, e.full_name, b.code AS branch_code, e.job_title, e.email::text, e.phone, e.badge_value, e.is_active FROM app.employees e LEFT JOIN app.branches b ON b.id = e.branch_id WHERE e.${statusSql} ORDER BY e.employee_code`);
+            const r = auth.scopeAll
+              ? await client.query(
+                  `SELECT e.employee_code, e.full_name, b.code AS branch_code, e.job_title, e.email::text, e.phone, e.badge_value, e.is_active
+                     FROM app.employees e
+                     LEFT JOIN app.branches b ON b.id = e.branch_id
+                    WHERE e.${statusSql}
+                    ORDER BY e.employee_code`,
+                )
+              : await client.query(
+                  `SELECT e.employee_code, e.full_name, b.code AS branch_code, e.job_title, e.email::text, e.phone, e.badge_value, e.is_active
+                     FROM app.employees e
+                     LEFT JOIN app.branches b ON b.id = e.branch_id
+                    WHERE e.${statusSql} AND e.branch_id = ANY($1::uuid[])
+                    ORDER BY e.employee_code`,
+                  [auth.branchIds],
+                );
             for (const x of r.rows) lines.push(toCsvRow([x.employee_code, x.full_name, x.branch_code ?? '', x.job_title ?? '', x.email ?? '', x.phone ?? '', x.badge_value ?? '', x.is_active ? 'Active' : 'Inactive']));
           } else if (list === 'custom-fields') {
             lines.push(toCsvRow(['Scope', 'Key', 'Label', 'Type', 'Required', 'Show on Handheld', 'Status']));
@@ -2460,8 +2908,12 @@ export async function registerMasterRoutes(app: FastifyInstance) {
     '/api/masters/:list/import/template',
     { preHandler: [requireAuth, requirePermission('master.read')] },
     async (request, reply) => {
+      const auth = request.auth!;
       const { list } = request.params as { list: string };
       if (!isValidMasterSlug(list)) return reply.status(404).send({ error: `Unknown master list "${list}".` });
+      if (list === 'general-ledgers' && !auth.permissions.includes('asset.view_financial')) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required for General Ledgers.' });
+      }
 
       const templates: Record<MasterSlug, string[][]> = {
         categories: [
@@ -2519,6 +2971,12 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       const auth = request.auth!;
       const { list } = request.params as { list: string };
       if (!isValidMasterSlug(list)) return reply.status(404).send({ error: `Unknown master list "${list}".` });
+      if (list === 'general-ledgers' && !auth.permissions.includes('asset.view_financial')) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required to import General Ledgers.' });
+      }
+      if (list !== 'employees' && !auth.scopeAll) {
+        return reply.status(403).send({ error: 'Company-wide scope is required to import company-wide master records.' });
+      }
       const parsed = importPreviewSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid import payload.' });
@@ -2532,7 +2990,10 @@ export async function registerMasterRoutes(app: FastifyInstance) {
           scopePaths: auth.scopePaths,
         },
         async (client) => {
-          const check = await validateMasterImport(client, list, parsed.data.csvText);
+          const check = await validateMasterImport(client, list, parsed.data.csvText, {
+            scopeAll: auth.scopeAll,
+            branchIds: auth.branchIds,
+          });
           return {
             fileName: parsed.data.fileName,
             totalRows: check.totalRows,
@@ -2564,6 +3025,12 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       const auth = request.auth!;
       const { list } = request.params as { list: string };
       if (!isValidMasterSlug(list)) return reply.status(404).send({ error: `Unknown master list "${list}".` });
+      if (list === 'general-ledgers' && !auth.permissions.includes('asset.view_financial')) {
+        return reply.status(403).send({ error: 'Financial view permission (asset.view_financial) is required to import General Ledgers.' });
+      }
+      if (list !== 'employees' && !auth.scopeAll) {
+        return reply.status(403).send({ error: 'Company-wide scope is required to import company-wide master records.' });
+      }
       const parsed = importCommitSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid commit payload.' });
@@ -2571,15 +3038,19 @@ export async function registerMasterRoutes(app: FastifyInstance) {
       const { fileName, csvText, skipErrors, revertWindowMinutes } = parsed.data;
       const ip = request.ip || null;
 
-      const result = await withTenantContext(
-        {
-          companyId: auth.companyId,
-          userId: auth.userId,
-          scopeAll: auth.scopeAll,
-          scopePaths: auth.scopePaths,
-        },
-        async (client) => {
-          const check = await validateMasterImport(client, list, csvText);
+      try {
+        const result = await withTenantContext(
+          {
+            companyId: auth.companyId,
+            userId: auth.userId,
+            scopeAll: auth.scopeAll,
+            scopePaths: auth.scopePaths,
+          },
+          async (client) => {
+            const check = await validateMasterImport(client, list, csvText, {
+              scopeAll: auth.scopeAll,
+              branchIds: auth.branchIds,
+            });
           if (check.totalRows === 0) {
             return { failed: true as const, status: 400, error: 'CSV has no data rows.' };
           }
@@ -2802,22 +3273,27 @@ export async function registerMasterRoutes(app: FastifyInstance) {
             ],
           );
 
-          return {
-            failed: false as const,
-            batchId,
-            fileName,
-            importedCount: insertedIds.length,
-            updatedCount,
-            skippedCount: check.errorCount,
-            revertKey,
-            revertExpiresAt,
-            revertWindowMinutes,
-          };
-        },
-      );
+            return {
+              failed: false as const,
+              batchId,
+              fileName,
+              importedCount: insertedIds.length,
+              updatedCount,
+              skippedCount: check.errorCount,
+              revertKey,
+              revertExpiresAt,
+              revertWindowMinutes,
+            };
+          },
+        );
 
-      if (result.failed) return reply.status(result.status).send({ error: result.error });
-      return reply.status(201).send(result);
+        if (result.failed) return reply.status(result.status).send({ error: result.error });
+        return reply.status(201).send(result);
+      } catch (err: unknown) {
+        const mapped = mapRouteError(err);
+        if (mapped) return reply.status(mapped.status).send({ error: mapped.error });
+        throw err;
+      }
     },
   );
 }

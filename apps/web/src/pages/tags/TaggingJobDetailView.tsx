@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SessionExpiredError } from '../../lib/apiClient';
 import { TableSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { EmptyState } from '../../components/feedback/EmptyState';
+import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { formatWhen, tagsJson, type TaggingJobDetailResponse } from './tagsApi';
-import { cardStyle, h2Style, inputStyle, Pager, ProgressBar, tdStyle, thStyle } from './tagsUi';
+import { cardStyle, disabledStyle, h2Style, inputStyle, Pager, primaryBtn, ProgressBar, secondaryBtn, tdStyle, thStyle } from './tagsUi';
 
 const STATE_CHIPS = [
   { key: 'all', label: 'All' },
@@ -43,7 +44,10 @@ export function TaggingJobDetailView({ id, canPrint, onChanged }: { id: string; 
   const [assignedDeviceId, setAssignedDeviceId] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [saving, setSaving] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const hydratedJobId = useRef<string | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -53,28 +57,36 @@ export function TaggingJobDetailView({ id, canPrint, onChanged }: { id: string; 
     return () => window.clearTimeout(t);
   }, [q]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (hydrateForm = false) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams({ page: String(page), pageSize: '50' });
       if (stateFilter !== 'all') qs.set('state', stateFilter);
       if (debouncedQ) qs.set('q', debouncedQ);
-      const res = await tagsJson<TaggingJobDetailResponse>(`/api/tags/tagging-jobs/${id}?${qs.toString()}`);
+      const res = await tagsJson<TaggingJobDetailResponse>(`/api/tags/tagging-jobs/${id}?${qs.toString()}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setData(res);
-      setAssignedUserId(res.job.assignedUserId ?? '');
-      setAssignedDeviceId(res.job.assignedDeviceId ?? '');
-      setDueDate(res.job.dueDate ?? '');
+      if (hydrateForm || hydratedJobId.current !== res.job.id) {
+        hydratedJobId.current = res.job.id;
+        setAssignedUserId(res.job.assignedUserId ?? '');
+        setAssignedDeviceId(res.job.assignedDeviceId ?? '');
+        setDueDate(res.job.dueDate ?? '');
+      }
     } catch (err) {
-      if (err instanceof SessionExpiredError) return;
+      if (err instanceof SessionExpiredError || (err as DOMException)?.name === 'AbortError') return;
       setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [id, page, stateFilter, debouncedQ]);
 
   useEffect(() => {
     void load();
+    return () => abortRef.current?.abort();
   }, [load]);
 
   const saveAssignment = async () => {
@@ -92,7 +104,7 @@ export function TaggingJobDetailView({ id, canPrint, onChanged }: { id: string; 
       });
       setNotice('Tagging job updated.');
       onChanged();
-      await load();
+      await load(true);
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
       setError((err as Error).message);
@@ -102,17 +114,18 @@ export function TaggingJobDetailView({ id, canPrint, onChanged }: { id: string; 
   };
 
   const cancelJob = async () => {
-    if (!window.confirm('Cancel this tagging job? Assets already tagged stay tagged.')) return;
     setSaving(true);
     setNotice(null);
     setError(null);
     try {
       await tagsJson(`/api/tags/tagging-jobs/${id}/cancel`, { method: 'POST', body: {} });
+      setCancelOpen(false);
       setNotice('Tagging job cancelled.');
       onChanged();
       await load();
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
+      setCancelOpen(false);
       setError((err as Error).message);
     } finally {
       setSaving(false);
@@ -225,7 +238,7 @@ export function TaggingJobDetailView({ id, canPrint, onChanged }: { id: string; 
             <button
               type="button"
               disabled={saving}
-              onClick={() => void cancelJob()}
+              onClick={() => setCancelOpen(true)}
               style={{
                 height: 36,
                 padding: '0 14px',
@@ -355,6 +368,36 @@ export function TaggingJobDetailView({ id, canPrint, onChanged }: { id: string; 
 
         <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} label="assets" />
       </section>
+
+      <ModalWindow
+        open={cancelOpen}
+        onClose={() => {
+          if (!saving) setCancelOpen(false);
+        }}
+        module="tags"
+        destructive
+        title={`Cancel tagging job ${job.code}?`}
+        subtitle="Assets already tagged stay tagged. Handhelds will no longer show this job."
+        footer={
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button type="button" style={secondaryBtn} disabled={saving} onClick={() => setCancelOpen(false)}>
+              Keep job
+            </button>
+            <button
+              type="button"
+              style={disabledStyle({ ...primaryBtn, background: '#DC2626' }, saving)}
+              disabled={saving}
+              onClick={() => void cancelJob()}
+            >
+              {saving ? 'Cancelling…' : 'Cancel job'}
+            </button>
+          </div>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 13, color: '#4A5A78' }}>
+          This marks <strong>{job.code}</strong> ({job.scopeLabel}) as cancelled. Any asset already tagged keeps its tag.
+        </p>
+      </ModalWindow>
     </div>
   );
 }

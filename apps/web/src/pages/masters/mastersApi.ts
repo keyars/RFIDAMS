@@ -22,7 +22,7 @@ export interface MastersLookups {
   categories: Array<{ id: string; code: string; name: string }>;
   subCategories: Array<{ id: string; categoryId: string; code: string; name: string }>;
   manufacturers: Array<{ id: string; name: string }>;
-  glAccounts: Array<{ id: string; code: string; name: string; type: string }>;
+  glAccounts?: Array<{ id: string; code: string; name: string; type: string }>;
   tagTypes: Array<{ id: string; code: string; name: string }>;
   branches: Array<{ id: string; code: string; name: string }>;
   departments: Array<{ id: string; branchId: string; code: string; name: string; branchName: string }>;
@@ -31,6 +31,7 @@ export interface MastersLookups {
 export interface MastersSummaryResponse {
   lists: MasterListSummaryItem[];
   lookups: MastersLookups;
+  currency?: string;
   canManage: boolean;
   canViewFinancial: boolean;
 }
@@ -253,11 +254,13 @@ export interface MasterImportCommitResponse {
   revertWindowMinutes: number;
 }
 
-export function formatBookValueCompact(val: number | null): string {
+export function formatBookValueCompact(val: number | null, currency = 'AED'): string {
   if (val === null || val === undefined || val === 0) return '—';
-  if (val >= 1_000_000) return `AED ${(val / 1_000_000).toFixed(1)}M`;
-  if (val >= 1_000) return `AED ${Math.round(val).toLocaleString('en-US')}`;
-  return `AED ${val.toFixed(2)}`;
+  const abs = Math.abs(val);
+  const sign = val < 0 ? '-' : '';
+  if (abs >= 1_000_000) return `${sign}${currency} ${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${sign}${currency} ${Math.round(abs).toLocaleString('en-US')}`;
+  return `${sign}${currency} ${abs.toFixed(2)}`;
 }
 
 export function slugifyFieldKey(label: string): string {

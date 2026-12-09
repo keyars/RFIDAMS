@@ -138,6 +138,8 @@ export function MastersPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
   const [mutating, setMutating] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [listCanManage, setListCanManage] = useState<boolean | null>(null);
 
   // Selection & Create/Edit right drawer state
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -158,6 +160,8 @@ export function MastersPage() {
         scopeType: 'category' | 'sub_category';
         scopeId: string;
         scopeName: string;
+        isActive?: boolean;
+        version?: number;
       }
   >(null);
   const [cfLabel, setCfLabel] = useState('');
@@ -182,9 +186,17 @@ export function MastersPage() {
   const [importError, setImportError] = useState<string | null>(null);
 
   const listSeqRef = useRef(0);
+  const feedbackTimerRef = useRef<number | null>(null);
+  const summaryRef = useRef(summary);
+  summaryRef.current = summary;
+  const isCreatingRef = useRef(isCreating);
+  isCreatingRef.current = isCreating;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const prevSlugRef = useRef<MasterSlug>(activeSlug);
 
   const canManage =
-    summary?.canManage ?? (hasPermission('manage_masters') || hasPermission('master.manage'));
+    listCanManage ?? summary?.canManage ?? (hasPermission('manage_masters') || hasPermission('master.manage'));
   const canViewFinancial =
     summary?.canViewFinancial ??
     (hasPermission('view_financial') || hasPermission('asset.view_financial'));
@@ -200,10 +212,42 @@ export function MastersPage() {
     };
   }, [summary, activeSlug]);
 
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
+
   function showFeedback(msg: string) {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
     setFeedback(msg);
-    window.setTimeout(() => setFeedback(null), 5000);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 5000);
   }
+
+  // Reset tab-scoped state when switching master tabs
+  useEffect(() => {
+    if (prevSlugRef.current === activeSlug) return;
+    prevSlugRef.current = activeSlug;
+    setItems([]);
+    setLoading(true);
+    setSearchInput('');
+    setDebouncedQ('');
+    setPage(1);
+    setIsCreating(false);
+    setSelectedId(null);
+    setPanelError(null);
+    setError(null);
+    setStatusFilter('active');
+    setEditPanelOpen(true);
+    setListCanManage(null);
+  }, [activeSlug]);
 
   // Debounce search
   useEffect(() => {
@@ -229,185 +273,191 @@ export function MastersPage() {
     void loadSummary();
   }, [loadSummary]);
 
-  const populateFormFromItem = useCallback(
-    (slug: MasterSlug, item: AnyMasterItem | null) => {
-      setPanelError(null);
-      if (!item) {
-        if (slug === 'categories') {
-          setFormState({
-            code: '',
-            name: '',
-            colour: '#CA8A04',
-            defaultDepreciationMethod: 'straight_line',
-            defaultUsefulLifeMonths: '36',
-            defaultGlAccountId: summary?.lookups.glAccounts[0]?.id ?? '',
-            defaultTagTypeId: summary?.lookups.tagTypes[0]?.id ?? '',
-            defaultAuditFrequencyDays: '30',
-          });
-        } else if (slug === 'sub-categories') {
-          setFormState({
-            categoryId: summary?.lookups.categories[0]?.id ?? '',
-            code: '',
-            name: '',
-            depreciationMethod: '',
-            usefulLifeMonths: '',
-            glAccountId: '',
-            tagTypeId: '',
-            auditFrequencyDays: '',
-          });
-        } else if (slug === 'manufacturers') {
-          setFormState({ name: '', country: 'AE', website: '', supportEmail: '', supportPhone: '', supportPortal: '' });
-        } else if (slug === 'models') {
-          setFormState({
-            manufacturerId: summary?.lookups.manufacturers[0]?.id ?? '',
-            name: '',
-            categoryId: summary?.lookups.categories[0]?.id ?? '',
-            specsText: '',
-          });
-        } else if (slug === 'vendors') {
-          setFormState({
-            code: '',
-            name: '',
-            contactPerson: '',
-            contactEmail: '',
-            contactPhone: '',
-            taxNumber: '',
-            paymentTerms: 'Net 30',
-            isServiceProvider: false,
-            notes: '',
-          });
-        } else if (slug === 'general-ledgers') {
-          setFormState({ code: '', name: '', type: 'asset', externalRef: '' });
-        } else if (slug === 'cost-centres') {
-          setFormState({ code: '', name: '' });
-        } else if (slug === 'employees') {
-          setFormState({
-            employeeCode: '',
-            fullName: '',
-            branchId: summary?.lookups.branches[0]?.id ?? '',
-            departmentLocationId: '',
-            jobTitle: '',
-            email: '',
-            phone: '',
-            badgeValue: '',
-            leftOn: '',
-          });
-        } else if (slug === 'tag-types') {
-          setFormState({
-            code: '',
-            name: '',
-            surface: 'on_metal',
-            widthMm: '50',
-            heightMm: '20',
-            chip: 'Impinj M781',
-            epcBits: '96',
-            supportsLock: true,
-            notes: '',
-          });
-        } else {
-          setFormState({});
-        }
-        return;
-      }
-
+  const populateFormFromItem = useCallback((slug: MasterSlug, item: AnyMasterItem | null) => {
+    setPanelError(null);
+    const currentSummary = summaryRef.current;
+    if (!item) {
       if (slug === 'categories') {
-        const c = item as unknown as CategoryMasterItem;
         setFormState({
-          code: c.code,
-          name: c.name,
-          colour: c.colour ?? '#CA8A04',
-          defaultDepreciationMethod: c.defaultDepreciationMethod,
-          defaultUsefulLifeMonths: c.defaultUsefulLifeMonths ? String(c.defaultUsefulLifeMonths) : '',
-          defaultGlAccountId: c.defaultGlAccountId ?? '',
-          defaultTagTypeId: c.defaultTagTypeId ?? '',
-          defaultAuditFrequencyDays: c.defaultAuditFrequencyDays ? String(c.defaultAuditFrequencyDays) : '',
+          code: '',
+          name: '',
+          colour: '#CA8A04',
+          defaultDepreciationMethod: 'straight_line',
+          defaultUsefulLifeMonths: '36',
+          defaultSalvagePct: '',
+          defaultGlAccountId: currentSummary?.lookups.glAccounts?.[0]?.id ?? '',
+          defaultTagTypeId: currentSummary?.lookups.tagTypes[0]?.id ?? '',
+          defaultAuditFrequencyDays: '30',
         });
       } else if (slug === 'sub-categories') {
-        const s = item as unknown as SubCategoryMasterItem;
         setFormState({
-          categoryId: s.categoryId,
-          code: s.code,
-          name: s.name,
-          depreciationMethod: s.depreciationMethod ?? '',
-          usefulLifeMonths: s.usefulLifeMonths ? String(s.usefulLifeMonths) : '',
-          glAccountId: s.glAccountId ?? '',
-          tagTypeId: s.tagTypeId ?? '',
-          auditFrequencyDays: s.auditFrequencyDays ? String(s.auditFrequencyDays) : '',
+          categoryId: currentSummary?.lookups.categories[0]?.id ?? '',
+          code: '',
+          name: '',
+          depreciationMethod: '',
+          usefulLifeMonths: '',
+          salvagePct: '',
+          glAccountId: '',
+          tagTypeId: '',
+          auditFrequencyDays: '',
         });
       } else if (slug === 'manufacturers') {
-        const m = item as unknown as ManufacturerMasterItem;
-        setFormState({
-          name: m.name,
-          country: m.country ?? '',
-          website: m.website ?? '',
-          supportEmail: m.supportEmail ?? '',
-          supportPhone: m.supportPhone ?? '',
-          supportPortal: m.supportPortal ?? '',
-        });
+        setFormState({ name: '', country: 'AE', website: '', supportEmail: '', supportPhone: '', supportPortal: '' });
       } else if (slug === 'models') {
-        const m = item as unknown as ModelMasterItem;
         setFormState({
-          manufacturerId: m.manufacturerId,
-          name: m.name,
-          categoryId: m.categoryId ?? '',
-          specsText: m.specsText ?? '',
+          manufacturerId: currentSummary?.lookups.manufacturers[0]?.id ?? '',
+          name: '',
+          categoryId: currentSummary?.lookups.categories[0]?.id ?? '',
+          specsText: '',
         });
       } else if (slug === 'vendors') {
-        const v = item as unknown as VendorMasterItem;
         setFormState({
-          code: v.code,
-          name: v.name,
-          contactPerson: v.contactPerson ?? '',
-          contactEmail: v.contactEmail ?? '',
-          contactPhone: v.contactPhone ?? '',
-          taxNumber: v.taxNumber ?? '',
-          paymentTerms: v.paymentTerms ?? 'Net 30',
-          isServiceProvider: v.isServiceProvider,
-          notes: v.notes ?? '',
+          code: '',
+          name: '',
+          contactPerson: '',
+          contactEmail: '',
+          contactPhone: '',
+          taxNumber: '',
+          paymentTerms: 'Net 30',
+          isServiceProvider: false,
+          notes: '',
         });
       } else if (slug === 'general-ledgers') {
-        const g = item as unknown as GlAccountMasterItem;
-        setFormState({
-          code: g.code,
-          name: g.name,
-          type: g.type,
-          externalRef: g.externalRef ?? '',
-        });
+        setFormState({ code: '', name: '', type: 'asset', externalRef: '' });
       } else if (slug === 'cost-centres') {
-        const cc = item as unknown as CostCentreMasterItem;
-        setFormState({ code: cc.code, name: cc.name });
+        setFormState({ code: '', name: '' });
       } else if (slug === 'employees') {
-        const e = item as unknown as EmployeeMasterItem;
         setFormState({
-          employeeCode: e.employeeCode,
-          fullName: e.fullName,
-          branchId: e.branchId ?? '',
-          departmentLocationId: e.departmentLocationId ?? '',
-          jobTitle: e.jobTitle ?? '',
-          email: e.email ?? '',
-          phone: e.phone ?? '',
-          badgeValue: e.badgeValue ?? '',
-          leftOn: e.leftOn ?? '',
+          employeeCode: '',
+          fullName: '',
+          branchId: currentSummary?.lookups.branches[0]?.id ?? '',
+          departmentLocationId: '',
+          jobTitle: '',
+          email: '',
+          phone: '',
+          badgeValue: '',
+          leftOn: '',
         });
       } else if (slug === 'tag-types') {
-        const t = item as unknown as TagTypeMasterItem;
         setFormState({
-          code: t.code,
-          name: t.name,
-          surface: t.surface,
-          widthMm: String(t.widthMm),
-          heightMm: String(t.heightMm),
-          chip: t.chip ?? '',
-          epcBits: String(t.epcBits),
-          supportsLock: t.supportsLock,
-          notes: t.notes ?? '',
+          code: '',
+          name: '',
+          surface: 'on_metal',
+          widthMm: '50',
+          heightMm: '20',
+          chip: 'Impinj M781',
+          epcBits: '96',
+          userMemoryBits: '',
+          supportsLock: true,
+          notes: '',
         });
       } else {
         setFormState({});
       }
-    },
-    [summary],
-  );
+      return;
+    }
+
+    if (slug === 'categories') {
+      const c = item as unknown as CategoryMasterItem;
+      setFormState({
+        code: c.code,
+        name: c.name,
+        colour: c.colour ?? '#CA8A04',
+        defaultDepreciationMethod: c.defaultDepreciationMethod,
+        defaultUsefulLifeMonths: c.defaultUsefulLifeMonths ? String(c.defaultUsefulLifeMonths) : '',
+        defaultSalvagePct:
+          c.defaultSalvagePct !== null && c.defaultSalvagePct !== undefined ? String(c.defaultSalvagePct) : '',
+        defaultGlAccountId: c.defaultGlAccountId ?? '',
+        defaultTagTypeId: c.defaultTagTypeId ?? '',
+        defaultAuditFrequencyDays: c.defaultAuditFrequencyDays ? String(c.defaultAuditFrequencyDays) : '',
+      });
+    } else if (slug === 'sub-categories') {
+      const s = item as unknown as SubCategoryMasterItem;
+      setFormState({
+        categoryId: s.categoryId,
+        code: s.code,
+        name: s.name,
+        depreciationMethod: s.depreciationMethod ?? '',
+        usefulLifeMonths: s.usefulLifeMonths ? String(s.usefulLifeMonths) : '',
+        salvagePct: s.salvagePct !== null && s.salvagePct !== undefined ? String(s.salvagePct) : '',
+        glAccountId: s.glAccountId ?? '',
+        tagTypeId: s.tagTypeId ?? '',
+        auditFrequencyDays: s.auditFrequencyDays ? String(s.auditFrequencyDays) : '',
+      });
+    } else if (slug === 'manufacturers') {
+      const m = item as unknown as ManufacturerMasterItem;
+      setFormState({
+        name: m.name,
+        country: m.country ?? '',
+        website: m.website ?? '',
+        supportEmail: m.supportEmail ?? '',
+        supportPhone: m.supportPhone ?? '',
+        supportPortal: m.supportPortal ?? '',
+      });
+    } else if (slug === 'models') {
+      const m = item as unknown as ModelMasterItem;
+      setFormState({
+        manufacturerId: m.manufacturerId,
+        name: m.name,
+        categoryId: m.categoryId ?? '',
+        specsText: m.specsText ?? '',
+      });
+    } else if (slug === 'vendors') {
+      const v = item as unknown as VendorMasterItem;
+      setFormState({
+        code: v.code,
+        name: v.name,
+        contactPerson: v.contactPerson ?? '',
+        contactEmail: v.contactEmail ?? '',
+        contactPhone: v.contactPhone ?? '',
+        taxNumber: v.taxNumber ?? '',
+        paymentTerms: v.paymentTerms ?? '',
+        isServiceProvider: v.isServiceProvider,
+        notes: v.notes ?? '',
+      });
+    } else if (slug === 'general-ledgers') {
+      const g = item as unknown as GlAccountMasterItem;
+      setFormState({
+        code: g.code,
+        name: g.name,
+        type: g.type,
+        externalRef: g.externalRef ?? '',
+      });
+    } else if (slug === 'cost-centres') {
+      const cc = item as unknown as CostCentreMasterItem;
+      setFormState({ code: cc.code, name: cc.name });
+    } else if (slug === 'employees') {
+      const e = item as unknown as EmployeeMasterItem;
+      setFormState({
+        employeeCode: e.employeeCode,
+        fullName: e.fullName,
+        branchId: e.branchId ?? '',
+        departmentLocationId: e.departmentLocationId ?? '',
+        jobTitle: e.jobTitle ?? '',
+        email: e.email ?? '',
+        phone: e.phone ?? '',
+        badgeValue: e.badgeValue ?? '',
+        leftOn: e.leftOn ?? '',
+      });
+    } else if (slug === 'tag-types') {
+      const t = item as unknown as TagTypeMasterItem;
+      setFormState({
+        code: t.code,
+        name: t.name,
+        surface: t.surface,
+        widthMm: String(t.widthMm),
+        heightMm: String(t.heightMm),
+        chip: t.chip ?? '',
+        epcBits: String(t.epcBits),
+        userMemoryBits:
+          t.userMemoryBits !== null && t.userMemoryBits !== undefined ? String(t.userMemoryBits) : '',
+        supportsLock: t.supportsLock,
+        notes: t.notes ?? '',
+      });
+    } else {
+      setFormState({});
+    }
+  }, []);
 
   const loadList = useCallback(
     async (signal?: AbortSignal) => {
@@ -432,19 +482,22 @@ export function MastersPage() {
           items: AnyMasterItem[];
           total: number;
           totalPages?: number;
+          canManage?: boolean;
         };
         if (seq !== listSeqRef.current) return;
         setItems(json.items);
         setTotal(json.total);
         setTotalPages(json.totalPages ?? 1);
+        if (typeof json.canManage === 'boolean') {
+          setListCanManage(json.canManage);
+        }
 
-        if (!isCreating) {
-          setSelectedId((prev) => {
-            const match = prev ? json.items.find((i) => i.id === prev) : null;
-            const nextItem = match ?? json.items[0] ?? null;
-            populateFormFromItem(activeSlug, nextItem);
-            return nextItem?.id ?? null;
-          });
+        if (!isCreatingRef.current) {
+          const prevId = selectedIdRef.current;
+          const match = prevId ? json.items.find((i) => i.id === prevId) : null;
+          const nextItem = match ?? json.items[0] ?? null;
+          setSelectedId(nextItem?.id ?? null);
+          populateFormFromItem(activeSlug, nextItem);
         }
       } catch (err) {
         if (err instanceof SessionExpiredError) return;
@@ -456,7 +509,7 @@ export function MastersPage() {
         if (seq === listSeqRef.current) setLoading(false);
       }
     },
-    [activeSlug, statusFilter, debouncedQ, page, isCreating, populateFormFromItem],
+    [activeSlug, statusFilter, debouncedQ, page],
   );
 
   useEffect(() => {
@@ -549,7 +602,15 @@ export function MastersPage() {
     existing?: CustomFieldDef,
   ) {
     setCfError(null);
-    setCfModal({ mode, id: existing?.id, scopeType, scopeId, scopeName });
+    setCfModal({
+      mode,
+      id: existing?.id,
+      scopeType,
+      scopeId,
+      scopeName,
+      isActive: existing?.isActive ?? true,
+      version: existing?.version,
+    });
     if (existing) {
       setCfLabel(existing.label);
       setCfKey(existing.key);
@@ -570,6 +631,15 @@ export function MastersPage() {
     setCfNewOption('');
   }
 
+  function addCfOption() {
+    const trimmed = cfNewOption.trim();
+    if (!trimmed) return;
+    setCfOptions((prev) =>
+      prev.some((o) => o.toLowerCase() === trimmed.toLowerCase()) ? prev : [...prev, trimmed],
+    );
+    setCfNewOption('');
+  }
+
   async function handleSaveRecord() {
     setPanelError(null);
     setMutating(true);
@@ -584,6 +654,10 @@ export function MastersPage() {
           colour: String(f.colour ?? '#CA8A04').trim() || '#CA8A04',
           defaultDepreciationMethod: f.defaultDepreciationMethod || 'none',
           defaultUsefulLifeMonths: f.defaultUsefulLifeMonths ? Number(f.defaultUsefulLifeMonths) : null,
+          defaultSalvagePct:
+            f.defaultSalvagePct !== '' && f.defaultSalvagePct !== undefined && f.defaultSalvagePct !== null
+              ? Number(f.defaultSalvagePct)
+              : null,
           defaultGlAccountId: f.defaultGlAccountId || null,
           defaultTagTypeId: f.defaultTagTypeId || null,
           defaultAuditFrequencyDays: f.defaultAuditFrequencyDays ? Number(f.defaultAuditFrequencyDays) : null,
@@ -595,6 +669,8 @@ export function MastersPage() {
           name: String(f.name ?? '').trim(),
           depreciationMethod: f.depreciationMethod || null,
           usefulLifeMonths: f.usefulLifeMonths ? Number(f.usefulLifeMonths) : null,
+          salvagePct:
+            f.salvagePct !== '' && f.salvagePct !== undefined && f.salvagePct !== null ? Number(f.salvagePct) : null,
           glAccountId: f.glAccountId || null,
           tagTypeId: f.tagTypeId || null,
           auditFrequencyDays: f.auditFrequencyDays ? Number(f.auditFrequencyDays) : null,
@@ -660,9 +736,17 @@ export function MastersPage() {
           heightMm: Number(f.heightMm || 20),
           chip: String(f.chip ?? '').trim() || null,
           epcBits: Number(f.epcBits || 96),
+          userMemoryBits:
+            f.userMemoryBits !== '' && f.userMemoryBits !== undefined && f.userMemoryBits !== null
+              ? Number(f.userMemoryBits)
+              : null,
           supportsLock: Boolean(f.supportsLock),
           notes: String(f.notes ?? '').trim() || null,
         };
+      }
+
+      if (!isCreating && selectedItem?.version !== undefined) {
+        payload.version = selectedItem.version;
       }
 
       const url = isCreating ? `/api/masters/${activeSlug}` : `/api/masters/${activeSlug}/${selectedId}`;
@@ -688,8 +772,14 @@ export function MastersPage() {
     }
   }
 
-  async function handleToggleActive(slug: MasterSlug, id: string, activate: boolean) {
-    setPanelError(null);
+  async function handleToggleActive(
+    slug: MasterSlug,
+    id: string,
+    activate: boolean,
+    onError?: (msg: string) => void,
+  ): Promise<boolean> {
+    if (onError) onError('');
+    else setPanelError(null);
     setMutating(true);
     try {
       const res = await apiFetch(
@@ -706,9 +796,13 @@ export function MastersPage() {
           ? 'Record reactivated and available across Asset Register forms.'
           : 'Record marked inactive (existing asset history is preserved).',
       );
+      return true;
     } catch (err) {
-      if (err instanceof SessionExpiredError) return;
-      setPanelError((err as Error).message);
+      if (err instanceof SessionExpiredError) return false;
+      const msg = (err as Error).message;
+      if (onError) onError(msg);
+      else setPanelError(msg);
+      return false;
     } finally {
       setMutating(false);
     }
@@ -721,9 +815,13 @@ export function MastersPage() {
       setCfError('Label and Key are required.');
       return;
     }
+    if (cfType === 'dropdown' && cfOptions.length < 1) {
+      setCfError('Dropdown fields require at least one option.');
+      return;
+    }
     setMutating(true);
     try {
-      const payload = {
+      const payload: Record<string, unknown> = {
         scopeType: cfModal.scopeType,
         scopeId: cfModal.scopeId,
         key: cfKey.trim(),
@@ -733,6 +831,9 @@ export function MastersPage() {
         isMandatory: cfMandatory,
         showOnMobile: cfMobile,
       };
+      if (cfModal.mode === 'edit' && cfModal.version !== undefined) {
+        payload.version = cfModal.version;
+      }
       const url =
         cfModal.mode === 'create'
           ? '/api/masters/custom-fields'
@@ -764,11 +865,13 @@ export function MastersPage() {
     index: number,
     direction: -1 | 1,
   ) {
+    if (mutating) return;
     const targetIdx = index + direction;
     if (targetIdx < 0 || targetIdx >= fieldsList.length) return;
     const reordered = [...fieldsList];
     const [moved] = reordered.splice(index, 1);
     reordered.splice(targetIdx, 0, moved);
+    setMutating(true);
     try {
       const res = await apiFetch('/api/masters/custom-fields/reorder', {
         method: 'PUT',
@@ -785,6 +888,8 @@ export function MastersPage() {
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
       setPanelError((err as Error).message);
+    } finally {
+      setMutating(false);
     }
   }
 
@@ -818,9 +923,14 @@ export function MastersPage() {
   }
 
   async function handleExportCsv() {
+    if (exporting) return;
+    setExporting(true);
     try {
       const res = await apiFetch(`/api/masters/${activeSlug}/export?status=${statusFilter}`);
-      if (!res.ok) throw new Error('Failed to export CSV.');
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || 'Failed to export CSV.');
+      }
       const blob = await res.blob();
       const fileName = `rfidams-${activeSlug}-${new Date().toISOString().slice(0, 10)}.csv`;
       const url = URL.createObjectURL(blob);
@@ -845,6 +955,8 @@ export function MastersPage() {
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
       setError((err as Error).message);
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -1238,7 +1350,7 @@ export function MastersPage() {
                     <td style={{ padding: '10px 12px', color: 'var(--c-text-2)' }}>{g.categoriesLabel}</td>
                     {canViewFinancial && (
                       <td className="tabular-nums" style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600 }}>
-                        {formatBookValueCompact(g.bookValue)}
+                        {formatBookValueCompact(g.bookValue, summary?.currency ?? 'AED')}
                       </td>
                     )}
                   </tr>
@@ -1432,18 +1544,18 @@ export function MastersPage() {
                   <button
                     type="button"
                     aria-label={`Move ${f.label} up`}
-                    disabled={idx === 0}
+                    disabled={mutating || idx === 0}
                     onClick={() => void handleMoveCustomField(scopeType, scopeId, fieldsList, idx, -1)}
-                    style={{ border: 0, background: 'transparent', fontSize: 10, cursor: 'pointer', padding: 0, color: idx === 0 ? '#CBD5E1' : '#64748B' }}
+                    style={{ border: 0, background: 'transparent', fontSize: 10, cursor: mutating || idx === 0 ? 'default' : 'pointer', padding: 0, color: mutating || idx === 0 ? '#CBD5E1' : '#64748B' }}
                   >
                     ▲
                   </button>
                   <button
                     type="button"
                     aria-label={`Move ${f.label} down`}
-                    disabled={idx === fieldsList.length - 1}
+                    disabled={mutating || idx === fieldsList.length - 1}
                     onClick={() => void handleMoveCustomField(scopeType, scopeId, fieldsList, idx, 1)}
-                    style={{ border: 0, background: 'transparent', fontSize: 10, cursor: 'pointer', padding: 0, color: idx === fieldsList.length - 1 ? '#CBD5E1' : '#64748B' }}
+                    style={{ border: 0, background: 'transparent', fontSize: 10, cursor: mutating || idx === fieldsList.length - 1 ? 'default' : 'pointer', padding: 0, color: mutating || idx === fieldsList.length - 1 ? '#CBD5E1' : '#64748B' }}
                   >
                     ▼
                   </button>
@@ -1659,6 +1771,11 @@ export function MastersPage() {
         >
           <div style={{ fontSize: 12, fontWeight: 600, color: '#855A02' }}>Selected custom field</div>
           <div style={{ fontFamily: 'var(--font-heading)', fontSize: 17, fontWeight: 700 }}>{f.label}</div>
+          {panelError && (
+            <div style={{ padding: 10, borderRadius: 8, background: '#FDECEC', color: '#A61B1B', fontSize: 12 }}>
+              {panelError}
+            </div>
+          )}
           <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, fontSize: 12 }}>
             <div><dt style={{ color: 'var(--c-text-faint)' }}>Key</dt><dd className="mono" style={{ margin: '2px 0 0', fontWeight: 600 }}>{f.key}</dd></div>
             <div><dt style={{ color: 'var(--c-text-faint)' }}>Applies to</dt><dd style={{ margin: '2px 0 0', fontWeight: 600 }}>{f.scopeLabel}</dd></div>
@@ -1669,6 +1786,7 @@ export function MastersPage() {
             <div style={{ display: 'flex', gap: 8 }}>
               <button
                 type="button"
+                disabled={mutating}
                 onClick={() => openCustomFieldModal('edit', f.scopeType, f.scopeId, f.scopeLabel ?? 'Scope', f)}
                 style={{ flex: 1, height: 38, border: 0, borderRadius: 10, background: 'var(--c-primary)', color: '#FFFFFF', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
               >
@@ -1676,8 +1794,19 @@ export function MastersPage() {
               </button>
               <button
                 type="button"
+                disabled={mutating}
                 onClick={() => void handleToggleActive('custom-fields', f.id, !f.isActive)}
-                style={{ height: 38, padding: '0 12px', borderRadius: 10, border: '1px solid #F3C1C1', background: '#FFFFFF', color: '#A61B1B', fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+                style={{
+                  height: 38,
+                  padding: '0 12px',
+                  borderRadius: 10,
+                  border: f.isActive ? '1px solid #F3C1C1' : '1px solid #16A34A',
+                  background: '#FFFFFF',
+                  color: f.isActive ? '#A61B1B' : '#126B34',
+                  fontWeight: 600,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                }}
               >
                 {f.isActive ? 'Deactivate' : 'Reactivate'}
               </button>
@@ -1699,9 +1828,15 @@ export function MastersPage() {
     const setField = (k: string, v: unknown) => setFormState((prev) => ({ ...prev, [k]: v }));
     const assetCount = Number(selectedItem?.assetCount ?? selectedItem?.assetsHeld ?? 0);
 
+    const panelHeadingLabel = isCreating
+      ? `Add ${activeMeta.singular}`
+      : canManage
+        ? `Edit ${activeMeta.singular}`
+        : `View ${activeMeta.singular}`;
+
     return (
       <aside
-        aria-label={isCreating ? `Add ${activeMeta.singular}` : `Edit ${activeMeta.singular}`}
+        aria-label={panelHeadingLabel}
         style={{
           flex: '1 1 350px',
           minWidth: 0,
@@ -1715,7 +1850,7 @@ export function MastersPage() {
         <div style={{ padding: 16, borderBottom: '1px solid var(--c-row-divider)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: '#855A02' }}>
-              {isCreating ? `Add ${activeMeta.singular}` : `Edit ${activeMeta.singular}`}
+              {panelHeadingLabel}
             </span>
             <span style={{ fontFamily: 'var(--font-heading)', fontSize: 17, fontWeight: 700 }}>
               {titleText}
@@ -1741,6 +1876,7 @@ export function MastersPage() {
             </div>
           )}
 
+          <fieldset disabled={!canManage} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
             {activeSlug === 'categories' && (
               <>
@@ -1782,7 +1918,11 @@ export function MastersPage() {
                   Useful life (months)
                   <input type="number" min="1" value={String(formState.defaultUsefulLifeMonths ?? '')} onChange={(e) => setField('defaultUsefulLifeMonths', e.target.value)} placeholder="36" style={inputStyle} />
                 </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, gridColumn: '1 / -1' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                  Salvage value (%)
+                  <input type="number" min="0" max="100" step="0.5" value={String(formState.defaultSalvagePct ?? '')} onChange={(e) => setField('defaultSalvagePct', e.target.value)} placeholder="0" style={inputStyle} />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
                   Audit every (days)
                   <input type="number" min="1" value={String(formState.defaultAuditFrequencyDays ?? '')} onChange={(e) => setField('defaultAuditFrequencyDays', e.target.value)} placeholder="30" style={inputStyle} />
                 </label>
@@ -1819,6 +1959,10 @@ export function MastersPage() {
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
                   Audit every (days)
                   <input type="number" min="1" value={String(formState.auditFrequencyDays ?? '')} onChange={(e) => setField('auditFrequencyDays', e.target.value)} placeholder="Inherit" style={inputStyle} />
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, gridColumn: '1 / -1' }}>
+                  Salvage override (%)
+                  <input type="number" min="0" max="100" step="0.5" value={String(formState.salvagePct ?? '')} onChange={(e) => setField('salvagePct', e.target.value)} placeholder="Inherit" style={inputStyle} />
                 </label>
               </>
             )}
@@ -1902,8 +2046,13 @@ export function MastersPage() {
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
                   Payment terms
-                  <select value={String(formState.paymentTerms ?? 'Net 30')} onChange={(e) => setField('paymentTerms', e.target.value)} style={selectStyle}>
-                    {PAYMENT_TERMS_OPTIONS.map((pt) => (
+                  <select value={String(formState.paymentTerms ?? '')} onChange={(e) => setField('paymentTerms', e.target.value)} style={selectStyle}>
+                    <option value="">None</option>
+                    {(String(formState.paymentTerms ?? '') &&
+                    !PAYMENT_TERMS_OPTIONS.includes(String(formState.paymentTerms ?? ''))
+                      ? [String(formState.paymentTerms), ...PAYMENT_TERMS_OPTIONS]
+                      : PAYMENT_TERMS_OPTIONS
+                    ).map((pt) => (
                       <option key={pt} value={pt}>{pt}</option>
                     ))}
                   </select>
@@ -1961,7 +2110,17 @@ export function MastersPage() {
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
                   Branch
-                  <select value={String(formState.branchId ?? '')} onChange={(e) => setField('branchId', e.target.value)} style={selectStyle}>
+                  <select
+                    value={String(formState.branchId ?? '')}
+                    onChange={(e) =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        branchId: e.target.value,
+                        departmentLocationId: '',
+                      }))
+                    }
+                    style={selectStyle}
+                  >
                     <option value="">Unassigned</option>
                     {(summary?.lookups.branches ?? []).map((b) => (
                       <option key={b.id} value={b.id}>{b.name}</option>
@@ -1970,11 +2129,20 @@ export function MastersPage() {
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
                   Department
-                  <select value={String(formState.departmentLocationId ?? '')} onChange={(e) => setField('departmentLocationId', e.target.value)} style={selectStyle}>
-                    <option value="">Unassigned</option>
-                    {(summary?.lookups.departments ?? []).map((d) => (
-                      <option key={d.id} value={d.id}>{d.name} · {d.branchName}</option>
-                    ))}
+                  <select
+                    value={String(formState.departmentLocationId ?? '')}
+                    disabled={!canManage || !String(formState.branchId ?? '')}
+                    onChange={(e) => setField('departmentLocationId', e.target.value)}
+                    style={selectStyle}
+                  >
+                    <option value="">
+                      {String(formState.branchId ?? '') ? 'Unassigned' : 'Select a branch first'}
+                    </option>
+                    {(summary?.lookups.departments ?? [])
+                      .filter((d) => d.branchId === String(formState.branchId ?? ''))
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
                   </select>
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
@@ -2026,9 +2194,14 @@ export function MastersPage() {
                   Chip
                   <input type="text" value={String(formState.chip ?? '')} onChange={(e) => setField('chip', e.target.value)} placeholder="Impinj M781" style={inputStyle} />
                 </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, gridColumn: '1 / -1' }}>
+                  User memory (bits)
+                  <input type="number" min="0" max="4096" step="1" value={String(formState.userMemoryBits ?? '')} onChange={(e) => setField('userMemoryBits', e.target.value)} placeholder="Optional" style={inputStyle} />
+                </label>
               </>
             )}
           </div>
+          </fieldset>
 
           {/* Inline Custom Fields for Categories & Sub-categories */}
           {!isCreating && activeSlug === 'categories' && selectedItem &&
@@ -2139,6 +2312,7 @@ export function MastersPage() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             <button
               type="button"
+              disabled={exporting}
               onClick={() => void handleExportCsv()}
               style={{
                 height: 40,
@@ -2148,10 +2322,10 @@ export function MastersPage() {
                 background: 'var(--c-card)',
                 font: '600 14px var(--font-body)',
                 color: 'var(--c-text)',
-                cursor: 'pointer',
+                cursor: exporting ? 'default' : 'pointer',
               }}
             >
-              Export
+              {exporting ? 'Exporting…' : 'Export'}
             </button>
             {canManage && activeSlug !== 'custom-fields' && activeSlug !== 'lookup-lists' && (
               <button
@@ -2259,14 +2433,7 @@ export function MastersPage() {
                 type="button"
                 aria-current={cur ? 'page' : undefined}
                 onClick={() => {
-                  setItems([]);
-                  setLoading(true);
-                  setSearchInput('');
-                  setDebouncedQ('');
-                  setPage(1);
-                  setIsCreating(false);
-                  setSelectedId(null);
-                  setEditPanelOpen(true);
+                  if (m.slug === activeSlug) return;
                   navigate(`/masters/${m.slug}`);
                 }}
                 style={{
@@ -2385,22 +2552,27 @@ export function MastersPage() {
                 type="button"
                 disabled={mutating}
                 onClick={async () => {
-                  await handleToggleActive('custom-fields', cfModal.id!, false);
-                  setCfModal(null);
+                  const ok = await handleToggleActive(
+                    'custom-fields',
+                    cfModal.id!,
+                    cfModal.isActive === false,
+                    (msg) => setCfError(msg || null),
+                  );
+                  if (ok) setCfModal(null);
                 }}
                 style={{
                   marginRight: 'auto',
                   height: 40,
                   padding: '0 14px',
-                  border: '1px solid #F3C1C1',
+                  border: cfModal.isActive === false ? '1px solid #16A34A' : '1px solid #F3C1C1',
                   borderRadius: 10,
                   background: '#FFFFFF',
-                  color: '#A61B1B',
+                  color: cfModal.isActive === false ? '#126B34' : '#A61B1B',
                   font: '600 13px var(--font-body)',
                   cursor: 'pointer',
                 }}
               >
-                Deactivate
+                {cfModal.isActive === false ? 'Reactivate' : 'Deactivate'}
               </button>
             )}
             <button
@@ -2543,14 +2715,31 @@ export function MastersPage() {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && cfNewOption.trim()) {
                         e.preventDefault();
-                        setCfOptions((prev) => [...prev, cfNewOption.trim()]);
-                        setCfNewOption('');
+                        addCfOption();
                       }
                     }}
                     placeholder="Add option + Enter"
                     aria-label="Add option"
                     style={{ height: 30, padding: '0 10px', border: '1px dashed #E3C77A', borderRadius: 999, fontSize: 12, width: 150 }}
                   />
+                  <button
+                    type="button"
+                    disabled={!cfNewOption.trim()}
+                    onClick={addCfOption}
+                    style={{
+                      height: 30,
+                      padding: '0 10px',
+                      border: 0,
+                      borderRadius: 999,
+                      background: '#FCF6E6',
+                      color: '#855A02',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: cfNewOption.trim() ? 'pointer' : 'default',
+                    }}
+                  >
+                    + Add
+                  </button>
                 </div>
               </div>
             )}
@@ -2647,6 +2836,7 @@ export function MastersPage() {
                     accept=".csv,text/csv"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
+                      e.target.value = '';
                       if (!file) return;
                       setImportFileName(file.name);
                       const reader = new FileReader();

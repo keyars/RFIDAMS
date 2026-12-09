@@ -613,7 +613,9 @@ async function loadDashboardSnapshot(
        JOIN app.locations l ON l.id = s.location_id
        JOIN app.branches b ON b.id = l.branch_id
        JOIN app.devices d ON d.id = s.device_id
-       WHERE ($1::uuid[] IS NULL OR l.branch_id = ANY($1::uuid[]))
+       WHERE s.status = 'scanning'
+         AND COALESCE(s.updated_at, s.started_at) >= now() - interval '30 minutes'
+         AND ($1::uuid[] IS NULL OR l.branch_id = ANY($1::uuid[]))
        ORDER BY s.started_at DESC
        LIMIT 6`,
       [filterBranchIds],

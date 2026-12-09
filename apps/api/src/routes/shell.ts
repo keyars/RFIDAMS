@@ -20,8 +20,12 @@ export async function registerShellRoutes(app: FastifyInstance) {
           // Same definitions as the dashboard, so the sidebar reads the same on every page
           `SELECT count(*) FILTER (WHERE ${deviceFleetSql('d')})::int AS total,
                   count(*) FILTER (WHERE ${deviceOnlineSql('d')})::int AS online,
-                  (SELECT count(*)::int FROM app.live_scan_sessions s JOIN app.locations l ON l.id = s.location_id
-                    WHERE $1::uuid[] IS NULL OR l.branch_id = ANY($1)) AS scanning,
+                  (SELECT count(DISTINCT s.device_id)::int
+                     FROM app.live_scan_sessions s
+                     JOIN app.locations l ON l.id = s.location_id
+                    WHERE s.status = 'scanning'
+                      AND COALESCE(s.updated_at, s.started_at) >= now() - interval '30 minutes'
+                      AND ($1::uuid[] IS NULL OR l.branch_id = ANY($1))) AS scanning,
                   max(d.last_sync_at) AS last_sync
              FROM app.devices d WHERE $1::uuid[] IS NULL OR d.branch_id = ANY($1)`,
           [view],

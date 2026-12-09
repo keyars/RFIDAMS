@@ -142,7 +142,9 @@ export async function recountJob(client: PoolClient, jobId: string) {
             status = CASE WHEN j.status IN ('cancelled', 'completed') THEN j.status
                           WHEN s.total > 0 AND s.done >= s.total THEN 'completed'::app.tagging_job_status
                           WHEN s.done + s.skipped + s.problem > 0 THEN 'in_progress'::app.tagging_job_status
-                          ELSE j.status END
+                          ELSE j.status END,
+            finished_at = CASE WHEN j.status NOT IN ('cancelled', 'completed') AND s.total > 0 AND s.done >= s.total THEN now()
+                               ELSE j.finished_at END
        FROM (SELECT count(*)::int AS total, count(*) FILTER (WHERE state = 'done')::int AS done,
                     count(*) FILTER (WHERE state = 'skipped')::int AS skipped, count(*) FILTER (WHERE state = 'problem')::int AS problem
                FROM app.tagging_job_assets WHERE job_id = $1) s
