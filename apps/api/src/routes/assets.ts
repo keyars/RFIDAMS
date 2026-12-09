@@ -12,7 +12,17 @@ import { toCsvRow } from '../lib/csv.js';
 import { ageSql, parseAgeKey } from '../lib/missing-engine.js';
 import { assertNotLocked, managedStatusError } from '../lib/operations-engine.js';
 import { findMoveFreeze } from '../lib/audit-engine.js';
-import { applyCompanyPdfTemplate, loadCompanyPdfBranding } from '../lib/pdf-template.js';
+import {
+  ADEEB_DARK,
+  ADEEB_FOOTER_BRAND,
+  ADEEB_PRIMARY,
+  ADEEB_SUBTITLE_ON_DARK,
+  ADEEB_TINT,
+  ADEEB_TINT_SOFT,
+  applyCompanyPdfTemplate,
+  loadCompanyPdfBranding,
+  resolveBrandingAsset,
+} from '../lib/pdf-template.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 
 const EXPORT_DIR = path.resolve(process.cwd(), '.exports');
@@ -588,7 +598,8 @@ async function generateAssetsRegisterPdf(
   return new Promise((resolve, reject) => {
     const PAGE_W = 841.89;
     const PAGE_H = 595.28;
-    const accent = meta.primaryColour || '#0B1B3F';
+    const accent = meta.primaryColour || ADEEB_PRIMARY;
+    const logoWhitePath = !meta.hasTemplate ? resolveBrandingAsset('adeeb-mark-white.png') : null;
     const topStart = meta.hasTemplate ? 88 : 66;
     const doc = new PDFDocument({
       size: [PAGE_W, PAGE_H],
@@ -607,8 +618,8 @@ async function generateAssetsRegisterPdf(
     const drawBanner = () => {
       if (meta.hasTemplate) {
         doc.save();
-        doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(12).text('Asset Register Export', 28, 56, { lineBreak: false });
-        doc.fillColor('#475569').font('Helvetica').fontSize(8.5).text(
+        doc.fillColor(ADEEB_DARK).font('Helvetica-Bold').fontSize(12).text('Asset Register Export', 28, 56, { lineBreak: false });
+        doc.fillColor('#3E5C5E').font('Helvetica').fontSize(8.5).text(
           `${meta.companyName} | Scope: ${meta.scopeLabel} | Showing ${rows.length.toLocaleString('en-US')} of ${meta.totalCount.toLocaleString('en-US')} matching assets`,
           28,
           72,
@@ -618,29 +629,35 @@ async function generateAssetsRegisterPdf(
         return;
       }
       doc.save();
-      doc.rect(0, 0, PAGE_W, 52).fill(accent);
+      doc.rect(0, 0, PAGE_W, 52).fill(ADEEB_DARK);
+      doc.rect(0, 52, PAGE_W, 3).fill(accent);
+      let textX = 28;
+      if (logoWhitePath) {
+        doc.image(logoWhitePath, 28, 9, { fit: [34, 34] });
+        textX = 70;
+      }
       doc
         .fillColor('#FFFFFF')
         .font('Helvetica-Bold')
         .fontSize(13)
-        .text('RFID Asset Management - Asset Register Export', 28, 12, { lineBreak: false });
+        .text('RFID Asset Management - Asset Register Export', textX, 12, { width: PAGE_W - textX - 28, lineBreak: false });
       doc
-        .fillColor('#E2E8F0')
+        .fillColor(ADEEB_SUBTITLE_ON_DARK)
         .font('Helvetica')
         .fontSize(8.5)
         .text(
           `${meta.companyName} | Scope: ${meta.scopeLabel} | Showing ${rows.length.toLocaleString('en-US')} of ${meta.totalCount.toLocaleString('en-US')} matching assets`,
-          28,
+          textX,
           31,
-          { lineBreak: false },
+          { width: PAGE_W - textX - 28, ellipsis: true, lineBreak: false },
         );
       doc.restore();
     };
 
     const drawTableHeader = (y: number) => {
       doc.save();
-      doc.rect(28, y, PAGE_W - 56, 20).fill('#EEF1F6');
-      doc.fillColor('#0B1B3F').font('Helvetica-Bold').fontSize(8);
+      doc.rect(28, y, PAGE_W - 56, 20).fill(ADEEB_TINT);
+      doc.fillColor(ADEEB_DARK).font('Helvetica-Bold').fontSize(8);
       doc.text('Asset Code', 34, y + 6, { width: 78, lineBreak: false });
       doc.text('Asset Name', 114, y + 6, { width: 170, lineBreak: false });
       doc.text('Category', 288, y + 6, { width: 100, lineBreak: false });
@@ -670,13 +687,13 @@ async function generateAssetsRegisterPdf(
       }
       const r = rows[i];
       if (i % 2 === 1) {
-        doc.rect(28, y - 2, PAGE_W - 56, 17).fill('#F7F9FC');
+        doc.rect(28, y - 2, PAGE_W - 56, 17).fill(ADEEB_TINT_SOFT);
       }
-      doc.fillColor('#0B1B3F').font('Helvetica-Bold').fontSize(7.6);
+      doc.fillColor(ADEEB_DARK).font('Helvetica-Bold').fontSize(7.6);
       doc.text(r.assetCode, 34, y + 2, { width: 78, ellipsis: true, lineBreak: false });
-      doc.font('Helvetica').fillColor('#0B1B3F');
+      doc.font('Helvetica').fillColor(ADEEB_DARK);
       doc.text(r.name, 114, y + 2, { width: 170, ellipsis: true, lineBreak: false });
-      doc.fillColor('#4A5A78');
+      doc.fillColor('#3E5C5E');
       doc.text(r.categoryName, 288, y + 2, { width: 100, ellipsis: true, lineBreak: false });
       doc.text(`${r.branchName} / ${r.locationName}`, 392, y + 2, {
         width: 160,
@@ -697,16 +714,16 @@ async function generateAssetsRegisterPdf(
     const range = doc.bufferedPageRange();
     for (let p = 0; p < range.count; p++) {
       doc.switchToPage(range.start + p);
-      doc
-        .fillColor('#6B7A95')
-        .font('Helvetica')
-        .fontSize(7.5)
-        .text(
-          `Generated ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC by ${meta.generatedBy}`,
+      doc.page.margins.bottom = 0;
+      doc.fillColor('#5E7A7C').font('Helvetica').fontSize(7.5);
+      if (!meta.hasTemplate) {
+        doc.text(
+          `${ADEEB_FOOTER_BRAND}  ·  Generated ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC by ${meta.generatedBy}`,
           28,
           PAGE_H - 24,
-          { lineBreak: false },
+          { width: PAGE_W - 160, ellipsis: true, lineBreak: false },
         );
+      }
       doc.text(`Page ${p + 1} of ${range.count}`, PAGE_W - 120, PAGE_H - 24, {
         width: 92,
         align: 'right',

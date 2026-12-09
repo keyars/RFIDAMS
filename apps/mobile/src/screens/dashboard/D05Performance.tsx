@@ -70,8 +70,8 @@ export function D05Performance() {
               </Svg>
             </View>
             {data.bestDay ? (
-              <View style={{ padding: 14, borderRadius: 14, backgroundColor: '#EEF3FF' }}>
-                <AppText size={14} color="#1747C7">Best day: {weekday(data.bestDay.day)}, {int(data.bestDay.items)} items.{offDays.length === 1 ? ` ${offDays[0]} was a day off.` : ''}</AppText>
+              <View style={{ padding: 14, borderRadius: 14, backgroundColor: '#E6F4F5' }}>
+                <AppText size={14} color="#00545A">Best day: {weekday(data.bestDay.day)}, {int(data.bestDay.items)} items.{offDays.length === 1 ? ` ${offDays[0]} was a day off.` : ''}</AppText>
               </View>
             ) : <AppText size={14} color={c.muted}>No scanning in this time yet.</AppText>}
           </>

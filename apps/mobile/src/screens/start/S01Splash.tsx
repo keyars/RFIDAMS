@@ -7,6 +7,7 @@ import { AppText } from '../../ui/AppText';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { StartFrame } from './StartFrame';
+import { AdeebLogoLockup, CoreNinePartnerBadge } from '../../components/AdeebBrand';
 import { useDevice } from '../../device/deviceStore';
 import { reader } from '../../reader';
 import { initialsOf } from '../../device/names';
@@ -55,28 +56,30 @@ export function S01Splash() {
 
   return (
     <StartFrame dark>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingTop: 30 }}>
-        <View style={{ width: 96, height: 96, borderRadius: 26, backgroundColor: '#1F5EFF', alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="reader" size={44} color="#FFFFFF" />
+      <AdeebLogoLockup variant="dark" centered style={{ paddingTop: 8 }} />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingTop: 16 }}>
+        <View style={{ width: 88, height: 88, borderRadius: 24, backgroundColor: '#006A71', alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="reader" size={40} color="#FFFFFF" />
         </View>
         <AppText head weight={800} size={26} color="#FFFFFF" style={{ textAlign: 'center' }}>RFID Asset{'\n'}Management</AppText>
-        <AppText size={14} color="#A9B6D3">Handheld app · version {Constants.expoConfig?.version}</AppText>
+        <AppText size={14} color="#A7D3D6">Handheld app · version {Constants.expoConfig?.version}</AppText>
       </View>
-      <View style={{ backgroundColor: '#12285A', borderRadius: 16, padding: 16, gap: 12 }}>
+      <View style={{ backgroundColor: '#004247', borderRadius: 16, padding: 16, gap: 12 }}>
         {checks.map((c) => (
           <View key={c.name} style={{ flexDirection: 'row', gap: 12 }}>
-            <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.state === 'ok' ? '#16A34A' : c.state === 'warn' ? '#CA8A04' : c.state === 'fail' ? '#DC2626' : '#1F5EFF' }}>
+            <View style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: c.state === 'ok' ? '#16A34A' : c.state === 'warn' ? '#CA8A04' : c.state === 'fail' ? '#DC2626' : '#006A71' }}>
               <Icon name={c.state === 'ok' ? 'check' : c.state === 'fail' || c.state === 'warn' ? 'warn' : 'clock'} size={18} color="#FFFFFF" />
             </View>
             <View style={{ flex: 1 }}>
               <AppText size={16} weight={700} color="#FFFFFF">{c.name}</AppText>
-              <AppText size={13} color="#A9B6D3">{c.detail}</AppText>
+              <AppText size={13} color="#A7D3D6">{c.detail}</AppText>
             </View>
           </View>
         ))}
       </View>
       <Button label="Continue" kind="secondary" onPress={go} disabled={!done} />
-      <AppText size={13} color="#A9B6D3" style={{ textAlign: 'center' }}>Moves on by itself when all checks pass</AppText>
+      <AppText size={13} color="#A7D3D6" style={{ textAlign: 'center' }}>Moves on by itself when all checks pass</AppText>
+      <CoreNinePartnerBadge variant="dark" style={{ marginTop: 6 }} />
     </StartFrame>
   );
 }

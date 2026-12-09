@@ -95,7 +95,7 @@ export function MO05Help() {
           <Card style={{ padding: 0, overflow: 'hidden' }}>
             <ListRow icon="scan" tint={c.primaryTint} color={c.primary} title="Reader check" sub="Test live UHF RFID, QR/Barcode, and beep" onPress={() => nav.navigate('SD-03')} />
             <ListRow icon="warn" tint={c.warningTint} color={c.warningText} title="Troubleshoot scanner" sub="Reconnect, reset mode, view diagnostics" onPress={() => nav.navigate('SD-05')} />
-            <ListRow icon="sync" tint="#EEF3FF" color={c.primary} title="Sync center" sub="Check uploads, conflicts, and offline data" onPress={() => nav.navigate('SY-01')} />
+            <ListRow icon="sync" tint="#E6F4F5" color={c.primary} title="Sync center" sub="Check uploads, conflicts, and offline data" onPress={() => nav.navigate('SY-01')} />
             <ListRow icon="info" tint="#EFF2F6" color={c.textSecondary} title="About this handheld" sub="Version, serial number, check for updates" onPress={() => nav.navigate('MO-04')} last />
           </Card>
         </View>

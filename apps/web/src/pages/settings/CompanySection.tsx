@@ -138,9 +138,9 @@ export function CompanySection({ all, tick, onSaved, onDirty }: { all: SettingsA
           </Field>
           <Field label="Language" hint="English only for now."><input style={inputStyle} value="English" disabled readOnly /></Field>
         </div>
-        <Field label="Brand colour" hint="Used for buttons and links on the sign-in page and in PDF reports." error={colourOk ? null : 'Use a colour such as #1F5EFF.'}>
+        <Field label="Brand colour" hint="Used for buttons and links on the sign-in page and in PDF reports." error={colourOk ? null : 'Use a colour such as #006A71.'}>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input type="color" aria-label="Pick a colour" value={colourOk ? draft.primaryColour : '#1F5EFF'} disabled={!can} onChange={(e) => set({ primaryColour: e.target.value.toUpperCase() })} style={{ width: 44, height: 38, border: '1px solid #D5DCE8', borderRadius: 10, padding: 2 }} />
+            <input type="color" aria-label="Pick a colour" value={colourOk ? draft.primaryColour : '#006A71'} disabled={!can} onChange={(e) => set({ primaryColour: e.target.value.toUpperCase() })} style={{ width: 44, height: 38, border: '1px solid #D5DCE8', borderRadius: 10, padding: 2 }} />
             <input style={{ ...inputStyle, width: 120 }} value={draft.primaryColour} disabled={!can} onChange={(e) => set({ primaryColour: e.target.value })} />
           </span>
         </Field>

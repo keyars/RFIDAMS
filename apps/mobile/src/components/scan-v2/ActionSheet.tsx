@@ -84,7 +84,7 @@ export function SheetOptionButton({
 }: SheetOptionButtonProps) {
   const palette =
     variant === 'primary'
-      ? { bg: SV.verifyBlue, border: SV.verifyBlue, title: '#FFFFFF', sub: '#DBEAFE' }
+      ? { bg: SV.verifyBlue, border: SV.verifyBlue, title: '#FFFFFF', sub: '#D2ECED' }
       : variant === 'purple'
         ? { bg: SV.assignPurple, border: SV.assignPurple, title: '#FFFFFF', sub: '#EDE9FE' }
         : variant === 'yellow'

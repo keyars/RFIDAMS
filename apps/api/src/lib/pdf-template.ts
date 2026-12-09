@@ -1,8 +1,38 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { PoolClient } from 'pg';
 import { PDFDocument } from 'pdf-lib';
 import { storedPath } from './files.js';
 import { loadCompany } from './settings.js';
+
+/** Default Adeeb Group brand palette for built-in PDFs. */
+export const ADEEB_PRIMARY = '#006A71';
+export const ADEEB_DARK = '#002E31';
+export const ADEEB_DARK_RAISED = '#004247';
+export const ADEEB_TINT = '#E6F4F5';
+export const ADEEB_TINT_SOFT = '#F2F9F9';
+export const ADEEB_BORDER = '#BFE0E2';
+export const ADEEB_SUBTITLE_ON_DARK = '#B8D4D6';
+export const ADEEB_FOOTER_BRAND = 'Adeeb Group · Technology Partner: CoreNine Infinity Technology LLC';
+
+export type BrandingAssetName =
+  | 'adeeb-mark-white.png'
+  | 'adeeb-mark-teal.png'
+  | 'corenine-partner.png'
+  | 'corenine-partner-white.png';
+
+/** Safely resolves a built-in branding PNG path; returns null if missing so PDF generation never crashes. */
+export function resolveBrandingAsset(filename: BrandingAssetName): string | null {
+  const candidates = [
+    path.resolve(process.cwd(), 'assets/branding', filename),
+    path.resolve(process.cwd(), 'apps/api/assets/branding', filename),
+  ];
+  for (const p of candidates) {
+    if (existsSync(p)) return p;
+  }
+  return null;
+}
 
 export interface CompanyPdfBranding {
   companyName: string;
@@ -17,7 +47,7 @@ export async function loadCompanyPdfBranding(client: PoolClient): Promise<Compan
   const branding = c.settings?.branding ?? {};
   const primaryColour = typeof branding.primary_colour === 'string' && /^#[0-9A-Fa-f]{6}$/.test(branding.primary_colour)
     ? branding.primary_colour
-    : '#1F5EFF';
+    : ADEEB_PRIMARY;
   const fileId = typeof branding.pdf_template_file_id === 'string' ? branding.pdf_template_file_id : null;
   const templateName = typeof branding.pdf_template_name === 'string' ? branding.pdf_template_name : null;
 

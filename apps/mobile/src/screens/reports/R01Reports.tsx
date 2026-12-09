@@ -124,7 +124,7 @@ export function R01Reports() {
             />
             <ListRow
               icon="chart"
-              tint="#EEF3FF"
+              tint="#E6F4F5"
               color={c.primary}
               title="My productivity"
               sub="Audits done, items scanned, scans/hour"

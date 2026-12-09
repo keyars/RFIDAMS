@@ -1,4 +1,5 @@
 import React from 'react';
+import { AdeebBrandLockup, CoreNinePartner } from '../../components/brand/AdeebBrand';
 
 interface AuthSplitLayoutProps {
   rightAriaLabel: string;
@@ -43,46 +44,19 @@ export function AuthSplitLayout({
           minHeight: 360,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <AdeebBrandLockup variant="dark" size="md" />
           <span
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: 'var(--r-icon)',
-              background: 'var(--c-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              fontSize: 12,
+              fontWeight: 600,
+              letterSpacing: '0.06em',
+              textTransform: 'uppercase',
+              color: 'var(--c-sidebar-label)',
             }}
           >
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="2"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8" />
-            </svg>
+            RFID Asset Management · Admin Control Panel
           </span>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span
-              style={{
-                fontFamily: 'var(--font-heading)',
-                fontWeight: 800,
-                fontSize: 17,
-                color: '#FFFFFF',
-              }}
-            >
-              RFID Asset Management
-            </span>
-            <span style={{ fontSize: 13, color: 'var(--c-text-disabled)' }}>
-              Admin control panel
-            </span>
-          </div>
         </div>
 
         <div
@@ -94,7 +68,7 @@ export function AuthSplitLayout({
           }}
         >
           <svg width="220" height="120" viewBox="0 0 220 120" aria-hidden="true">
-            <circle cx="60" cy="60" r="18" fill="#1F5EFF" />
+            <circle cx="60" cy="60" r="18" fill="#006A71" />
             <path
               d="M60 52v16M54 60h12"
               stroke="#FFFFFF"
@@ -104,7 +78,7 @@ export function AuthSplitLayout({
             <path
               d="M92 36a34 34 0 0 1 0 48M106 24a52 52 0 0 1 0 72M120 12a70 70 0 0 1 0 96"
               fill="none"
-              stroke="#3A63C9"
+              stroke="#0E8C94"
               strokeWidth="3"
               strokeLinecap="round"
             />
@@ -183,7 +157,7 @@ export function AuthSplitLayout({
             alignItems: 'center',
             gap: 8,
             fontSize: 13,
-            color: 'var(--c-text-disabled)',
+            color: 'var(--c-sidebar-label)',
           }}
         >
           <svg
@@ -191,7 +165,7 @@ export function AuthSplitLayout({
             height="16"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="#8E9BB8"
+            stroke="#7BA6AA"
             strokeWidth="2"
             strokeLinecap="round"
             aria-hidden="true"
@@ -207,11 +181,13 @@ export function AuthSplitLayout({
         style={{
           flex: '1 1 420px',
           position: 'relative',
-          padding: '48px 32px',
+          padding: '40px 32px 28px',
           boxSizing: 'border-box',
           display: 'flex',
+          flexDirection: 'column',
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: 'space-between',
+          gap: 24,
           background: 'var(--c-surface)',
         }}
       >
@@ -219,35 +195,47 @@ export function AuthSplitLayout({
           style={{
             width: '100%',
             maxWidth: cardMaxWidth,
-            background: 'var(--c-card)',
-            border: '1px solid var(--c-border)',
-            borderRadius: 'var(--r-window)',
-            padding: cardPadding,
-            boxSizing: 'border-box',
+            margin: 'auto 0',
             display: 'flex',
             flexDirection: 'column',
-            gap: cardGap,
+            gap: 16,
           }}
         >
-          {children}
-        </div>
-        {belowCard && (
           <div
             style={{
-              position: 'absolute',
-              bottom: 20,
-              left: 32,
-              right: 32,
+              width: '100%',
+              background: 'var(--c-card)',
+              border: '1px solid var(--c-border)',
+              borderRadius: 'var(--r-window)',
+              padding: cardPadding,
+              boxSizing: 'border-box',
               display: 'flex',
-              justifyContent: 'center',
-              pointerEvents: 'none',
+              flexDirection: 'column',
+              gap: cardGap,
             }}
           >
-            <div style={{ width: '100%', maxWidth: cardMaxWidth, pointerEvents: 'auto' }}>
-              {belowCard}
-            </div>
+            {children}
           </div>
-        )}
+          {belowCard && <div style={{ width: '100%' }}>{belowCard}</div>}
+        </div>
+
+        <footer
+          style={{
+            width: '100%',
+            maxWidth: cardMaxWidth,
+            paddingTop: 16,
+            borderTop: '1px solid var(--c-border)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <CoreNinePartner variant="light" layout="inline" height={22} />
+          <span style={{ fontSize: 11, color: 'var(--c-text-faint)', textAlign: 'center' }}>
+            © {new Date().getFullYear()} Adeeb Group (Member of Sultan Bin Rashed Group). All rights reserved.
+          </span>
+        </footer>
       </main>
     </div>
   );

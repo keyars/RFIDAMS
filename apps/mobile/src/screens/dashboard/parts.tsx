@@ -12,7 +12,7 @@ const T = tokens.type_color as unknown as { [K in keyof typeof tokens.type_color
 
 /** Icon and tint of each data card, taken from the design tokens (not retyped colours). */
 export const CARD_LOOK: Record<CardId, { path: string; hex: string; tint: string; value?: string }> = {
-  tasks: { path: iconPaths.tasks, hex: '#1F5EFF', tint: '#EEF3FF' },
+  tasks: { path: iconPaths.tasks, hex: '#006A71', tint: '#E6F4F5' },
   overdue: { path: 'M12 8v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', hex: T.find[0], tint: T.find[1], value: T.find[2] },
   offline: { path: iconPaths.inventory, hex: T.profile[0], tint: '#EAF5FC' },
   audited: { path: 'M9 4h6v3H9zM9 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-3M9 14l2 2 4-4', hex: T.audit[0], tint: '#EAF7EF' },

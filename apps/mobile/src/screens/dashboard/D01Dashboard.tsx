@@ -197,7 +197,7 @@ export function D01Dashboard() {
             const on = tab === t.id;
             return (
               <Pressable key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setTab(t.id)} style={{ height: 36, paddingHorizontal: 12, borderRadius: 999, borderWidth: 2, borderColor: on ? c.primary : c.inputBorder, backgroundColor: on ? c.primaryTint : c.card, justifyContent: 'center' }}>
-                <AppText size={13} weight={700} color={on ? '#1747C7' : c.textSecondary}>{t.name} · {model.lists[t.id].length}</AppText>
+                <AppText size={13} weight={700} color={on ? '#00545A' : c.textSecondary}>{t.name} · {model.lists[t.id].length}</AppText>
               </Pressable>
             );
           })}

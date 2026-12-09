@@ -13,6 +13,7 @@ import { PinPad } from '../../ui/PinPad';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useShell } from '../../state/shellStore';
 import { StartFrame } from './StartFrame';
+import { AdeebLogoLockup, CoreNinePartnerBadge } from '../../components/AdeebBrand';
 import { initialsOf } from '../../device/names';
 import { devDefaults } from '../../device/devDefaults';
 
@@ -53,6 +54,7 @@ export function S04SignIn() {
 
   return (
     <StartFrame>
+      <AdeebLogoLockup variant="light" style={{ marginBottom: 2 }} />
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <AppText size={13} weight={600} color={c.muted}>{[d.deviceName, d.branchName].filter(Boolean).join(' · ')}</AppText>
         {!online ? <AppText size={13} weight={700} color={c.muted}>Offline</AppText> : null}
@@ -84,6 +86,7 @@ export function S04SignIn() {
       <Pressable accessibilityRole="button" onPress={() => Alert.alert('First time here?', 'Sign in with the PIN your admin gave you. You will then be asked to create your own PIN.')}>
         <AppText size={15} weight={700} color={c.primary} style={{ textAlign: 'center' }}>First time here? Set your PIN</AppText>
       </Pressable>
+      <CoreNinePartnerBadge variant="light" style={{ marginTop: 10 }} />
     </StartFrame>
   );
 }

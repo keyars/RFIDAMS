@@ -6,7 +6,18 @@ import { finished } from 'node:stream/promises';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { toCsvRow } from '../lib/csv.js';
-import { applyCompanyPdfTemplate, type CompanyPdfBranding } from '../lib/pdf-template.js';
+import {
+  ADEEB_BORDER,
+  ADEEB_DARK,
+  ADEEB_FOOTER_BRAND,
+  ADEEB_PRIMARY,
+  ADEEB_SUBTITLE_ON_DARK,
+  ADEEB_TINT,
+  ADEEB_TINT_SOFT,
+  applyCompanyPdfTemplate,
+  resolveBrandingAsset,
+  type CompanyPdfBranding,
+} from '../lib/pdf-template.js';
 import type { Chart, Column, Kpi, Row, Table } from './types.js';
 
 /** Turns one report result into a CSV, Excel or PDF file. Rows arrive in batches, so size does not matter to memory. */
@@ -28,9 +39,9 @@ export interface ReportDocument {
 
 export const PDF_ROW_LIMIT = 2000;
 const SHEET_ROW_LIMIT = 1_000_000;
-// Same colours as the screen: the design's pink and navy for one or two series, a colour-blind safe set for more
-const PAIR = ['#DB2777', '#0B1B3F'];
-const SET = ['#DB2777', '#2563EB', '#D97706', '#0D9488', '#7C3AED', '#65A30D'];
+// Adeeb Group teal palette for one or two series, and a colour-blind safe set for more
+const PAIR = [ADEEB_PRIMARY, ADEEB_DARK];
+const SET = [ADEEB_PRIMARY, '#0284C7', '#D97706', '#0D9488', '#7C3AED', '#65A30D'];
 
 const isNumeric = (c: Column) => c.type === 'int' || c.type === 'num' || c.type === 'pct' || c.type === 'money';
 
@@ -187,9 +198,9 @@ export async function writeXlsx(file: string, doc: ReportDocument, includeChart:
 const require = createRequire(import.meta.url);
 const FONT = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
 const BOLD = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
-const INK = '#0B1B3F';
-const MUTED = '#4A5A78';
-const LINE = '#E3E8F0';
+const INK = ADEEB_DARK;
+const MUTED = '#3E5C5E';
+const LINE = '#D5E6E7';
 const MARGIN = 36;
 
 type Pdf = PDFKit.PDFDocument;
@@ -329,7 +340,7 @@ function tableWriter(pdf: Pdf, title: string, columns: Column[], currency: strin
     pdf.moveTo(MARGIN, y + ROW - 2).lineTo(MARGIN + width(pdf), y + ROW - 2).lineWidth(0.35).stroke(LINE);
     pdf.y = y + ROW;
   };
-  const head = () => line(columns.map((c) => c.label), true, '#0F172A', '#FFFFFF');
+  const head = () => line(columns.map((c) => c.label), true, ADEEB_DARK, '#FFFFFF');
   room(pdf, 52);
   pdf.font(BOLD).fontSize(10).fillColor(INK).text(title, MARGIN, pdf.y + 4);
   pdf.y += 4;
@@ -337,7 +348,7 @@ function tableWriter(pdf: Pdf, title: string, columns: Column[], currency: strin
   let rowIdx = 0;
   return (row: Row, total = false) => {
     if (room(pdf, ROW)) head();
-    const bg = total ? '#EEF4FF' : rowIdx % 2 === 1 ? '#F8FAFC' : undefined;
+    const bg = total ? ADEEB_TINT : rowIdx % 2 === 1 ? ADEEB_TINT_SOFT : undefined;
     rowIdx++;
     line(
       columns.map((c) => formatValue(row[c.key], c.type, currency)),
@@ -349,7 +360,8 @@ function tableWriter(pdf: Pdf, title: string, columns: Column[], currency: strin
 
 export async function writePdf(file: string, doc: ReportDocument, includeChart: boolean, branding?: CompanyPdfBranding | null): Promise<number> {
   const hasTemplate = Boolean(branding?.templateBuffer);
-  const brand = branding?.primaryColour || '#1F5EFF';
+  const brand = branding?.primaryColour || ADEEB_PRIMARY;
+  const logoWhitePath = !hasTemplate ? resolveBrandingAsset('adeeb-mark-white.png') : null;
   const topMargin = hasTemplate ? 88 : MARGIN;
   const bottomMargin = hasTemplate ? 58 : MARGIN;
 
@@ -369,10 +381,16 @@ export async function writePdf(file: string, doc: ReportDocument, includeChart: 
 
   if (!hasTemplate) {
     pdf.save();
-    pdf.roundedRect(MARGIN, topMargin, width(pdf), 50, 8).fill('#0B1B3F');
+    pdf.roundedRect(MARGIN, topMargin, width(pdf), 50, 8).fill(ADEEB_DARK);
     pdf.rect(MARGIN, topMargin, 6, 50).fill(brand);
-    pdf.font(BOLD).fontSize(15).fillColor('#FFFFFF').text(doc.title, MARGIN + 16, topMargin + 10, { width: width(pdf) - 32, lineBreak: false });
-    pdf.font(FONT).fontSize(8.5).fillColor('#CBD5E1').text([doc.company, ...doc.about].join('   ·   '), MARGIN + 16, topMargin + 30, { width: width(pdf) - 32, ellipsis: true, lineBreak: false });
+    let titleX = MARGIN + 16;
+    if (logoWhitePath) {
+      pdf.image(logoWhitePath, MARGIN + 14, topMargin + 8, { fit: [34, 34] });
+      titleX = MARGIN + 56;
+    }
+    const titleW = MARGIN + width(pdf) - titleX - 14;
+    pdf.font(BOLD).fontSize(15).fillColor('#FFFFFF').text(doc.title, titleX, topMargin + 10, { width: titleW, lineBreak: false });
+    pdf.font(FONT).fontSize(8.5).fillColor(ADEEB_SUBTITLE_ON_DARK).text([doc.company, ...doc.about].join('   ·   '), titleX, topMargin + 30, { width: titleW, ellipsis: true, lineBreak: false });
     pdf.restore();
     pdf.y = topMargin + 60;
   } else {
@@ -389,7 +407,7 @@ export async function writePdf(file: string, doc: ReportDocument, includeChart: 
       const x = MARGIN + i * (w + 8);
       const accent = KPI_COLORS[i % KPI_COLORS.length]!;
       pdf.save();
-      pdf.roundedRect(x, y, w, 46, 6).fill('#F8FAFC').strokeColor(LINE).lineWidth(0.8).stroke();
+      pdf.roundedRect(x, y, w, 46, 6).fill(ADEEB_TINT_SOFT).strokeColor(ADEEB_BORDER).lineWidth(0.8).stroke();
       pdf.rect(x, y, w, 3).fill(accent);
       pdf.font(BOLD).fontSize(7).fillColor(MUTED);
       one(pdf, k.label.toUpperCase(), x + 8, y + 9, w - 16);
@@ -439,7 +457,7 @@ export async function writePdf(file: string, doc: ReportDocument, includeChart: 
     const fy = hasTemplate ? pdf.page.height - 22 : pdf.page.height - 26;
     pdf.font(FONT).fontSize(7.5).fillColor(MUTED);
     if (!hasTemplate) {
-      one(pdf, `Generated by ${doc.generatedBy} on ${doc.generatedAt}`, MARGIN, fy, 500);
+      one(pdf, `${ADEEB_FOOTER_BRAND}  ·  Generated by ${doc.generatedBy} on ${doc.generatedAt}`, MARGIN, fy, width(pdf) - 130);
     }
     one(pdf, `Page ${i + 1} of ${pages.count}`, pdf.page.width - MARGIN - 120, fy, 120, 'right');
   }

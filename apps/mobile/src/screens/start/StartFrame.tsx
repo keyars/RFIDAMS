@@ -6,7 +6,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 export function StartFrame({ children, dark }: { children: ReactNode; dark?: boolean }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const bg = dark ? '#0B1B3F' : c.bg;
+  const bg = dark ? '#002E31' : c.bg;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: bg }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'android' ? 24 : 0}>
       <ScrollView

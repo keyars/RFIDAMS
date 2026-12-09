@@ -1,7 +1,20 @@
 import PDFDocument from 'pdfkit';
+import {
+  ADEEB_BORDER,
+  ADEEB_DARK,
+  ADEEB_DARK_RAISED,
+  ADEEB_FOOTER_BRAND,
+  ADEEB_PRIMARY,
+  ADEEB_SUBTITLE_ON_DARK,
+  ADEEB_TINT,
+  ADEEB_TINT_SOFT,
+  resolveBrandingAsset,
+} from './pdf-template.js';
 
 export interface DashboardPdfPayload {
   companyName?: string;
+  primaryColour?: string;
+  hasTemplate?: boolean;
   generatedBy: string;
   generatedByRole: string;
   scopeLabel: string;
@@ -110,26 +123,26 @@ export interface DashboardPdfPayload {
 }
 
 const COLORS = {
-  navy: '#0B1B3F',
-  navyRaised: '#142754',
-  primary: '#1F5EFF',
-  surface: '#F7F9FC',
+  navy: ADEEB_DARK,
+  navyRaised: ADEEB_DARK_RAISED,
+  primary: ADEEB_PRIMARY,
+  surface: ADEEB_TINT_SOFT,
   card: '#FFFFFF',
-  border: '#E3E8F0',
-  divider: '#EEF1F6',
-  text: '#0B1B3F',
-  textMuted: '#4A5A78',
-  textFaint: '#6B7A95',
+  border: ADEEB_BORDER,
+  divider: ADEEB_TINT,
+  text: ADEEB_DARK,
+  textMuted: '#3E5C5E',
+  textFaint: '#5E7A7C',
   successBg: '#E7F6EC',
   successFg: '#126B34',
   dangerBg: '#FDEEEE',
   dangerFg: '#A61B1B',
-  foundBlue: '#1F5EFF',
+  foundBlue: ADEEB_PRIMARY,
   missingRed: '#DC2626',
 };
 
 const MODULE_ACCENTS: Record<string, string> = {
-  dashboard: '#1F5EFF',
+  dashboard: ADEEB_PRIMARY,
   assets: '#0284C7',
   locations: '#0D9488',
   masters: '#CA8A04',
@@ -219,36 +232,47 @@ function drawHeader(
   doc: PDFKit.PDFDocument,
   payload: DashboardPdfPayload,
   subtitle: string,
+  logoWhitePath: string | null,
 ) {
-  // Full-bleed Navy banner
+  if (payload.hasTemplate) {
+    return;
+  }
+
+  const brand = payload.primaryColour || COLORS.primary;
+
+  // Full-bleed Adeeb Deep Teal banner
   doc.save();
   doc.rect(0, 0, PAGE_W, 56).fill(COLORS.navy);
+  doc.rect(0, 53, PAGE_W, 3).fill(brand);
 
-  // Left brand tile
-  doc.roundedRect(MARGIN_X, 13, 30, 30, 6).fill(COLORS.primary);
-  // Stylized signal waves inside tile
-  doc
-    .strokeColor('#FFFFFF')
-    .lineWidth(1.8)
-    .circle(MARGIN_X + 15, 28, 3.5)
-    .stroke();
-  doc
-    .strokeColor('#FFFFFF')
-    .lineWidth(1.4)
-    .circle(MARGIN_X + 15, 28, 8)
-    .stroke();
+  // Left Adeeb Group mark (or fallback tile if asset missing)
+  if (logoWhitePath) {
+    doc.image(logoWhitePath, MARGIN_X, 10, { fit: [34, 34] });
+  } else {
+    doc.roundedRect(MARGIN_X, 13, 30, 30, 6).fill(brand);
+    doc
+      .strokeColor('#FFFFFF')
+      .lineWidth(1.8)
+      .circle(MARGIN_X + 15, 28, 3.5)
+      .stroke();
+    doc
+      .strokeColor('#FFFFFF')
+      .lineWidth(1.4)
+      .circle(MARGIN_X + 15, 28, 8)
+      .stroke();
+  }
 
   doc
     .fillColor('#FFFFFF')
     .font('Helvetica-Bold')
     .fontSize(13)
-    .text('RFID Asset Management', MARGIN_X + 40, 14, { width: 260, lineBreak: false });
+    .text('RFID Asset Management', MARGIN_X + 42, 13, { width: 260, lineBreak: false });
 
   doc
-    .fillColor('#A9B8D4')
+    .fillColor(ADEEB_SUBTITLE_ON_DARK)
     .font('Helvetica')
     .fontSize(9)
-    .text(sanitizeText(subtitle), MARGIN_X + 40, 31, { width: 320, lineBreak: false });
+    .text(sanitizeText(subtitle), MARGIN_X + 42, 30, { width: 320, lineBreak: false });
 
   // Right scope pill + metadata
   const scopeText = sanitizeText(`Scope: ${payload.scopeLabel}`);
@@ -269,13 +293,13 @@ function drawHeader(
   const genDate = new Date(payload.generatedAt);
   const ts = genDate.toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
   const metaLine = sanitizeText(
-    `${payload.companyName ?? 'ACME-UAE'} | Generated ${ts} by ${payload.generatedBy}`,
+    `${payload.companyName ?? 'Adeeb Group'} | Generated ${ts} by ${payload.generatedBy}`,
   );
   doc
-    .fillColor('#A9B8D4')
+    .fillColor(ADEEB_SUBTITLE_ON_DARK)
     .font('Helvetica')
     .fontSize(8)
-    .text(metaLine, PAGE_W - MARGIN_X - 400, 34, {
+    .text(metaLine, PAGE_W - MARGIN_X - 400, 33, {
       width: 400,
       align: 'right',
       lineBreak: false,
@@ -287,25 +311,25 @@ function drawHeader(
 function drawFooter(doc: PDFKit.PDFDocument, pageNum: number, totalPages: number, payload: DashboardPdfPayload) {
   const y = PAGE_H - 26;
   doc.save();
-  doc
-    .strokeColor(COLORS.border)
-    .lineWidth(0.75)
-    .moveTo(MARGIN_X, y - 5)
-    .lineTo(PAGE_W - MARGIN_X, y - 5)
-    .stroke();
+  if (!payload.hasTemplate) {
+    doc
+      .strokeColor(COLORS.border)
+      .lineWidth(0.75)
+      .moveTo(MARGIN_X, y - 5)
+      .lineTo(PAGE_W - MARGIN_X, y - 5)
+      .stroke();
 
-  doc
-    .fillColor(COLORS.textFaint)
-    .font('Helvetica')
-    .fontSize(7.5)
-    .text(
-      sanitizeText(
-        `RFIDAMS Executive Dashboard Report | Live PostgreSQL Snapshot | ${payload.branchCountLabel}`,
-      ),
-      MARGIN_X,
-      y,
-      { width: 520, lineBreak: false },
-    );
+    doc
+      .fillColor(COLORS.textFaint)
+      .font('Helvetica')
+      .fontSize(7.5)
+      .text(
+        `${ADEEB_FOOTER_BRAND}  ·  ${sanitizeText(payload.branchCountLabel)}`,
+        MARGIN_X,
+        y,
+        { width: CONTENT_W - 110, ellipsis: true, lineBreak: false },
+      );
+  }
 
   doc
     .fillColor(COLORS.textMuted)
@@ -1103,9 +1127,13 @@ export async function generateDashboardPdf(payload: DashboardPdfPayload): Promis
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
+    const logoWhitePath = !payload.hasTemplate ? resolveBrandingAsset('adeeb-mark-white.png') : null;
+
     // ---- PAGE 1: Executive KPIs & Analytics ----
-    doc.rect(0, 0, PAGE_W, PAGE_H).fill(COLORS.surface);
-    drawHeader(doc, payload, 'Dashboard Executive Summary - Overview & Analytics');
+    if (!payload.hasTemplate) {
+      doc.rect(0, 0, PAGE_W, PAGE_H).fill(COLORS.surface);
+    }
+    drawHeader(doc, payload, 'Dashboard Executive Summary - Overview & Analytics', logoWhitePath);
 
     // Row 1: 6 KPI Cards in Single Row (y = 68..146)
     drawKpiRow(doc, payload.kpis, 68);
@@ -1125,8 +1153,10 @@ export async function generateDashboardPdf(payload: DashboardPdfPayload): Promis
 
     // ---- PAGE 2: Branch Coverage, Live Operations & Governance ----
     doc.addPage({ size: [PAGE_W, PAGE_H], margin: 0 });
-    doc.rect(0, 0, PAGE_W, PAGE_H).fill(COLORS.surface);
-    drawHeader(doc, payload, 'Dashboard Executive Summary - Coverage, Operations & Activity');
+    if (!payload.hasTemplate) {
+      doc.rect(0, 0, PAGE_W, PAGE_H).fill(COLORS.surface);
+    }
+    drawHeader(doc, payload, 'Dashboard Executive Summary - Coverage, Operations & Activity', logoWhitePath);
 
     // Row 1: 12-week Branch Heatmap (y = 68..236)
     drawHeatmapCard(doc, payload, MARGIN_X, 68, CONTENT_W, 168);

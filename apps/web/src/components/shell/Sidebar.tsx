@@ -4,7 +4,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { MODULES, SIDEBAR_GROUPS, type ModuleKey } from '../../config/modules';
 import { useBranch } from '../../context/BranchContext';
 import { useAuth } from '../../context/AuthContext';
-import { ModuleIcon, UiIcon } from '../icons/Icons';
+import { AdeebBrandLockup, CoreNinePartner } from '../brand/AdeebBrand';
+import { ModuleIcon } from '../icons/Icons';
 import styles from './AppShell.module.css';
 
 export interface LiveShellStats {
@@ -19,6 +20,8 @@ interface SidebarProps {
   activeModule?: ModuleKey;
   missingBadge?: string;
   shellStats?: LiveShellStats | null;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 function isModuleActive(pathname: string, key: ModuleKey): boolean {
@@ -36,6 +39,8 @@ export function Sidebar({
   activeModule,
   missingBadge,
   shellStats,
+  collapsed = false,
+  onToggleCollapse,
 }: SidebarProps) {
   const { pathname } = useLocation();
   const { hasPermission } = useAuth();
@@ -71,18 +76,56 @@ export function Sidebar({
   const onlineCount = stats?.handheldsOnline ?? 0;
   const totalDevices = stats?.handheldsTotal ?? 0;
   const lastSyncText = stats?.lastSyncAgo ?? '—';
+  const statusSummary = `${scanningCount} ${scanningCount === 1 ? 'handheld' : 'handhelds'} scanning now · Last sync ${lastSyncText} · ${onlineCount} of ${totalDevices} online`;
 
   return (
-    <nav aria-label="Main" className={styles.sidebar}>
-      <Link to="/" className={styles.brand}>
-        <span className={styles.brandTile}>
-          <UiIcon name="antenna" size={20} color="#FFFFFF" />
-        </span>
-        <div className={styles.brandText}>
-          <span className={styles.brandTitle}>RFID Asset Management</span>
-          <span className={styles.brandSub}>Admin control panel</span>
-        </div>
-      </Link>
+    <nav
+      aria-label="Main"
+      className={`${styles.sidebar} ${collapsed ? styles.sidebarCollapsed : ''}`}
+    >
+      <div className={styles.brandRow}>
+        <Link
+          to="/"
+          className={styles.brand}
+          title="Adeeb Group · RFID Asset Management"
+        >
+          <AdeebBrandLockup variant="dark" compact={collapsed} />
+        </Link>
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className={styles.collapseBtn}
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {collapsed ? (
+                <>
+                  <path d="M13 17l5-5-5-5" />
+                  <path d="M6 17l5-5-5-5" />
+                </>
+              ) : (
+                <>
+                  <path d="M11 17l-5-5 5-5" />
+                  <path d="M18 17l-5-5 5-5" />
+                </>
+              )}
+            </svg>
+          </button>
+        )}
+      </div>
 
       {SIDEBAR_GROUPS.map((group) => {
         const visibleKeys = group.keys.filter((key) =>
@@ -92,17 +135,23 @@ export function Sidebar({
 
         return (
           <div key={group.label} className={styles.navGroup}>
-            <div className={styles.navGroupLabel}>{group.label}</div>
+            {!collapsed && (
+              <div className={styles.navGroupLabel}>{group.label}</div>
+            )}
             {visibleKeys.map((key) => {
               const mod = MODULES[key];
               const active = activeModule
                 ? activeModule === key
                 : isModuleActive(pathname, key);
+              const hasBadge =
+                mod.badgeCountKey === 'missingCount' &&
+                Boolean(resolvedMissingBadge);
 
               return (
                 <Link
                   key={key}
                   to={mod.route}
+                  title={mod.name}
                   aria-current={active ? 'page' : undefined}
                   className={`${styles.navItem} ${
                     active ? styles.navItemActive : ''
@@ -113,10 +162,20 @@ export function Sidebar({
                     style={{ background: mod.colorVar }}
                   >
                     <ModuleIcon module={key} size={16} color="#FFFFFF" />
+                    {collapsed && hasBadge && resolvedMissingBadge !== '0' && (
+                      <span
+                        className={styles.navBadgeDot}
+                        aria-hidden="true"
+                      />
+                    )}
                   </span>
-                  <span className={styles.navLabel}>{mod.name}</span>
-                  {mod.badgeCountKey === 'missingCount' && resolvedMissingBadge && (
-                    <span className={styles.navBadge}>{resolvedMissingBadge}</span>
+                  {!collapsed && (
+                    <span className={styles.navLabel}>{mod.name}</span>
+                  )}
+                  {!collapsed && hasBadge && (
+                    <span className={styles.navBadge}>
+                      {resolvedMissingBadge}
+                    </span>
                   )}
                 </Link>
               );
@@ -125,19 +184,50 @@ export function Sidebar({
         );
       })}
 
-      <div className={styles.footerCard}>
-        <div className={styles.footerLine}>
-          <span
-            className={styles.footerDot}
-            aria-hidden="true"
-            style={scanningCount === 0 ? { background: '#94A3B8', boxShadow: 'none' } : undefined}
-          />
-          <span>
-            {scanningCount} {scanningCount === 1 ? 'handheld' : 'handhelds'} scanning now
-          </span>
+      <div className={styles.sidebarFooterStack}>
+        <div
+          className={styles.footerCard}
+          title={collapsed ? statusSummary : undefined}
+        >
+          {collapsed ? (
+            <div className={styles.footerCompact}>
+              <span
+                className={styles.footerDot}
+                aria-hidden="true"
+                style={
+                  scanningCount === 0
+                    ? { background: '#94A3B8', boxShadow: 'none' }
+                    : undefined
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <div className={styles.footerLine}>
+                <span
+                  className={styles.footerDot}
+                  aria-hidden="true"
+                  style={
+                    scanningCount === 0
+                      ? { background: '#94A3B8', boxShadow: 'none' }
+                      : undefined
+                  }
+                />
+                <span>
+                  {scanningCount}{' '}
+                  {scanningCount === 1 ? 'handheld' : 'handhelds'} scanning now
+                </span>
+              </div>
+              <div className={styles.footerSub}>
+                Last sync {lastSyncText} · {onlineCount} of {totalDevices}{' '}
+                online
+              </div>
+            </>
+          )}
         </div>
-        <div className={styles.footerSub}>
-          Last sync {lastSyncText} · {onlineCount} of {totalDevices} online
+
+        <div className={styles.partnerCard}>
+          <CoreNinePartner variant="dark" compact={collapsed} height={24} />
         </div>
       </div>
     </nav>

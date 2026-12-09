@@ -1130,8 +1130,11 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
           ? `All ${snap.selectedBranchNames.length} active branches`
           : `${snap.selectedBranchNames.length} selected ${snap.selectedBranchNames.length === 1 ? 'branch' : 'branches'}: ${snap.selectedBranchNames.join(', ')}`;
 
+        const branding = await loadCompanyPdfBranding(client);
         const rawPdfBuffer = await generateDashboardPdf({
-          companyName: auth.companyName,
+          companyName: branding.companyName || auth.companyName,
+          primaryColour: branding.primaryColour,
+          hasTemplate: Boolean(branding.templateBuffer),
           generatedBy: auth.fullName,
           generatedByRole: auth.roleName,
           scopeLabel,
@@ -1154,7 +1157,6 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
           glValues: snap.glValues,
           shell: snap.shell,
         });
-        const branding = await loadCompanyPdfBranding(client);
         const pdfBuffer = branding.templateBuffer
           ? await applyCompanyPdfTemplate(rawPdfBuffer, branding.templateBuffer)
           : rawPdfBuffer;
@@ -1287,8 +1289,11 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
             ? `All ${snap.selectedBranchNames.length} active branches`
             : `${snap.selectedBranchNames.length} selected ${snap.selectedBranchNames.length === 1 ? 'branch' : 'branches'}: ${snap.selectedBranchNames.join(', ')}`;
 
-          const regenerated = await generateDashboardPdf({
-            companyName: auth.companyName,
+          const branding = await loadCompanyPdfBranding(client);
+          const regeneratedRaw = await generateDashboardPdf({
+            companyName: branding.companyName || auth.companyName,
+            primaryColour: branding.primaryColour,
+            hasTemplate: Boolean(branding.templateBuffer),
             generatedBy: auth.fullName,
             generatedByRole: auth.roleName,
             scopeLabel,
@@ -1311,6 +1316,9 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
             glValues: snap.glValues,
             shell: snap.shell,
           });
+          const regenerated = branding.templateBuffer
+            ? await applyCompanyPdfTemplate(regeneratedRaw, branding.templateBuffer)
+            : regeneratedRaw;
           await mkdir(EXPORT_DIR, { recursive: true });
           await writeFile(filePath, regenerated);
           return { status: 'ok' as const, fileName, buffer: regenerated };

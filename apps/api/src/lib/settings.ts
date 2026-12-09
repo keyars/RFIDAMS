@@ -47,7 +47,7 @@ export const companySchema = z.object({
   timeZone: z.string().trim().refine((z) => { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true; } catch { return false; } }, 'Choose a real time zone.'),
   dateFormat: z.enum(DATE_FORMATS),
   language: z.enum(['en']),
-  primaryColour: z.string().trim().regex(/^#[0-9A-Fa-f]{6}$/, 'Use a colour such as #1F5EFF.'),
+  primaryColour: z.string().trim().regex(/^#[0-9A-Fa-f]{6}$/, 'Use a colour such as #006A71.'),
 });
 
 export const securitySchema = z.object({
@@ -127,7 +127,7 @@ export function view(c: CompanyRow) {
     publicLinks: { enabled: pl.enabled !== false, baseUrl: String(pl.base_url ?? ''), contactNote: String(pl.contact_note ?? ''), version: sectionVersion(s, 'public-links') },
     company: {
       name: c.name, code: c.code, shortCode: c.short_code, address: c.address, taxNumber: c.tax_number, currency: c.base_currency, fiscalYearStartMonth: c.fiscal_year_start_month,
-      timeZone: c.time_zone, dateFormat: c.date_format, language: c.default_language, hasLogo: Boolean(c.logo_file_id), primaryColour: String(s.branding?.primary_colour ?? '#1F5EFF'),
+      timeZone: c.time_zone, dateFormat: c.date_format, language: c.default_language, hasLogo: Boolean(c.logo_file_id), primaryColour: String(s.branding?.primary_colour ?? '#006A71'),
       hasPdfTemplate: Boolean(s.branding?.pdf_template_file_id),
       pdfTemplateName: typeof s.branding?.pdf_template_name === 'string' ? s.branding.pdf_template_name : null,
       version: sectionVersion(s, 'company'),

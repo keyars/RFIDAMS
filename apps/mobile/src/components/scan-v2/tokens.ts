@@ -19,9 +19,9 @@ export const SV = {
   assignPurpleSoft: '#F5F3FF',
   assignPurpleBorder: '#A855F7',
 
-  verifyBlue: '#2563EB',
-  verifyBlueSoft: '#EFF6FF',
-  verifyBlueBorder: '#3B82F6',
+  verifyBlue: '#006A71',
+  verifyBlueSoft: '#E6F4F5',
+  verifyBlueBorder: '#00545A',
 
   // Trigger / ring CTA yellow
   triggerYellow: '#FACC15',

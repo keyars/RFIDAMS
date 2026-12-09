@@ -1,5 +1,15 @@
 import PDFDocument from 'pdfkit';
-import { applyCompanyPdfTemplate } from './pdf-template.js';
+import {
+  ADEEB_BORDER,
+  ADEEB_DARK,
+  ADEEB_FOOTER_BRAND,
+  ADEEB_PRIMARY,
+  ADEEB_SUBTITLE_ON_DARK,
+  ADEEB_TINT,
+  ADEEB_TINT_SOFT,
+  applyCompanyPdfTemplate,
+  resolveBrandingAsset,
+} from './pdf-template.js';
 
 /** Executive-grade Audit Report PDF with KPI cards, Donut & Bar charts, Activity summary, and clean tables. */
 
@@ -118,7 +128,8 @@ function drawDonutChart(
 
 export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMeta): Promise<Buffer> {
   const hasTemplate = Boolean(meta.templateBuffer);
-  const brand = meta.primaryColour || '#1F5EFF';
+  const brand = meta.primaryColour || ADEEB_PRIMARY;
+  const logoWhitePath = !hasTemplate ? resolveBrandingAsset('adeeb-mark-white.png') : null;
   const topMargin = hasTemplate ? 88 : 28;
   const bottomMargin = hasTemplate ? 58 : 36;
   const sideMargin = 32;
@@ -148,16 +159,22 @@ export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMet
     let y = topMargin;
     if (!hasTemplate) {
       doc.save();
-      doc.roundedRect(sideMargin, y, contentW, 56, 8).fill('#0B1B3F');
+      doc.roundedRect(sideMargin, y, contentW, 56, 8).fill(ADEEB_DARK);
       doc.rect(sideMargin, y, 6, 56).fill(brand);
+      let titleX = sideMargin + 16;
+      if (logoWhitePath) {
+        doc.image(logoWhitePath, sideMargin + 14, y + 11, { fit: [34, 34] });
+        titleX = sideMargin + 56;
+      }
+      const titleW = pageW - sideMargin - 134 - titleX;
       doc.font('Helvetica-Bold').fontSize(15).fillColor('#FFFFFF');
-      doc.text(`RFID Audit Report · ${meta.code}`, sideMargin + 16, y + 11, { width: contentW - 180, lineBreak: false });
-      doc.font('Helvetica').fontSize(8.5).fillColor('#CBD5E1');
-      doc.text(`${meta.companyName}  ·  ${meta.location}`, sideMargin + 16, y + 32, { width: contentW - 180, lineBreak: false });
+      doc.text(`RFID Audit Report · ${meta.code}`, titleX, y + 11, { width: titleW, lineBreak: false });
+      doc.font('Helvetica').fontSize(8.5).fillColor(ADEEB_SUBTITLE_ON_DARK);
+      doc.text(`${meta.companyName}  ·  ${meta.location}`, titleX, y + 32, { width: titleW, lineBreak: false });
 
       // Status pill on right
       const stLabel = words(meta.status).toUpperCase();
-      const stBg = meta.status === 'approved' ? '#16A34A' : '#0284C7';
+      const stBg = meta.status === 'approved' ? '#16A34A' : brand;
       doc.roundedRect(pageW - sideMargin - 122, y + 15, 108, 24, 12).fill(stBg);
       doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#FFFFFF');
       doc.text(stLabel, pageW - sideMargin - 122, y + 23, { width: 108, align: 'center', lineBreak: false });
@@ -165,11 +182,11 @@ export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMet
       y += 66;
     } else {
       // Clean compact title strip inside company letterhead template
-      doc.font('Helvetica-Bold').fontSize(15).fillColor('#0B1B3F');
+      doc.font('Helvetica-Bold').fontSize(15).fillColor(ADEEB_DARK);
       doc.text(`RFID Audit Report · ${meta.code}`, sideMargin, y, { width: contentW - 130, lineBreak: false });
       const stLabel = words(meta.status).toUpperCase();
-      const stBg = meta.status === 'approved' ? '#DCFCE7' : '#E0F2FE';
-      const stFg = meta.status === 'approved' ? '#14532D' : '#0369A1';
+      const stBg = meta.status === 'approved' ? '#DCFCE7' : ADEEB_TINT;
+      const stFg = meta.status === 'approved' ? '#14532D' : ADEEB_PRIMARY;
       doc.roundedRect(pageW - sideMargin - 108, y - 2, 108, 20, 10).fill(stBg);
       doc.font('Helvetica-Bold').fontSize(8).fillColor(stFg);
       doc.text(stLabel, pageW - sideMargin - 108, y + 4, { width: 108, align: 'center', lineBreak: false });
@@ -178,7 +195,7 @@ export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMet
 
     // ---- 2. Metadata Strip ----
     doc.save();
-    doc.roundedRect(sideMargin, y, contentW, 28, 6).fill('#F8FAFC').strokeColor('#E2E8F0').lineWidth(0.75).stroke();
+    doc.roundedRect(sideMargin, y, contentW, 28, 6).fill(ADEEB_TINT_SOFT).strokeColor(ADEEB_BORDER).lineWidth(0.75).stroke();
     const metaItems = [
       `Location: ${meta.location}`,
       meta.planName ? `Source: ${meta.planName}` : 'Source: Direct audit',
@@ -193,7 +210,7 @@ export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMet
 
     // ---- 3. KPI Summary Cards (6 cards) ----
     const kpis = [
-      { label: 'EXPECTED', value: c.expected, color: '#0B1B3F', bg: '#F8FAFC', border: '#CBD5E1' },
+      { label: 'EXPECTED', value: c.expected, color: ADEEB_DARK, bg: ADEEB_TINT_SOFT, border: ADEEB_BORDER },
       { label: 'FOUND', value: totalFound, color: '#15803D', bg: '#F0FDF4', border: '#BBF7D0' },
       { label: 'MISSING', value: c.missing, color: '#B91C1C', bg: '#FEF2F2', border: '#FECACA' },
       { label: 'MISPLACED', value: c.misplaced, color: '#B45309', bg: '#FFFBEB', border: '#FDE68A' },
@@ -269,8 +286,8 @@ export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMet
     if (actionCounts.size > 0) {
       const parts = [...actionCounts.entries()].map(([lbl, n]) => `${lbl}: ${n}`);
       doc.save();
-      doc.roundedRect(sideMargin, y, contentW, 24, 6).fill('#EEF4FF').strokeColor('#C7D7FE').lineWidth(0.7).stroke();
-      doc.font('Helvetica-Bold').fontSize(8).fillColor('#1D4ED8');
+      doc.roundedRect(sideMargin, y, contentW, 24, 6).fill(ADEEB_TINT).strokeColor(ADEEB_BORDER).lineWidth(0.7).stroke();
+      doc.font('Helvetica-Bold').fontSize(8).fillColor(brand);
       doc.text('Audit Activity: ', sideMargin + 10, y + 8, { continued: true });
       doc.font('Helvetica').fillColor('#1E293B').text(parts.join('   ·   '), { width: contentW - 20, ellipsis: true, lineBreak: false });
       doc.restore();
@@ -309,7 +326,7 @@ export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMet
     const drawTableHeader = () => {
       const hy = doc.y;
       doc.save();
-      doc.rect(sideMargin, hy, contentW, ROW_H).fill('#0F172A');
+      doc.rect(sideMargin, hy, contentW, ROW_H).fill(ADEEB_DARK);
       let cx = sideMargin;
       doc.font('Helvetica-Bold').fontSize(7.5).fillColor('#FFFFFF');
       for (const col of cols) {
@@ -346,7 +363,7 @@ export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMet
         const ry = doc.y;
         if (idx % 2 === 1) {
           doc.save();
-          doc.rect(sideMargin, ry, contentW, ROW_H).fill('#F8FAFC');
+          doc.rect(sideMargin, ry, contentW, ROW_H).fill(ADEEB_TINT_SOFT);
           doc.restore();
         }
         const vals = [
@@ -384,7 +401,7 @@ export async function buildAuditResultPdf(rows: AuditPdfRow[], meta: AuditPdfMet
       const fy = hasTemplate ? pageH - 22 : pageH - 24;
       doc.font('Helvetica').fontSize(7.5).fillColor('#64748B');
       if (!hasTemplate) {
-        doc.text(`${meta.companyName}  ·  ${meta.code}  ·  Generated by ${meta.generatedBy} on ${fmtDate(new Date())}`, sideMargin, fy, { width: contentW - 100, lineBreak: false });
+        doc.text(`${ADEEB_FOOTER_BRAND}  ·  ${meta.code}  ·  Generated by ${meta.generatedBy} on ${fmtDate(new Date())}`, sideMargin, fy, { width: contentW - 100, ellipsis: true, lineBreak: false });
       }
       doc.text(`Page ${i + 1} of ${range.count}`, pageW - sideMargin - 90, fy, { width: 90, align: 'right', lineBreak: false });
     }

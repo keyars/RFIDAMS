@@ -1,19 +1,18 @@
 /*
- * RFID Asset Management — Admin panel design tokens ("Cobalt Signal")
+ * Adeeb Group · RFID Asset Management — Admin panel design tokens (Adeeb Teal-Green)
  * Source of truth for colours, type, spacing, radii and shadows.
- * Every value below is taken verbatim from docs/design/tokens/tokens.css.
  * Use these variables. Never hard-code a new colour.
  */
 
 :root {
   /* ---------- Base ---------- */
-  --c-primary: #1F5EFF;          /* Cobalt — primary buttons, links, focus, Dashboard module */
-  --c-primary-hover: #1747C7;
-  --c-primary-tint: #EEF3FF;
-  --c-primary-tint-2: #E8EFFF;
+  --c-primary: #006A71;          /* Adeeb Teal-Green — primary buttons, links, focus, Dashboard module */
+  --c-primary-hover: #00545A;
+  --c-primary-tint: #E6F4F5;
+  --c-primary-tint-2: #D2ECED;
 
-  --c-navy: #0B1B3F;             /* Sidebar background, main text, dark bulk-action bar */
-  --c-navy-raised: #13285A;      /* Sidebar footer card */
+  --c-navy: #002E31;             /* Deep dark teal-green sidebar & dark bars */
+  --c-navy-raised: #063F43;      /* Sidebar cards */
   --c-surface: #F5F7FB;          /* App background */
   --c-card: #FFFFFF;             /* Cards, tables, windows, top bar */
   --c-subtle: #F7F9FC;           /* Table header row, info boxes, inner panels */
@@ -21,16 +20,16 @@
   --c-border: #E3E8F0;           /* Card borders, dividers */
   --c-border-input: #D5DCE8;     /* Inputs, secondary buttons */
   --c-row-divider: #EEF1F6;      /* Table row dividers, neutral chips */
-  --c-row-selected: #F3F6FD;     /* Selected table row */
+  --c-row-selected: #EDF7F7;     /* Selected table row */
 
   /* ---------- Text ---------- */
-  --c-text: #0B1B3F;
+  --c-text: #06292C;
   --c-text-2: #33415C;           /* Table cell text */
   --c-text-muted: #4A5A78;       /* Labels, secondary text */
   --c-text-faint: #6B7A95;       /* Hints, footnotes */
   --c-text-disabled: #8E9BB8;
-  --c-sidebar-text: #C9D3E6;
-  --c-sidebar-label: #6F7FA0;    /* Sidebar group labels (uppercase) */
+  --c-sidebar-text: #CBE3E5;
+  --c-sidebar-label: #7BA6AA;    /* Sidebar group labels (uppercase) */
   --c-on-dark: #FFFFFF;
 
   /* ---------- Status (badges, notices) ---------- */
@@ -41,7 +40,7 @@
   --c-live: #22C55E;     /* "live" dot */
 
   /* ---------- Module colours (hex = solid, tint = soft background, text = text on tint) ---------- */
-  --m-dashboard: #1F5EFF;  --m-dashboard-tint: #EEF3FF;  --m-dashboard-text: #1747C7;
+  --m-dashboard: #006A71;  --m-dashboard-tint: #E6F4F5;  --m-dashboard-text: #00545A;
   --m-assets:    #0284C7;  --m-assets-tint:    #EAF5FC;  --m-assets-text:    #035C8F;
   --m-locations: #0D9488;  --m-locations-tint: #E8F6F4;  --m-locations-text: #0B6E66;
   --m-masters:   #CA8A04;  --m-masters-tint:   #FCF6E6;  --m-masters-text:   #855A02;
@@ -91,13 +90,14 @@
   --r-pill: 999px;/* badges, chips, progress bars, avatars */
 
   /* ---------- Elevation ---------- */
-  --shadow-window: 0 24px 60px rgba(11, 27, 63, 0.30);
-  --shadow-popover: 0 12px 32px rgba(11, 27, 63, 0.16);
-  --shadow-xs: 0 1px 3px rgba(11, 27, 63, 0.15);
-  --backdrop: rgba(11, 27, 63, 0.50);
+  --shadow-window: 0 24px 60px rgba(0, 46, 49, 0.30);
+  --shadow-popover: 0 12px 32px rgba(0, 46, 49, 0.16);
+  --shadow-xs: 0 1px 3px rgba(0, 46, 49, 0.15);
+  --backdrop: rgba(0, 46, 49, 0.50);
 
   /* ---------- Sizes ---------- */
   --sidebar-w: 248px;
+  --sidebar-w-collapsed: 72px;
   --topbar-h: 68px;
   --control-h: 40px;       /* inputs and primary buttons (42px in window footers) */
   --control-h-sm: 36px;    /* small buttons, filter chips 34px */

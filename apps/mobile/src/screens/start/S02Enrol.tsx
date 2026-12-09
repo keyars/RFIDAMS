@@ -16,6 +16,7 @@ import { Field } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../theme/ThemeProvider';
 import { StartFrame } from './StartFrame';
+import { AdeebLogoLockup, CoreNinePartnerBadge } from '../../components/AdeebBrand';
 
 /** S-02: enrol with the one-time code (typed, or from the QR through the handheld's scanner). */
 export function S02Enrol() {
@@ -108,10 +109,11 @@ export function S02Enrol() {
 
   return (
     <StartFrame>
+      <AdeebLogoLockup variant="light" style={{ marginBottom: 4 }} />
       <AppText size={12} weight={700} color={c.primary}>STEP 1 OF 2</AppText>
       <AppText head weight={800} size={26}>Set up this handheld</AppText>
       <AppText size={15} color={c.muted}>Ask your admin for a one-time code from Devices › Enrolment in the web admin.</AppText>
-      <View style={{ minHeight: 120, borderRadius: 16, backgroundColor: '#0B1B3F', alignItems: 'center', justifyContent: 'center', padding: 16, gap: 10 }}>
+      <View style={{ minHeight: 120, borderRadius: 16, backgroundColor: '#002E31', alignItems: 'center', justifyContent: 'center', padding: 16, gap: 10 }}>
         <Icon name="scan" size={36} color="#FACC15" />
         <AppText size={14} color="#FFFFFF" style={{ textAlign: 'center' }}>Point at the QR code and press the trigger</AppText>
         <Button label={scanningQr ? 'Scanning QR…' : 'Scan QR code'} kind="secondary" tall={false} onPress={() => void (scanningQr ? stopQr() : scanQr())} />
@@ -126,6 +128,7 @@ export function S02Enrol() {
       {error ? <AppText size={14} weight={600} color={c.dangerText}>{error}</AppText> : null}
       <View style={{ flex: 1 }} />
       <Button label="Continue" busy={busy} disabled={!server.trim() || !code.trim() || !serial} onPress={submit} />
+      <CoreNinePartnerBadge variant="light" style={{ marginTop: 12 }} />
     </StartFrame>
   );
 }

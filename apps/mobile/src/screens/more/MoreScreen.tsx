@@ -39,7 +39,7 @@ export function MoreScreen() {
         </Pressable>
         <SectionLabel>Work</SectionLabel>
         <Card style={{ padding: 0 }}>
-          <ListRow icon="calendar" tint="#EEF3FF" color={c.primary} title="Calendar" sub="All tasks by date" onPress={() => go('CA-01')} />
+          <ListRow icon="calendar" tint="#E6F4F5" color={c.primary} title="Calendar" sub="All tasks by date" onPress={() => go('CA-01')} />
           <ListRow icon="chart" tint="#EFF2F6" color={t.maintenance[0]} title="Reports" sub="View only" onPress={() => go('R-01')} />
           <ListRow icon="sync" tint={t.sync[1]} color={t.sync[0]} title="Sync" right={shell.waitingCount > 0 ? <Chip tone="primary" label={`${shell.waitingCount.toLocaleString()} waiting`} /> : null} onPress={() => go('SY-01')} />
           <ListRow icon="bell" tint="#FDEEEE" color={c.danger} title="Notifications" right={shell.unreadCount > 0 ? <Chip tone="danger" label={`${shell.unreadCount} new`} /> : null} onPress={() => go('N-01')} last />

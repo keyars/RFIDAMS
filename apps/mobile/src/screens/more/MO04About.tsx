@@ -14,6 +14,7 @@ import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Chip } from '../../ui/Chip';
 import { SectionLabel } from '../../ui/SectionLabel';
+import { AdeebLogoLockup, CoreNinePartnerBadge } from '../../components/AdeebBrand';
 
 export function MO04About() {
   const { c } = useTheme();
@@ -72,6 +73,11 @@ export function MO04About() {
   return (
     <ScreenFrame routeId="MO-04" frame="inner" title="About" sub={device.deviceName ?? 'RFIDAMS Handheld'}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 32 }}>
+        {/* Adeeb Group Brand Header */}
+        <Card style={{ paddingVertical: 16, alignItems: 'center' }}>
+          <AdeebLogoLockup variant="light" centered />
+        </Card>
+
         {/* App Version & Update Card */}
         <Card style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -131,6 +137,14 @@ export function MO04About() {
         </View>
 
         <Button label="Hardware diagnostics (Troubleshoot)" kind="secondary" onPress={() => nav.navigate('SD-05')} tall={false} />
+
+        {/* Technology Partner & Copyright */}
+        <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 16 }}>
+          <CoreNinePartnerBadge variant="light" />
+          <AppText size={12} color={c.muted} style={{ textAlign: 'center' }}>
+            © {new Date().getFullYear()} Adeeb Group (Member of Sultan Bin Rashed Group)
+          </AppText>
+        </Card>
       </ScrollView>
     </ScreenFrame>
   );
