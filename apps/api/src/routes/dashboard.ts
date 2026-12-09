@@ -55,7 +55,7 @@ const exportPostSchema = z.object({
   branchId: z.string().optional(),
   branchIds: z.array(z.string()).optional(),
   mode: z.enum(['all', 'selected']).optional(),
-  period: z.enum(['today', 'week', 'month']).optional().default('today'),
+  period: z.enum(['today', 'week', 'month', 'year', 'overall']).optional().default('today'),
   includeGl: z.boolean().optional(),
   format: z.enum(['pdf', 'xlsx', 'csv']).optional().default('pdf'),
 });
@@ -101,7 +101,7 @@ interface BranchRow {
   name: string;
 }
 
-type DashboardPeriod = 'today' | 'week' | 'month';
+type DashboardPeriod = 'today' | 'week' | 'month' | 'year' | 'overall';
 
 type SnapshotResult =
   | { forbidden: true }
@@ -110,6 +110,7 @@ type SnapshotResult =
       period: DashboardPeriod;
       periodLabel: string;
       chartDaysCount: number;
+      chartTitle: string;
       currency: string;
       timeZone: string;
       branch: { id: string; name: string };
@@ -144,10 +145,38 @@ async function loadDashboardSnapshot(
   const company = await loadCompany(client);
   const tz = company.time_zone || 'UTC';
   const currency = company.base_currency || 'AED';
-  const periodDays = period === 'today' ? 1 : period === 'week' ? 7 : 30;
-  const chartDaysCount = period === 'month' ? 30 : 14;
-  const periodLabel = period === 'today' ? 'Today' : period === 'week' ? 'This week' : 'This month';
-  const periodSuffix = period === 'today' ? 'today' : period === 'week' ? 'this week' : 'this month';
+  const periodDays = period === 'today' ? 1 : period === 'week' ? 7 : period === 'month' ? 30 : 365;
+  const chartDaysCount = period === 'week' ? 7 : period === 'month' ? 30 : period === 'year' || period === 'overall' ? 12 : 14;
+  const periodLabel =
+    period === 'today'
+      ? 'Today'
+      : period === 'week'
+      ? 'This week'
+      : period === 'month'
+      ? 'This month'
+      : period === 'year'
+      ? 'This year'
+      : 'Overall';
+  const periodSuffix =
+    period === 'today'
+      ? 'today'
+      : period === 'week'
+      ? 'this week'
+      : period === 'month'
+      ? 'this month'
+      : period === 'year'
+      ? 'this year'
+      : 'all time';
+  const chartTitle =
+    period === 'week'
+      ? 'Audit activity · last 7 days'
+      : period === 'month'
+      ? 'Audit activity · last 30 days'
+      : period === 'year'
+      ? 'Audit activity · this year'
+      : period === 'overall'
+      ? 'Audit activity · last 12 months'
+      : 'Audit activity · last 14 days';
 
   // 1. Resolve permitted branches & active branch filter (supports All, single, or multi-select!)
   const branchRows: BranchRow[] = auth.scopeAll
@@ -226,10 +255,20 @@ async function loadDashboardSnapshot(
       missing_value: string;
       warranties_30d: string;
     }>(client,
-      `WITH tz AS (SELECT (now() AT TIME ZONE $2)::date AS today)
+      `WITH tz AS (
+         SELECT
+           (now() AT TIME ZONE $2)::date AS today,
+           date_trunc('year', (now() AT TIME ZONE $2))::date AS year_start
+       )
        SELECT
          count(*)::text AS total,
-         count(*) FILTER (WHERE (a.created_at AT TIME ZONE $2)::date >= tz.today - ($3::int - 1))::text AS added_period,
+         count(*) FILTER (WHERE
+           CASE
+             WHEN $4::text = 'overall' THEN true
+             WHEN $4::text = 'year' THEN (a.created_at AT TIME ZONE $2)::date >= tz.year_start
+             ELSE (a.created_at AT TIME ZONE $2)::date >= tz.today - ($3::int - 1)
+           END
+         )::text AS added_period,
          count(*) FILTER (WHERE a.tag_state = 'verified')::text AS verified,
          count(*) FILTER (WHERE a.tag_state = 'tagged')::text AS tagged,
          count(*) FILTER (WHERE a.tag_state = 'printed')::text AS printed,
@@ -240,7 +279,7 @@ async function loadDashboardSnapshot(
        FROM app.assets a, tz
        WHERE a.is_active = true AND a.status <> 'disposed'
          AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1::uuid[]))`,
-      [filterBranchIds, tz, periodDays],
+      [filterBranchIds, tz, periodDays, period],
     )
   ).rows[0];
 
@@ -256,18 +295,38 @@ async function loadDashboardSnapshot(
   const missingValueAed = Number(assetAgg.missing_value);
   const warranties30d = Number(assetAgg.warranties_30d);
 
-  // 3. Audit coverage (for selected period window: 30d on today/month, 7d on week) from app.locations
+  // 3. Audit coverage (respects active period: 7d on week, 30d on today/month, YTD on year, all-time on overall)
   const covDays = period === 'week' ? 7 : 30;
+  const coverageLabel =
+    period === 'week'
+      ? 'Audit coverage · 7 d'
+      : period === 'year'
+      ? 'Audit coverage · this year'
+      : period === 'overall'
+      ? 'Audit coverage · overall'
+      : 'Audit coverage · 30 d';
   const locCov = (
     await client.query<{ total_locs: string; audited_period: string }>(
-      `WITH tz AS (SELECT (now() AT TIME ZONE $2)::date AS today)
+      `WITH tz AS (
+         SELECT
+           (now() AT TIME ZONE $2)::date AS today,
+           date_trunc('year', (now() AT TIME ZONE $2))::date AS year_start
+       )
        SELECT
          count(*)::text AS total_locs,
-         count(*) FILTER (WHERE (l.last_audited_at AT TIME ZONE $2)::date >= tz.today - ($3::int - 1))::text AS audited_period
+         count(*) FILTER (WHERE
+           l.last_audited_at IS NOT NULL AND (
+             CASE
+               WHEN $4::text = 'overall' THEN true
+               WHEN $4::text = 'year' THEN (l.last_audited_at AT TIME ZONE $2)::date >= tz.year_start
+               ELSE (l.last_audited_at AT TIME ZONE $2)::date >= tz.today - ($3::int - 1)
+             END
+           )
+         )::text AS audited_period
        FROM app.locations l, tz
        WHERE l.is_active = true
          AND ($1::uuid[] IS NULL OR l.branch_id = ANY($1::uuid[]))`,
-      [filterBranchIds, tz, covDays],
+      [filterBranchIds, tz, covDays, period],
     )
   ).rows[0];
   const totalLocs = Number(locCov.total_locs);
@@ -297,55 +356,164 @@ async function loadDashboardSnapshot(
   const devOffline = Number(devAgg.offline);
 
   // 5. LIVE Audit activity directly from app.scan_sessions in company timezone (includes direct + scheduled audits + found_from_lost!)
-  const dailyRows = (
-    await client.query<{ day: string; found: number; missing: number; sessions: number }>(
-      `WITH tz AS (SELECT (now() AT TIME ZONE $2)::date AS today),
-       days AS (
-         SELECT generate_series(tz.today - ($3::int - 1), tz.today, interval '1 day')::date AS day FROM tz
-       ),
-       live AS (
-         SELECT
-           (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date AS day,
-           sum(s.found_count + s.found_from_lost_count)::int AS found,
-           sum(s.missing_count)::int AS missing,
-           count(*)::int AS sessions
-         FROM app.scan_sessions s
-         JOIN app.locations l ON l.id = s.location_id
-         CROSS JOIN tz
-         WHERE s.purpose = 'audit'
-           AND s.status IN ('approved', 'submitted')
-           AND l.branch_id = ANY($1::uuid[])
-           AND (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date >= tz.today - ($3::int - 1)
-         GROUP BY 1
-       )
-       SELECT
-         d.day::text AS day,
-         COALESCE(live.found, 0)::int AS found,
-         COALESCE(live.missing, 0)::int AS missing,
-         COALESCE(live.sessions, 0)::int AS sessions
-       FROM days d
-       LEFT JOIN live ON live.day = d.day
-       ORDER BY d.day ASC`,
-      [branchFilterArray, tz, chartDaysCount],
-    )
-  ).rows;
+  let auditDays: Array<{ label: string; found: number; missing: number; foundRaw: number; missingRaw: number }> = [];
+  let periodAudit = { found: 0, missing: 0, sessions: 0 };
 
-  const periodSlice = dailyRows.slice(-periodDays);
-  const periodAudit = periodSlice.reduce(
-    (acc, r) => ({
-      found: acc.found + r.found,
-      missing: acc.missing + r.missing,
-      sessions: acc.sessions + r.sessions,
-    }),
-    { found: 0, missing: 0, sessions: 0 },
-  );
-  const auditDays = dailyRows.map((d) => ({
-    label: String(Number(String(d.day).slice(8, 10))),
-    found: Number((d.found / 1000).toFixed(2)),
-    missing: Number((d.missing / 1000).toFixed(2)),
-    foundRaw: d.found,
-    missingRaw: d.missing,
-  }));
+  if (period === 'year' || period === 'overall') {
+    const monthlyRows = (
+      await client.query<{ label: string; found: number; missing: number; sessions: number }>(
+        period === 'year'
+          ? `WITH tz AS (
+               SELECT date_trunc('year', (now() AT TIME ZONE $2))::date AS year_start
+             ),
+             months AS (
+               SELECT generate_series(tz.year_start, tz.year_start + interval '11 months', interval '1 month')::date AS m FROM tz
+             ),
+             live AS (
+               SELECT
+                 date_trunc('month', (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2))::date AS m,
+                 sum(s.found_count + s.found_from_lost_count)::int AS found,
+                 sum(s.missing_count)::int AS missing,
+                 count(*)::int AS sessions
+               FROM app.scan_sessions s
+               JOIN app.locations l ON l.id = s.location_id
+               CROSS JOIN tz
+               WHERE s.purpose = 'audit'
+                 AND s.status IN ('approved', 'submitted')
+                 AND l.branch_id = ANY($1::uuid[])
+                 AND (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date >= tz.year_start
+               GROUP BY 1
+             )
+             SELECT
+               to_char(months.m, 'Mon') AS label,
+               COALESCE(live.found, 0)::int AS found,
+               COALESCE(live.missing, 0)::int AS missing,
+               COALESCE(live.sessions, 0)::int AS sessions
+             FROM months
+             LEFT JOIN live ON live.m = months.m
+             ORDER BY months.m ASC`
+          : `WITH tz AS (
+               SELECT date_trunc('month', (now() AT TIME ZONE $2))::date AS cur_month
+             ),
+             months AS (
+               SELECT generate_series(tz.cur_month - interval '11 months', tz.cur_month, interval '1 month')::date AS m FROM tz
+             ),
+             live AS (
+               SELECT
+                 date_trunc('month', (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2))::date AS m,
+                 sum(s.found_count + s.found_from_lost_count)::int AS found,
+                 sum(s.missing_count)::int AS missing,
+                 count(*)::int AS sessions
+               FROM app.scan_sessions s
+               JOIN app.locations l ON l.id = s.location_id
+               CROSS JOIN tz
+               WHERE s.purpose = 'audit'
+                 AND s.status IN ('approved', 'submitted')
+                 AND l.branch_id = ANY($1::uuid[])
+                 AND (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date >= tz.cur_month - interval '11 months'
+               GROUP BY 1
+             )
+             SELECT
+               to_char(months.m, 'Mon') AS label,
+               COALESCE(live.found, 0)::int AS found,
+               COALESCE(live.missing, 0)::int AS missing,
+               COALESCE(live.sessions, 0)::int AS sessions
+             FROM months
+             LEFT JOIN live ON live.m = months.m
+             ORDER BY months.m ASC`,
+        [branchFilterArray, tz],
+      )
+    ).rows;
+
+    auditDays = monthlyRows.map((m) => ({
+      label: m.label,
+      found: Number((m.found / 1000).toFixed(2)),
+      missing: Number((m.missing / 1000).toFixed(2)),
+      foundRaw: m.found,
+      missingRaw: m.missing,
+    }));
+
+    if (period === 'year') {
+      periodAudit = monthlyRows.reduce(
+        (acc, r) => ({
+          found: acc.found + r.found,
+          missing: acc.missing + r.missing,
+          sessions: acc.sessions + r.sessions,
+        }),
+        { found: 0, missing: 0, sessions: 0 },
+      );
+    } else {
+      const allTimeRow = (
+        await client.query<{ found: number; missing: number; sessions: number }>(
+          `SELECT
+             COALESCE(sum(s.found_count + s.found_from_lost_count), 0)::int AS found,
+             COALESCE(sum(s.missing_count), 0)::int AS missing,
+             count(*)::int AS sessions
+           FROM app.scan_sessions s
+           JOIN app.locations l ON l.id = s.location_id
+           WHERE s.purpose = 'audit'
+             AND s.status IN ('approved', 'submitted')
+             AND l.branch_id = ANY($1::uuid[])`,
+          [branchFilterArray],
+        )
+      ).rows[0];
+      periodAudit = {
+        found: allTimeRow?.found ?? 0,
+        missing: allTimeRow?.missing ?? 0,
+        sessions: allTimeRow?.sessions ?? 0,
+      };
+    }
+  } else {
+    const dailyRows = (
+      await client.query<{ day: string; found: number; missing: number; sessions: number }>(
+        `WITH tz AS (SELECT (now() AT TIME ZONE $2)::date AS today),
+         days AS (
+           SELECT generate_series(tz.today - ($3::int - 1), tz.today, interval '1 day')::date AS day FROM tz
+         ),
+         live AS (
+           SELECT
+             (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date AS day,
+             sum(s.found_count + s.found_from_lost_count)::int AS found,
+             sum(s.missing_count)::int AS missing,
+             count(*)::int AS sessions
+           FROM app.scan_sessions s
+           JOIN app.locations l ON l.id = s.location_id
+           CROSS JOIN tz
+           WHERE s.purpose = 'audit'
+             AND s.status IN ('approved', 'submitted')
+             AND l.branch_id = ANY($1::uuid[])
+             AND (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date >= tz.today - ($3::int - 1)
+           GROUP BY 1
+         )
+         SELECT
+           d.day::text AS day,
+           COALESCE(live.found, 0)::int AS found,
+           COALESCE(live.missing, 0)::int AS missing,
+           COALESCE(live.sessions, 0)::int AS sessions
+         FROM days d
+         LEFT JOIN live ON live.day = d.day
+         ORDER BY d.day ASC`,
+        [branchFilterArray, tz, chartDaysCount],
+      )
+    ).rows;
+
+    const periodSlice = dailyRows.slice(-periodDays);
+    periodAudit = periodSlice.reduce(
+      (acc, r) => ({
+        found: acc.found + r.found,
+        missing: acc.missing + r.missing,
+        sessions: acc.sessions + r.sessions,
+      }),
+      { found: 0, missing: 0, sessions: 0 },
+    );
+    auditDays = dailyRows.map((d) => ({
+      label: String(Number(String(d.day).slice(8, 10))),
+      found: Number((d.found / 1000).toFixed(2)),
+      missing: Number((d.missing / 1000).toFixed(2)),
+      foundRaw: d.found,
+      missingRaw: d.missing,
+    }));
+  }
   const maxDailyK = Math.max(
     2,
     Math.ceil(Math.max(...auditDays.map((d) => d.found + d.missing), 1) / 2) * 2,
@@ -666,7 +834,7 @@ async function loadDashboardSnapshot(
       module: 'assets',
       label: 'Total assets',
       value: totalAssets.toLocaleString('en-US'),
-      delta: `+${addedInPeriod.toLocaleString('en-US')} ${periodSuffix}`,
+      delta: period === 'overall' ? 'All active assets' : `+${addedInPeriod.toLocaleString('en-US')} ${periodSuffix}`,
       good: true,
       spark: [Math.max(0, totalAssets - addedInPeriod), Math.max(0, totalAssets - Math.round(addedInPeriod * 0.5)), totalAssets],
       to: '/assets',
@@ -682,7 +850,16 @@ async function loadDashboardSnapshot(
     },
     {
       module: 'audits',
-      label: period === 'today' ? 'Audited today' : period === 'week' ? 'Audited this week' : 'Audited this month',
+      label:
+        period === 'today'
+          ? 'Audited today'
+          : period === 'week'
+          ? 'Audited this week'
+          : period === 'month'
+          ? 'Audited this month'
+          : period === 'year'
+          ? 'Audited this year'
+          : 'Audited overall',
       value: periodAudit.found.toLocaleString('en-US'),
       delta: `${periodAudit.sessions} ${periodAudit.sessions === 1 ? 'audit' : 'audits'}`,
       good: true,
@@ -691,7 +868,7 @@ async function loadDashboardSnapshot(
     },
     {
       module: 'locations',
-      label: `Audit coverage · ${covDays} d`,
+      label: coverageLabel,
       value: `${coveragePct}%`,
       delta: `${auditedPeriodLocs} of ${totalLocs} locations`,
       good: coveragePct >= 80,
@@ -754,6 +931,7 @@ async function loadDashboardSnapshot(
     period,
     periodLabel,
     chartDaysCount,
+    chartTitle,
     currency,
     timeZone: tz,
     branch: { id: activeBranchId, name: activeBranchName },
@@ -823,7 +1001,10 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
     const auth = request.auth!;
     const qs = request.query as { branch?: string; period?: string };
     const rawBranch = (qs.branch ?? 'all').trim();
-    const period: DashboardPeriod = qs.period === 'week' || qs.period === 'month' ? qs.period : 'today';
+    const period: DashboardPeriod =
+      qs.period === 'week' || qs.period === 'month' || qs.period === 'year' || qs.period === 'overall'
+        ? qs.period
+        : 'today';
     const requested: string[] | 'all' =
       rawBranch === '' || rawBranch === 'all'
         ? 'all'

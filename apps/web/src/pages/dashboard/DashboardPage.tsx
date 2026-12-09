@@ -17,12 +17,14 @@ import { ModuleIcon, UiIcon } from '../../components/icons/Icons';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import styles from './DashboardPage.module.css';
 
-type DashboardPeriod = 'today' | 'week' | 'month';
+type DashboardPeriod = 'today' | 'week' | 'month' | 'year' | 'overall';
 
 const DASHBOARD_PERIODS: Array<{ value: DashboardPeriod; label: string }> = [
   { value: 'today', label: 'Today' },
   { value: 'week', label: 'This week' },
   { value: 'month', label: 'This month' },
+  { value: 'year', label: 'This year' },
+  { value: 'overall', label: 'Overall' },
 ];
 
 interface DashboardApiResponse {
@@ -30,6 +32,7 @@ interface DashboardApiResponse {
   period?: DashboardPeriod;
   periodLabel?: string;
   chartDaysCount?: number;
+  chartTitle?: string;
   currency?: string;
   timeZone?: string;
   generatedAt: string;
@@ -695,7 +698,7 @@ export function DashboardPage() {
                         fontWeight: 700,
                       }}
                     >
-                      Audit activity · last {data.chartDaysCount ?? data.auditDays.length ?? 14} days
+                      {data.chartTitle ?? `Audit activity · last ${data.chartDaysCount ?? data.auditDays.length ?? 14} days`}
                     </h2>
                     <div
                       style={{
