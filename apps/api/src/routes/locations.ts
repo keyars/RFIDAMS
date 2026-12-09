@@ -58,7 +58,7 @@ function defaultLocationQr(code: string): string {
 }
 
 function sanitizeZplText(text: string): string {
-  return text.replace(/[\^~\\r\\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return text.replace(/[\^~\r\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
 function buildLocationZpl(params: {
@@ -73,7 +73,7 @@ function buildLocationZpl(params: {
   const safeCode = sanitizeZplText(params.code);
   const safeBranch = sanitizeZplText(params.branchName);
   const safePath = sanitizeZplText(params.breadcrumb);
-  const safeQr = sanitizeZplText(params.qr);
+  const safeQr = params.qr.replace(/[\^~\r\n]/g, '').trim();
   const safeEpc = params.epc ? params.epc.replace(/[^0-9A-Fa-f]/g, '').toUpperCase() : null;
 
   const lines = [
@@ -81,9 +81,9 @@ function buildLocationZpl(params: {
     '^CI28',
     '^PW640',
     '^LL340',
-    `^FO28,22^A0N,30,30^FH_^FD${safeName}^FS`,
-    `^FO28,60^A0N,22,22^FH_^FD${safeCode} · ${safeBranch}^FS`,
-    `^FO28,90^A0N,18,18^FH_^FD${safePath}^FS`,
+    `^FO28,22^A0N,30,30^FD${safeName}^FS`,
+    `^FO28,60^A0N,22,22^FD${safeCode} - ${safeBranch}^FS`,
+    `^FO28,90^A0N,18,18^FD${safePath}^FS`,
     `^FO28,128^BQN,2,5^FDQA,${safeQr}^FS`,
     `^FO196,144^A0N,20,20^FDQR: ${safeQr}^FS`,
   ];
@@ -110,7 +110,7 @@ const createBranchSchema = z.object({
     .max(24, 'Branch code must be 24 characters or fewer')
     .regex(/^[A-Za-z0-9_-]+$/, 'Branch code may only contain letters, numbers, hyphens, and underscores'),
   name: z.string().trim().min(2, 'Branch name is required').max(120),
-  timeZone: z.string().trim().min(2).max(60).optional().default('Asia/Dubai'),
+  timeZone: z.string().trim().min(2).max(60).optional(),
   custodianEmployeeId: z.string().uuid().nullable().optional(),
   auditFrequencyDays: z.number().int().min(1).max(365).nullable().optional(),
   createTag: z.boolean().optional().default(true),
@@ -175,7 +175,10 @@ const updateLevelsSchema = z.object({
 
 const importPreviewSchema = z.object({
   fileName: z.string().trim().min(1).max(200).default('locations_import.csv'),
-  csvText: z.string().min(1, 'Provide a CSV file with a header row and at least one location row'),
+  csvText: z
+    .string()
+    .min(1, 'Provide a CSV file with a header row and at least one location row')
+    .max(2_000_000, 'Location CSV is too large (max 2 MB per batch)'),
 });
 
 const importCommitSchema = importPreviewSchema.extend({
@@ -398,6 +401,13 @@ async function validateLocationImportCsv(
     if (!rawName || rawName.length < 2) {
       status = 'error';
       messages.push('Location name is required (at least 2 characters).');
+    } else if (rawName.length > 140) {
+      status = 'error';
+      messages.push('Location name must be 140 characters or fewer.');
+    }
+    if (rawNotes.length > 1000) {
+      status = 'error';
+      messages.push('Notes must be 1,000 characters or fewer.');
     }
 
     let resolvedType: LocationType = 'room';
@@ -409,12 +419,16 @@ async function validateLocationImportCsv(
     }
 
     const parentKey = rawParent.toUpperCase();
+    const existingParent = existingByCode.get(parentKey);
     if (!rawParent) {
       status = 'error';
       messages.push('Parent code is required (use an existing branch/floor code or an earlier CSV row).');
-    } else if (!existingByCode.has(parentKey) && !seenInCsv.has(parentKey)) {
+    } else if (!existingParent && !seenInCsv.has(parentKey)) {
       status = 'error';
       messages.push(`Parent code "${rawParent}" was not found (must exist in DB or appear earlier in CSV).`);
+    } else if (existingParent && !existingParent.isActive) {
+      status = 'error';
+      messages.push(`Parent location "${rawParent}" is inactive.`);
     }
 
     let auditFrequencyDays: number | null = null;
@@ -709,7 +723,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
       const qs = request.query as { branch?: string; includeInactive?: string };
       const filterBranch =
         qs.branch && qs.branch !== 'all' && isUuid(qs.branch) ? qs.branch : null;
-      const includeInactive = qs.includeInactive === 'true';
+      const includeInactive = qs.includeInactive === 'true' || qs.includeInactive === '1';
 
       const csvBody = await withTenantContext(
         {
@@ -764,15 +778,12 @@ export async function registerLocationRoutes(app: FastifyInstance) {
           for (const a of assetCountsRes.rows) directMap.set(a.location_id, a.cnt);
 
           const rolledUpMap = new Map<string, number>();
-          for (const r of rowsRes.rows) {
-            const prefix = `${r.path}.`;
-            let sum = directMap.get(r.id) ?? 0;
-            for (const other of rowsRes.rows) {
-              if (other.id !== r.id && other.path.startsWith(prefix)) {
-                sum += directMap.get(other.id) ?? 0;
-              }
+          for (const r of rowsRes.rows) rolledUpMap.set(r.id, directMap.get(r.id) ?? 0);
+          const byDepthDesc = [...rowsRes.rows].sort((a, b) => b.depth - a.depth);
+          for (const r of byDepthDesc) {
+            if (r.parent_id && rolledUpMap.has(r.parent_id)) {
+              rolledUpMap.set(r.parent_id, (rolledUpMap.get(r.parent_id) ?? 0) + (rolledUpMap.get(r.id) ?? 0));
             }
-            rolledUpMap.set(r.id, sum);
           }
 
           const lines = [
@@ -983,37 +994,58 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             const parent = lookupMap.get(row.parentCode.toUpperCase());
             if (!parent) continue;
 
+            const normalizedCode = row.code.trim().toUpperCase();
             const epc = row.createTag ? generateLocationEpc() : null;
-            const qr = row.createTag ? defaultLocationQr(row.code) : null;
+            const qr = row.createTag ? defaultLocationQr(normalizedCode) : null;
 
-            const ins = await client.query<{ id: string; depth: number }>(
-              `INSERT INTO app.locations (
-                 company_id, branch_id, parent_id, code, name, type,
-                 location_tag_epc, location_tag_qr, audit_frequency_days, notes,
-                 created_by, updated_by
-               ) VALUES ($1, $2, $3, $4, $5, $6::app.location_type, $7, $8, $9, $10, $11, $11)
-               RETURNING id, depth`,
-              [
-                auth.companyId,
-                parent.branchId,
-                parent.id,
-                row.code,
-                row.name,
-                row.type,
-                epc,
-                qr,
-                row.auditFrequencyDays,
-                row.notes,
-                auth.userId,
-              ],
-            );
+            await client.query(`SAVEPOINT loc_import_row`);
+            let inserted: { id: string; depth: number };
+            try {
+              const ins = await client.query<{ id: string; depth: number }>(
+                `INSERT INTO app.locations (
+                   company_id, branch_id, parent_id, code, name, type,
+                   location_tag_epc, location_tag_qr, audit_frequency_days, notes,
+                   created_by, updated_by
+                 ) VALUES ($1, $2, $3, $4, $5, $6::app.location_type, $7, $8, $9, $10, $11, $11)
+                 RETURNING id, depth`,
+                [
+                  auth.companyId,
+                  parent.branchId,
+                  parent.id,
+                  normalizedCode,
+                  row.name,
+                  row.type,
+                  epc,
+                  qr,
+                  row.auditFrequencyDays,
+                  row.notes,
+                  auth.userId,
+                ],
+              );
+              await client.query(`RELEASE SAVEPOINT loc_import_row`);
+              inserted = ins.rows[0];
+            } catch (rowErr: unknown) {
+              await client.query(`ROLLBACK TO SAVEPOINT loc_import_row`);
+              const pgErr = rowErr as { code?: string };
+              if (pgErr.code === '23505' || pgErr.code === '42501') {
+                if (skipErrors) continue;
+                return {
+                  failed: true as const,
+                  status: pgErr.code === '42501' ? 403 : 409,
+                  error:
+                    pgErr.code === '42501'
+                      ? `Location "${normalizedCode}" is outside your permitted branch scope.`
+                      : `Location code "${normalizedCode}" already exists in another branch.`,
+                };
+              }
+              throw rowErr;
+            }
 
-            const inserted = ins.rows[0];
             insertedIds.push(inserted.id);
-            lookupMap.set(row.code.toUpperCase(), {
+            lookupMap.set(normalizedCode, {
               id: inserted.id,
               branchId: parent.branchId,
-              code: row.code,
+              code: normalizedCode,
               depth: inserted.depth,
               isActive: true,
             });
@@ -1115,12 +1147,26 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             return { status: 410, error: 'Revert window has expired for this import batch.' };
           }
           const suppliedHash = sha256Hex(normalizeRevertKey(parsed.data.revertKey));
-          if (!batch.options.revertKeyHash || suppliedHash !== batch.options.revertKeyHash) {
+          const expectedBuf = batch.options.revertKeyHash ? Buffer.from(batch.options.revertKeyHash, 'hex') : null;
+          const suppliedBuf = Buffer.from(suppliedHash, 'hex');
+          if (!expectedBuf || expectedBuf.length !== suppliedBuf.length || !crypto.timingSafeEqual(expectedBuf, suppliedBuf)) {
             return { status: 403, error: 'Invalid Revert Key. Check the key issued when the import ran.' };
           }
 
           const ids = batch.options.insertedLocationIds ?? [];
           if (ids.length > 0) {
+            // Verify caller has scope over every location in this batch
+            const orderedRes = await client.query<{ id: string }>(
+              `SELECT id FROM app.locations WHERE id = ANY($1::uuid[]) ORDER BY depth DESC`,
+              [ids],
+            );
+            if (!auth.scopeAll && orderedRes.rows.length !== ids.length) {
+              return {
+                status: 403,
+                error: 'Cannot revert: this import batch contains locations outside your branch scope.',
+              };
+            }
+
             // Check if any assets or non-batch child locations now reference these locations
             const assetCheck = await client.query<{ cnt: number }>(
               `SELECT count(*)::int AS cnt FROM app.assets WHERE location_id = ANY($1::uuid[])`,
@@ -1133,13 +1179,34 @@ export async function registerLocationRoutes(app: FastifyInstance) {
               };
             }
 
-            // Delete deepest children first so parent_id FK RESTRICT is satisfied cleanly
-            const orderedRes = await client.query<{ id: string }>(
-              `SELECT id FROM app.locations WHERE id = ANY($1::uuid[]) ORDER BY depth DESC`,
+            const nonBatchChildCheck = await client.query<{ cnt: number }>(
+              `SELECT count(*)::int AS cnt
+                 FROM app.locations
+                WHERE parent_id = ANY($1::uuid[])
+                  AND NOT (id = ANY($1::uuid[]))`,
               [ids],
             );
-            for (const row of orderedRes.rows) {
-              await client.query(`DELETE FROM app.locations WHERE id = $1`, [row.id]);
+            if ((nonBatchChildCheck.rows[0]?.cnt ?? 0) > 0) {
+              return {
+                status: 409,
+                error: 'Cannot revert: additional sub-locations have been added under one or more imported locations.',
+              };
+            }
+
+            // Delete deepest children first so parent_id FK RESTRICT is satisfied cleanly
+            try {
+              for (const row of orderedRes.rows) {
+                await client.query(`DELETE FROM app.locations WHERE id = $1`, [row.id]);
+              }
+            } catch (delErr: unknown) {
+              const pgErr = delErr as { code?: string };
+              if (pgErr.code === '23503') {
+                return {
+                  status: 409,
+                  error: 'Cannot revert: one or more imported locations are referenced by audits, scans, or transfers.',
+                };
+              }
+              throw delErr;
             }
           }
 
@@ -1185,6 +1252,9 @@ export async function registerLocationRoutes(app: FastifyInstance) {
     { preHandler: [requireAuth, requirePermission('location.manage')] },
     async (request, reply) => {
       const auth = request.auth!;
+      if (!auth.scopeAll) {
+        return reply.status(403).send({ error: 'Only company-wide administrators can modify hierarchy level names.' });
+      }
       const parsed = updateLevelsSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid level names.' });
@@ -1246,6 +1316,9 @@ export async function registerLocationRoutes(app: FastifyInstance) {
     { preHandler: [requireAuth, requirePermission('location.manage')] },
     async (request, reply) => {
       const auth = request.auth!;
+      if (!auth.scopeAll) {
+        return reply.status(403).send({ error: 'You do not have scope permission to create a top-level branch.' });
+      }
       const parsed = createBranchSchema.safeParse(request.body);
       if (!parsed.success) {
         return reply.status(400).send({ error: parsed.error.issues[0]?.message ?? 'Invalid branch payload.' });
@@ -1264,12 +1337,16 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             scopePaths: auth.scopePaths,
           },
           async (client) => {
+            const effectiveTimeZone =
+              d.timeZone ??
+              (await client.query<{ tz: string }>(`SELECT time_zone AS tz FROM app.companies LIMIT 1`)).rows[0]?.tz ??
+              'UTC';
             const branchRes = await client.query<{ id: string; code: string; name: string }>(
               `INSERT INTO app.branches (
                  company_id, code, name, time_zone, is_active, created_by, updated_by
                ) VALUES ($1, $2, $3, $4, true, $5, $5)
                RETURNING id, code, name`,
-              [auth.companyId, branchCode, d.name, d.timeZone, auth.userId],
+              [auth.companyId, branchCode, d.name, effectiveTimeZone, auth.userId],
             );
             const branch = branchRes.rows[0];
 
@@ -1334,6 +1411,9 @@ export async function registerLocationRoutes(app: FastifyInstance) {
         const pgErr = err as { code?: string; constraint?: string };
         if (pgErr.code === '23505') {
           return reply.status(409).send({ error: `A branch or location with code "${branchCode}" already exists.` });
+        }
+        if (pgErr.code === '23503') {
+          return reply.status(400).send({ error: 'Selected custodian employee was not found.' });
         }
         if (pgErr.code === '42501') {
           return reply.status(403).send({ error: 'You do not have scope permission to create a top-level branch.' });
@@ -1450,6 +1530,12 @@ export async function registerLocationRoutes(app: FastifyInstance) {
         const pgErr = err as { code?: string; statusCode?: number; message?: string };
         if (pgErr.code === '23505') {
           return reply.status(409).send({ error: `Location code "${locCode}" already exists.` });
+        }
+        if (pgErr.code === '23503') {
+          return reply.status(400).send({ error: 'Selected custodian employee was not found.' });
+        }
+        if (pgErr.code === '42501') {
+          return reply.status(403).send({ error: 'Location is outside your permitted branch scope.' });
         }
         if (pgErr.statusCode) {
           return reply.status(pgErr.statusCode).send({ error: pgErr.message });
@@ -1597,6 +1683,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
                FROM app.scan_sessions s
                LEFT JOIN app.devices d ON d.id = s.device_id
               WHERE s.location_path <@ $1::ltree
+                AND s.status IN ('finished', 'submitted', 'approved')
               ORDER BY COALESCE(s.finished_at, s.started_at) DESC
               LIMIT 1`,
             [loc.path],
@@ -1641,30 +1728,35 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             [loc.path],
           );
 
-          // 6. Direct children with rolled-up subtree asset & tag stats
+          // 6. Direct children with O(N) bottom-up rolled-up subtree asset & tag stats
+          const subTotalMap = new Map<string, number>();
+          const subTaggedMap = new Map<string, number>();
+          const subAuditMap = new Map<string, Date | null>();
+          for (const d of descRes.rows) {
+            const st = statsByLocId.get(d.id);
+            subTotalMap.set(d.id, st?.total ?? 0);
+            subTaggedMap.set(d.id, st?.tagged ?? 0);
+            subAuditMap.set(d.id, d.last_audited_at);
+          }
+          const descByDepth = [...descRes.rows].sort((a, b) => b.depth - a.depth);
+          for (const d of descByDepth) {
+            if (d.parent_id && subTotalMap.has(d.parent_id)) {
+              subTotalMap.set(d.parent_id, (subTotalMap.get(d.parent_id) ?? 0) + (subTotalMap.get(d.id) ?? 0));
+              subTaggedMap.set(d.parent_id, (subTaggedMap.get(d.parent_id) ?? 0) + (subTaggedMap.get(d.id) ?? 0));
+              const childAudit = subAuditMap.get(d.id);
+              const parentAudit = subAuditMap.get(d.parent_id);
+              if (childAudit && (!parentAudit || childAudit > parentAudit)) {
+                subAuditMap.set(d.parent_id, childAudit);
+              }
+            }
+          }
           const directChildren = descRes.rows.filter(
             (r) => r.parent_id === loc.id && r.is_active,
           );
           const children = directChildren.map((child) => {
-            let childAssets = 0;
-            let childTagged = 0;
-            let latestChildAudit = child.last_audited_at;
-            const prefix = `${child.path}.`;
-            for (const d of descRes.rows) {
-              if (d.id === child.id || d.path.startsWith(prefix)) {
-                const st = statsByLocId.get(d.id);
-                if (st) {
-                  childAssets += st.total;
-                  childTagged += st.tagged;
-                }
-                if (
-                  d.last_audited_at &&
-                  (!latestChildAudit || d.last_audited_at > latestChildAudit)
-                ) {
-                  latestChildAudit = d.last_audited_at;
-                }
-              }
-            }
+            const childAssets = subTotalMap.get(child.id) ?? 0;
+            const childTagged = subTaggedMap.get(child.id) ?? 0;
+            const latestChildAudit = subAuditMap.get(child.id) ?? child.last_audited_at;
             const taggedPct =
               childAssets > 0 ? Math.round((childTagged / childAssets) * 100) : 0;
             return {
@@ -1682,6 +1774,14 @@ export async function registerLocationRoutes(app: FastifyInstance) {
               tagSummary: tagSummaryLabel(child.location_tag_epc, child.location_tag_qr),
             };
           });
+
+          const companyDefaults = (
+            await client.query<{ base_currency: string; time_zone: string }>(
+              `SELECT base_currency, time_zone FROM app.companies LIMIT 1`,
+            )
+          ).rows[0];
+          const companyCurrency = companyDefaults?.base_currency ?? 'AED';
+          const companyTimeZone = companyDefaults?.time_zone ?? 'UTC';
 
           const taggedPct =
             totalAssets > 0 ? Number(((taggedAssets / totalAssets) * 100).toFixed(1)) : 0;
@@ -1706,7 +1806,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             branchId: loc.branch_id,
             branchCode: loc.branch_code,
             branchName: loc.branch_name,
-            timeZone: loc.branch_tz ?? 'Asia/Dubai',
+            timeZone: loc.branch_tz ?? companyTimeZone,
             parentId: loc.parent_id,
             path: loc.path,
             depth: loc.depth,
@@ -1756,7 +1856,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
               lastAuditDevice: latestAudit?.device_name ?? null,
               missingCount: missingAssets,
               missingValue: canViewFinancial ? missingValue : null,
-              currency: 'AED',
+              currency: companyCurrency,
             },
             inProgressAudits: {
               liveScanningCount: activeScansRes.rows.length,
@@ -1847,6 +1947,9 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             );
             const cur = curRes.rows[0];
             if (!cur) return { status: 404 as const, error: 'Location not found.' };
+            if (cur.parent_id === null && !auth.scopeAll) {
+              return { status: 403 as const, error: 'Only company-wide administrators can edit a top-level branch.' };
+            }
             if (d.version !== undefined && d.version !== cur.version) {
               return { status: 409 as const, error: 'Location was modified by another user. Refresh and try again.' };
             }
@@ -1895,15 +1998,17 @@ export async function registerLocationRoutes(app: FastifyInstance) {
               ],
             );
 
-            // Keep branch name / timezone synced when editing a branch root
+            // Keep branch name / code / timezone synced when editing a branch root
             if (cur.parent_id === null) {
+              const nextBranchCode = nextCode.endsWith('-ROOT') ? nextCode.slice(0, -5) : nextCode;
               await client.query(
                 `UPDATE app.branches
                     SET name = $2,
+                        code = $5,
                         time_zone = COALESCE($3, time_zone),
                         updated_by = $4::uuid
                   WHERE location_root_id = $1`,
-                [cur.id, nextName, d.timeZone ?? null, auth.userId],
+                [cur.id, nextName, d.timeZone ?? null, auth.userId, nextBranchCode],
               );
             }
 
@@ -1936,6 +2041,12 @@ export async function registerLocationRoutes(app: FastifyInstance) {
         if (pgErr.code === '23505') {
           return reply.status(409).send({ error: 'Another location already uses that code or tag.' });
         }
+        if (pgErr.code === '23503') {
+          return reply.status(400).send({ error: 'Selected custodian employee was not found.' });
+        }
+        if (pgErr.code === '42501') {
+          return reply.status(403).send({ error: 'Location is outside your permitted branch scope.' });
+        }
         throw err;
       }
     },
@@ -1958,6 +2069,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
       const { targetParentId, confirmCode } = parsed.data;
       const ip = request.ip || null;
 
+      try {
       const result = await withTenantContext(
         {
           companyId: auth.companyId,
@@ -1983,6 +2095,9 @@ export async function registerLocationRoutes(app: FastifyInstance) {
           );
           const loc = locRes.rows[0];
           if (!loc) return { status: 404 as const, error: 'Location not found.' };
+          if (!loc.is_active) {
+            return { status: 409 as const, error: 'Inactive locations cannot be moved. Reactivate it first.' };
+          }
           if (loc.parent_id === null) {
             return { status: 400 as const, error: 'Top-level branches cannot be moved under another location.' };
           }
@@ -2007,7 +2122,8 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             `SELECT id, branch_id, path::text AS path, name, is_active,
                     (path <@ $2::ltree) AS is_descendant
                FROM app.locations
-              WHERE id = $1`,
+              WHERE id = $1
+              FOR UPDATE`,
             [targetParentId, loc.path],
           );
           const target = targetRes.rows[0];
@@ -2021,20 +2137,20 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             return { status: 400 as const, error: 'Cannot move a location into one of its own sub-locations.' };
           }
 
-          // Block ONLY if a handheld is actively scanning right now inside this subtree
+          // Block if a handheld scan session is actively scanning or paused inside this subtree
           const liveScanRes = await client.query<{ session_code: string; location_name: string }>(
             `SELECT s.session_code, l.name AS location_name
                FROM app.scan_sessions s
                JOIN app.locations l ON l.id = s.location_id
               WHERE s.location_path <@ $1::ltree
-                AND s.status = 'scanning'
+                AND s.status IN ('scanning', 'paused')
               LIMIT 1`,
             [loc.path],
           );
           if (liveScanRes.rows[0]) {
             return {
               status: 409 as const,
-              error: `Move blocked: handheld scan ${liveScanRes.rows[0].session_code} is actively scanning in ${liveScanRes.rows[0].location_name}. Wait until it is submitted.`,
+              error: `Move blocked: handheld scan ${liveScanRes.rows[0].session_code} is in progress in ${liveScanRes.rows[0].location_name}. Submit or finish it first.`,
             };
           }
 
@@ -2044,7 +2160,7 @@ export async function registerLocationRoutes(app: FastifyInstance) {
 
           const countsRes = await client.query<{ asset_count: number; loc_count: number }>(
             `SELECT
-               (SELECT count(*)::int FROM app.assets WHERE is_active = true AND location_path <@ $1::ltree) AS asset_count,
+               (SELECT count(*)::int FROM app.assets WHERE is_active = true AND status <> 'disposed' AND location_path <@ $1::ltree) AS asset_count,
                (SELECT count(*)::int - 1 FROM app.locations WHERE path <@ $1::ltree) AS loc_count`,
             [loc.path],
           );
@@ -2063,6 +2179,17 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             [loc.id],
           );
           const newPath = newPathRes.rows[0].path;
+
+          // Keep scan_sessions.location_path synced with moved subtree
+          await client.query(
+            `UPDATE app.scan_sessions s
+                SET location_path = l.path
+               FROM app.locations l
+              WHERE s.location_id = l.id
+                AND l.path <@ $1::ltree
+                AND s.location_path IS DISTINCT FROM l.path`,
+            [newPath],
+          );
 
           // Audit plans store location paths, so follow the move
           await client.query(
@@ -2128,6 +2255,16 @@ export async function registerLocationRoutes(app: FastifyInstance) {
         movedChildren: result.movedChildren,
         targetParentName: result.targetParentName,
       });
+      } catch (err: unknown) {
+        const pgErr = err as { code?: string };
+        if (pgErr.code === '23514') {
+          return reply.status(409).send({ error: 'Move rejected: invalid hierarchy or circular parent reference.' });
+        }
+        if (pgErr.code === '42501') {
+          return reply.status(403).send({ error: 'Target location is outside your permitted branch scope.' });
+        }
+        throw err;
+      }
     },
   );
 
@@ -2166,15 +2303,19 @@ export async function registerLocationRoutes(app: FastifyInstance) {
           );
           const loc = locRes.rows[0];
           if (!loc) return { status: 404 as const, error: 'Location not found.' };
+          if (loc.parent_id === null && !auth.scopeAll) {
+            return { status: 403 as const, error: 'Only company-wide administrators can deactivate a top-level branch.' };
+          }
           if (!loc.is_active) return { status: 409 as const, error: 'Location is already inactive.' };
 
-          const checkRes = await client.query<{ asset_cnt: number; child_cnt: number }>(
+          const checkRes = await client.query<{ asset_cnt: number; child_cnt: number; active_scan_cnt: number }>(
             `SELECT
-               (SELECT count(*)::int FROM app.assets WHERE is_active = true AND location_path <@ $1::ltree) AS asset_cnt,
-               (SELECT count(*)::int FROM app.locations WHERE id <> $2 AND is_active = true AND path <@ $1::ltree) AS child_cnt`,
+               (SELECT count(*)::int FROM app.assets WHERE is_active = true AND status <> 'disposed' AND location_path <@ $1::ltree) AS asset_cnt,
+               (SELECT count(*)::int FROM app.locations WHERE id <> $2 AND is_active = true AND path <@ $1::ltree) AS child_cnt,
+               (SELECT count(*)::int FROM app.scan_sessions WHERE location_path <@ $1::ltree AND status IN ('scanning', 'paused')) AS active_scan_cnt`,
             [loc.path, loc.id],
           );
-          const { asset_cnt, child_cnt } = checkRes.rows[0];
+          const { asset_cnt, child_cnt, active_scan_cnt } = checkRes.rows[0];
           if (asset_cnt > 0) {
             return {
               status: 409 as const,
@@ -2185,6 +2326,12 @@ export async function registerLocationRoutes(app: FastifyInstance) {
             return {
               status: 409 as const,
               error: `Cannot deactivate ${loc.name}: ${child_cnt} active child location(s) are still inside.`,
+            };
+          }
+          if (active_scan_cnt > 0) {
+            return {
+              status: 409 as const,
+              error: `Cannot deactivate ${loc.name}: an audit scan session is currently in progress inside this location.`,
             };
           }
 
@@ -2253,6 +2400,9 @@ export async function registerLocationRoutes(app: FastifyInstance) {
           );
           const loc = locRes.rows[0];
           if (!loc) return { status: 404 as const, error: 'Location not found.' };
+          if (loc.parent_id === null && !auth.scopeAll) {
+            return { status: 403 as const, error: 'Only company-wide administrators can reactivate a top-level branch.' };
+          }
           if (loc.is_active) return { status: 409 as const, error: 'Location is already active.' };
           if (loc.parent_id && loc.parent_active === false) {
             return { status: 409 as const, error: 'Reactivate the parent location first.' };

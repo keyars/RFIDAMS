@@ -215,8 +215,3 @@ export function formatDateShort(iso: string | null | undefined): string {
     year: 'numeric',
   }).format(d);
 }
-
-/**
- * Generates a deterministic 21x21 QR-like SVG path from any QR string
- * so every location's preview visually reflects its real QR value.
- */

@@ -99,7 +99,10 @@ export function LocationsPage() {
   const { locationId: routeParam } = useParams<{ locationId?: string }>();
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
-  const { selectedBranch, refreshBranches } = useBranch();
+  const { selectedBranch, branches, setBranchId, refreshBranches } = useBranch();
+  const canViewAll = branches.some((b) => b.id === 'all');
+  const canViewAssets = hasPermission('view_assets');
+  const canViewAudits = hasPermission('view_audits');
   const { enqueueJob } = useJobs();
 
   const [searchInput, setSearchInput] = useState('');
@@ -157,15 +160,29 @@ export function LocationsPage() {
 
   const treeSeqRef = useRef(0);
   const detailSeqRef = useRef(0);
+  const toastTimerRef = useRef<number | null>(null);
+  const selectedKeyRef = useRef(selectedKey);
+  selectedKeyRef.current = selectedKey;
+  const routeParamRef = useRef(routeParam);
+  routeParamRef.current = routeParam;
 
   const canManage =
     treeData?.canManage ??
     (hasPermission('manage_locations') || hasPermission('location.manage'));
 
   function showToast(msg: string) {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     setToast(msg);
-    window.setTimeout(() => setToast(null), 5000);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 5000);
   }
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Debounce tree search
   useEffect(() => {
@@ -182,17 +199,18 @@ export function LocationsPage() {
     }
   }, [routeParam]);
 
-  // Fetch live location tree
+  // Fetch live location tree (does NOT depend on routeParam so clicking nodes never re-fetches the full tree!)
   const loadTree = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, overrides?: { includeInactive?: boolean; preferredKey?: string }) => {
       const seq = ++treeSeqRef.current;
       setTreeLoading(true);
       setError(null);
       try {
+        const effectiveInactive = overrides?.includeInactive ?? includeInactive;
         const qs = new URLSearchParams();
         if (selectedBranch.id !== 'all') qs.set('branch', selectedBranch.id);
         if (debouncedQ) qs.set('q', debouncedQ);
-        if (includeInactive) qs.set('includeInactive', 'true');
+        if (effectiveInactive) qs.set('includeInactive', 'true');
 
         const res = await apiFetch(`/api/locations/tree?${qs.toString()}`, { signal });
         if (!res.ok) {
@@ -203,42 +221,38 @@ export function LocationsPage() {
         if (seq !== treeSeqRef.current) return;
         setTreeData(json);
 
-        // Pick default selection if none selected or if current selection is outside filtered tree
-        setSelectedKey((prev) => {
-          const wanted = routeParam || prev;
-          if (wanted) {
-            const match = findNodeAndAncestors(
-              json.tree,
-              (n) => n.id === wanted || n.code.toLowerCase() === wanted.toLowerCase(),
-            );
-            if (match) {
-              setExpandedIds((ex) => {
-                const next = new Set(ex);
-                for (const aid of match.ancestorIds) next.add(aid);
-                if (match.node.children.length > 0) next.add(match.node.id);
-                return next;
-              });
-              return match.node.code;
-            }
+        // Compute next selection & expanded ancestors cleanly (no nested setState inside updater)
+        const wanted = overrides?.preferredKey || selectedKeyRef.current || routeParamRef.current;
+        let nextCode = '';
+        const toExpand: string[] = [];
+
+        if (wanted) {
+          const match = findNodeAndAncestors(
+            json.tree,
+            (n) => n.id === wanted || n.code.toLowerCase() === wanted.toLowerCase(),
+          );
+          if (match) {
+            nextCode = match.node.code;
+            toExpand.push(...match.ancestorIds);
+            if (match.node.children.length > 0) toExpand.push(match.node.id);
           }
-          // Default to Floor 3 (DXB-TA-F03) if in tree, else first root
-          const floor3 = findNodeAndAncestors(json.tree, (n) => n.code === 'DXB-TA-F03');
-          if (floor3) {
-            setExpandedIds((ex) => {
-              const next = new Set(ex);
-              for (const aid of floor3.ancestorIds) next.add(aid);
-              next.add(floor3.node.id);
-              return next;
-            });
-            return floor3.node.code;
-          }
-          const first = json.tree[0];
-          if (first) {
-            setExpandedIds((ex) => new Set(ex).add(first.id));
-            return first.code;
-          }
-          return '';
-        });
+        }
+        if (!nextCode && json.tree[0]) {
+          nextCode = json.tree[0].code;
+          toExpand.push(json.tree[0].id);
+        }
+
+        if (toExpand.length > 0) {
+          setExpandedIds((ex) => {
+            const next = new Set(ex);
+            for (const id of toExpand) next.add(id);
+            return next;
+          });
+        }
+        setSelectedKey(nextCode);
+        if (nextCode && nextCode.toLowerCase() !== (routeParamRef.current ?? '').toLowerCase()) {
+          navigate(`/locations/${encodeURIComponent(nextCode)}`, { replace: true });
+        }
       } catch (err) {
         if (err instanceof SessionExpiredError) return;
         if ((err as DOMException)?.name === 'AbortError') return;
@@ -249,7 +263,7 @@ export function LocationsPage() {
         if (seq === treeSeqRef.current) setTreeLoading(false);
       }
     },
-    [selectedBranch.id, debouncedQ, includeInactive, routeParam],
+    [selectedBranch.id, debouncedQ, includeInactive, navigate],
   );
 
   useEffect(() => {
@@ -267,10 +281,17 @@ export function LocationsPage() {
       }
       const seq = ++detailSeqRef.current;
       setDetailLoading(true);
+      setError(null);
       try {
         const res = await apiFetch(`/api/locations/${encodeURIComponent(key)}`, { signal });
         if (!res.ok) {
-          if (res.status === 404) return;
+          if (res.status === 404) {
+            if (seq === detailSeqRef.current) {
+              setDetail(null);
+              setError('Location not found or outside your branch scope.');
+            }
+            return;
+          }
           const b = (await res.json().catch(() => ({}))) as { error?: string };
           throw new Error(b.error || 'Failed to load location details.');
         }
@@ -453,11 +474,21 @@ export function LocationsPage() {
     setModal('import');
   }
 
+  const draggedInvalidTargets = useMemo(() => {
+    const set = new Set<string>();
+    if (!draggedNodeId || !treeData) return set;
+    const match = findNodeAndAncestors(treeData.tree, (n) => n.id === draggedNodeId);
+    if (!match) return set;
+    for (const id of collectSubtreeIds(match.node)) set.add(id);
+    if (match.node.parentId) set.add(match.node.parentId);
+    return set;
+  }, [draggedNodeId, treeData]);
+
   // Drag-and-drop initiation on tree
   async function handleDropLocation(dragId: string, targetNode: LocationTreeItem) {
     setDraggedNodeId(null);
     setDragOverNodeId(null);
-    if (!canManage || dragId === targetNode.id || !treeData) return;
+    if (!canManage || !targetNode.isActive || dragId === targetNode.id || !treeData) return;
 
     const dragMatch = findNodeAndAncestors(treeData.tree, (n) => n.id === dragId);
     if (!dragMatch || dragMatch.node.isBranchRoot) return;
@@ -465,12 +496,16 @@ export function LocationsPage() {
     if (forbidden.has(targetNode.id) || targetNode.id === dragMatch.node.parentId) return;
 
     try {
-      const res = await apiFetch(`/api/locations/${dragId}`);
-      if (!res.ok) return;
+      const res = await apiFetch(`/api/locations/${encodeURIComponent(dragId)}`);
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || 'Could not load location details for move.');
+      }
       const srcDetail = (await res.json()) as LocationDetailResponse;
       openMoveModal(srcDetail, targetNode.id);
-    } catch {
-      // ignore transient error
+    } catch (err) {
+      if (err instanceof SessionExpiredError) return;
+      setError((err as Error).message || 'Could not start location move.');
     }
   }
 
@@ -586,15 +621,21 @@ export function LocationsPage() {
       });
       const body = (await res.json().catch(() => ({}))) as {
         error?: string;
-        branch?: { code: string; name: string; locationId: string };
+        branch?: { branchId?: string; code: string; name: string; locationId: string };
       };
       if (!res.ok) throw new Error(body.error || 'Failed to create branch.');
 
       setModal(null);
       await refreshBranches();
-      await loadTree();
       if (body.branch?.code) {
-        selectLocation(body.branch.code, body.branch.locationId);
+        selectedKeyRef.current = body.branch.code;
+        setSelectedKey(body.branch.code);
+        navigate(`/locations/${encodeURIComponent(body.branch.code)}`, { replace: true });
+      }
+      if (selectedBranch.id !== 'all') {
+        setBranchId(body.branch?.branchId ?? 'all');
+      } else {
+        await loadTree(undefined, { preferredKey: body.branch?.code });
       }
       showToast(`Created branch "${body.branch?.name}" in PostgreSQL.`);
     } catch (err) {
@@ -680,11 +721,17 @@ export function LocationsPage() {
 
       setModal(null);
       if (detail.isBranchRoot) await refreshBranches();
-      await loadTree();
       const nextCode = body.location?.code ?? detail.code;
-      setSelectedKey(nextCode);
-      navigate(`/locations/${encodeURIComponent(nextCode)}`, { replace: true });
-      await loadDetail(nextCode);
+      const codeChanged = nextCode.toLowerCase() !== detail.code.toLowerCase();
+      selectedKeyRef.current = nextCode;
+      if (codeChanged) {
+        setSelectedKey(nextCode);
+        navigate(`/locations/${encodeURIComponent(nextCode)}`, { replace: true });
+      }
+      await loadTree(undefined, { preferredKey: nextCode });
+      if (!codeChanged) {
+        await loadDetail(nextCode);
+      }
       showToast(`Saved changes to ${body.location?.name}.`);
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
@@ -694,9 +741,10 @@ export function LocationsPage() {
     }
   }
 
-  async function handleToggleActive(activate: boolean) {
+  async function handleToggleActive(activate: boolean, inModal = true) {
     if (!detail) return;
-    setModalError(null);
+    if (inModal) setModalError(null);
+    else setError(null);
     setMutating(true);
     try {
       const res = await apiFetch(
@@ -708,8 +756,12 @@ export function LocationsPage() {
 
       setModal(null);
       if (detail.isBranchRoot) await refreshBranches();
-      if (!activate) setIncludeInactive(true);
-      await loadTree();
+      if (!activate && !includeInactive) {
+        setIncludeInactive(true);
+        await loadTree(undefined, { includeInactive: true, preferredKey: detail.code });
+      } else {
+        await loadTree(undefined, { preferredKey: detail.code });
+      }
       await loadDetail(detail.code);
       showToast(
         activate
@@ -718,7 +770,9 @@ export function LocationsPage() {
       );
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
-      setModalError((err as Error).message);
+      const msg = (err as Error).message;
+      if (inModal) setModalError(msg);
+      else setError(msg);
     } finally {
       setMutating(false);
     }
@@ -753,8 +807,20 @@ export function LocationsPage() {
         detail: `${body.movedChildren ?? 0} sub-location(s) & ${(body.movedAssets ?? 0).toLocaleString('en-US')} asset(s) updated in PostgreSQL`,
       });
       setModal(null);
-      await loadTree();
-      await loadDetail(moveSource.code);
+      const movedCode = moveSource.code;
+      const movedId = moveSource.id;
+      const wasSelected = movedCode.toLowerCase() === selectedKeyRef.current.toLowerCase();
+      selectedKeyRef.current = movedCode;
+      if (!wasSelected) {
+        setSelectedKey(movedCode);
+        navigate(`/locations/${encodeURIComponent(movedCode)}`, { replace: true });
+      }
+      await loadTree(undefined, { preferredKey: movedCode });
+      if (wasSelected) {
+        await loadDetail(movedCode);
+      } else {
+        selectLocation(movedCode, movedId);
+      }
       showToast(
         `Moved ${moveSource.name} into ${body.targetParentName} (${(body.movedAssets ?? 0).toLocaleString('en-US')} asset paths updated).`,
       );
@@ -920,6 +986,7 @@ export function LocationsPage() {
 
   const lastAuditBadge = formatRelativeAudit(detail?.stats.lastAuditedAt);
   const qrValue = detail?.locationTag.qrPayload ?? detail?.locationTag.qr ?? (detail ? `LOC:${detail.code}` : 'LOC:NONE');
+  const qr = useMemo(() => qrSvg(qrValue), [qrValue]);
 
   return (
     <AppShell activeModule="locations">
@@ -931,7 +998,7 @@ export function LocationsPage() {
         hideSampleLabel
         actions={
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {canManage && (
+            {canManage && canViewAll && (
               <button
                 type="button"
                 onClick={openLevelsModal}
@@ -983,7 +1050,7 @@ export function LocationsPage() {
                 Import locations
               </button>
             )}
-            {canManage && (
+            {canManage && canViewAll && (
               <button
                 type="button"
                 onClick={openAddBranchModal}
@@ -1155,7 +1222,7 @@ export function LocationsPage() {
               </div>
             ) : flatVisibleNodes.length === 0 ? (
               <div style={{ padding: 16, fontSize: 13, color: 'var(--c-text-muted)', textAlign: 'center' }}>
-                No locations match &ldquo;{searchInput}&rdquo;.
+                {searchInput.trim() ? `No locations match "${searchInput.trim()}".` : 'No locations yet.'}
               </div>
             ) : (
               flatVisibleNodes.map((n) => {
@@ -1177,7 +1244,7 @@ export function LocationsPage() {
                       e.dataTransfer.setData('text/plain', n.id);
                     }}
                     onDragOver={(e) => {
-                      if (draggedNodeId && draggedNodeId !== n.id && n.isActive) {
+                      if (draggedNodeId && !draggedInvalidTargets.has(n.id) && n.isActive) {
                         e.preventDefault();
                         setDragOverNodeId(n.id);
                       }
@@ -1506,23 +1573,25 @@ export function LocationsPage() {
                         Move to…
                       </button>
                     )}
-                    <Link
-                      to={`/assets?departmentId=${encodeURIComponent(detail.id)}`}
-                      style={{
-                        height: 36,
-                        padding: '0 12px',
-                        border: '1px solid var(--c-border-input)',
-                        borderRadius: 'var(--r-md)',
-                        background: 'var(--c-card)',
-                        font: '600 13px var(--font-body)',
-                        color: 'var(--c-text)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        textDecoration: 'none',
-                      }}
-                    >
-                      View assets
-                    </Link>
+                    {canViewAssets && (
+                      <Link
+                        to={`/assets?departmentId=${encodeURIComponent(detail.id)}`}
+                        style={{
+                          height: 36,
+                          padding: '0 12px',
+                          border: '1px solid var(--c-border-input)',
+                          borderRadius: 'var(--r-md)',
+                          background: 'var(--c-card)',
+                          font: '600 13px var(--font-body)',
+                          color: 'var(--c-text)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          textDecoration: 'none',
+                        }}
+                      >
+                        View assets
+                      </Link>
+                    )}
                     {canManage && detail.isActive && (
                       <button
                         type="button"
@@ -1545,7 +1614,7 @@ export function LocationsPage() {
                       <button
                         type="button"
                         disabled={mutating}
-                        onClick={() => void handleToggleActive(true)}
+                        onClick={() => void handleToggleActive(true, false)}
                         style={{
                           height: 36,
                           padding: '0 12px',
@@ -1735,13 +1804,13 @@ export function LocationsPage() {
                       <svg
                         width="112"
                         height="112"
-                        viewBox={`-2 -2 ${qrSvg(qrValue).size + 4} ${qrSvg(qrValue).size + 4}`}
+                        viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`}
                         role="img"
                         aria-label={`QR code for location ${detail.code}`}
                         shapeRendering="crispEdges"
                       >
-                        <rect x="-2" y="-2" width={qrSvg(qrValue).size + 4} height={qrSvg(qrValue).size + 4} fill="#FFFFFF" />
-                        <path d={qrSvg(qrValue).path} fill="#0B1B3F" />
+                        <rect x="-2" y="-2" width={qr.size + 4} height={qr.size + 4} fill="#FFFFFF" />
+                        <path d={qr.path} fill="#0B1B3F" />
                       </svg>
                     </div>
                     <dl
@@ -1781,7 +1850,7 @@ export function LocationsPage() {
                         >
                           QR value
                         </dt>
-                        <dd className="mono" style={{ margin: 0, fontSize: 13 }}>
+                        <dd className="mono" style={{ margin: 0, fontSize: 13, overflowWrap: 'anywhere' }}>
                           {detail.locationTag.qrPayload ?? detail.locationTag.qr ?? 'Not assigned'}
                         </dd>
                       </div>
@@ -1808,6 +1877,8 @@ export function LocationsPage() {
                     )}
                     <button
                       type="button"
+                      disabled={!detail.locationTag.isActive}
+                      title={!detail.locationTag.isActive ? 'Create a location tag first to download ZPL' : undefined}
                       onClick={() => void handleDownloadTagZpl()}
                       style={{
                         flex: 1,
@@ -1817,7 +1888,8 @@ export function LocationsPage() {
                         background: 'var(--c-primary-tint-2)',
                         font: '600 13px var(--font-body)',
                         color: 'var(--c-primary-hover)',
-                        cursor: 'pointer',
+                        cursor: detail.locationTag.isActive ? 'pointer' : 'not-allowed',
+                        opacity: detail.locationTag.isActive ? 1 : 0.5,
                       }}
                     >
                       Download tag ZPL
@@ -1954,9 +2026,11 @@ export function LocationsPage() {
                         : `${detail.nextLevelName.toLowerCase()}s`}
                     </span>
                   </h3>
-                  <Link to="/audits/plans" style={{ fontSize: 13, fontWeight: 600 }}>
-                    Plan audits for these
-                  </Link>
+                  {canViewAudits && (
+                    <Link to="/audits/plans" style={{ fontSize: 13, fontWeight: 600 }}>
+                      Plan audits for these
+                    </Link>
+                  )}
                 </div>
 
                 {detail.children.length === 0 ? (
@@ -2618,6 +2692,9 @@ export function LocationsPage() {
                   <option value="14">Every 14 days</option>
                   <option value="30">Every 30 days</option>
                   <option value="90">Every 90 days</option>
+                  {formAuditFreq && !['7', '14', '30', '90'].includes(formAuditFreq) && (
+                    <option value={formAuditFreq}>Every {formAuditFreq} days (custom)</option>
+                  )}
                 </select>
               </label>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, gridColumn: '1 / -1' }}>
@@ -3179,7 +3256,10 @@ export function LocationsPage() {
                 <button
                   type="button"
                   disabled={mutating}
-                  onClick={() => setImportPreview(null)}
+                  onClick={() => {
+                    setImportPreview(null);
+                    setModalError(null);
+                  }}
                   style={{
                     height: 40,
                     padding: '0 14px',
@@ -3269,10 +3349,12 @@ export function LocationsPage() {
                     accept=".csv,text/csv"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
+                      e.currentTarget.value = '';
                       if (!file) return;
                       setImportFileName(file.name);
                       const reader = new FileReader();
                       reader.onload = () => setImportCsvText(String(reader.result ?? ''));
+                      reader.onerror = () => setModalError('Could not read the selected CSV file.');
                       reader.readAsText(file);
                     }}
                   />
