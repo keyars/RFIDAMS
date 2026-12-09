@@ -12,6 +12,7 @@ import { assetList } from './shared.js';
 import { has, loadDetail, logReport, publicFilters, requireReport, runForUser, snapshotOf, stillCovered, type ReportInfo, type ScopeSnapshot } from './service.js';
 import type { ListDef, ReportContext, ReportDef, Table } from './types.js';
 import { writeCsv, writePdf, writeXlsx, type ReportDocument } from './writers.js';
+import { loadCompanyPdfBranding } from '../lib/pdf-template.js';
 
 /**
  * Exports. app.exports is also the queue: small files are built during the request, larger ones are
@@ -252,8 +253,13 @@ export async function runExport(companyId: string, exportId: string): Promise<{ 
           await system((c) => c.query(`UPDATE app.exports SET progress_pct = LEAST(99, CASE WHEN COALESCE(row_count, 0) = 0 THEN 50 ELSE ($2::bigint * 100 / row_count) END)::smallint WHERE id = $1`, [exportId, seen]));
         },
       });
+      const branding = job.format === 'pdf' ? await loadCompanyPdfBranding(client) : null;
       const count =
-        job.format === 'csv' ? await writeCsv(target.path, doc) : job.format === 'xlsx' ? await writeXlsx(target.path, doc, job.include_chart) : await writePdf(target.path, doc, job.include_chart);
+        job.format === 'csv'
+          ? await writeCsv(target.path, doc)
+          : job.format === 'xlsx'
+            ? await writeXlsx(target.path, doc, job.include_chart)
+            : await writePdf(target.path, doc, job.include_chart, branding);
 
       const name = `${info.key.replace(/_/g, '-')}-${ctx.today}.${job.format}`;
       const stored = await registerGeneratedFile(client, { companyId, userId: auth.userId, key: target.key, name, mime: MIME[job.format] });

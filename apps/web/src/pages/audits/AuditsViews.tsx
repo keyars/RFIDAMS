@@ -171,7 +171,7 @@ export function SessionsView(props: ViewProps) {
                     <th style={thStyle}>Counts</th>
                     <th style={thStyle}>Status</th>
                     <th style={thStyle}>Counted by</th>
-                    <th style={thStyle}>Completed</th>
+                    <th style={thStyle}>Audited at</th>
                     <th style={thStyle} />
                   </tr>
                 </thead>

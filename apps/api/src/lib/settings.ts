@@ -128,6 +128,8 @@ export function view(c: CompanyRow) {
     company: {
       name: c.name, code: c.code, shortCode: c.short_code, address: c.address, taxNumber: c.tax_number, currency: c.base_currency, fiscalYearStartMonth: c.fiscal_year_start_month,
       timeZone: c.time_zone, dateFormat: c.date_format, language: c.default_language, hasLogo: Boolean(c.logo_file_id), primaryColour: String(s.branding?.primary_colour ?? '#1F5EFF'),
+      hasPdfTemplate: Boolean(s.branding?.pdf_template_file_id),
+      pdfTemplateName: typeof s.branding?.pdf_template_name === 'string' ? s.branding.pdf_template_name : null,
       version: sectionVersion(s, 'company'),
     },
     security: {
@@ -178,7 +180,7 @@ export function describeChange(before: unknown, after: unknown): string {
 export async function recordChange(client: PoolClient, who: { companyId: string; userId: string; ip?: string | null }, section: string, before: unknown, after: unknown, version: number) {
   const text = describeChange(before, after);
   if (!text) return false;
-  const stored = ({ 'company-details': 'company', 'company-logo': 'company', restore: 'data', retention: 'data' } as Record<string, string>)[section] ?? section.replace('-', '_');
+  const stored = ({ 'company-details': 'company', 'company-logo': 'company', 'company-pdf-template': 'company', restore: 'data', retention: 'data' } as Record<string, string>)[section] ?? section.replace('-', '_');
   await client.query(`INSERT INTO app.settings_history (company_id, section, before, after, changed_by, version) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6)`, [who.companyId, stored, JSON.stringify(before), JSON.stringify(after), who.userId, version]);
   await logActivity(client, who, { category: 'settings', module: 'settings', action: `settings.${section.replace('-', '_')}`, entityType: 'settings', summary: `Settings › ${section.replace('-', ' ')}: ${text}`, before, after });
   clearPolicyCache();

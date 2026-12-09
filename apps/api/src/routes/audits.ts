@@ -22,6 +22,7 @@ import {
 } from '../lib/audit-engine.js';
 import { noticeAuditRejected } from '../lib/event-notices.js';
 import { buildAuditResultPdf } from '../lib/audit-pdf.js';
+import { loadCompanyPdfBranding } from '../lib/pdf-template.js';
 import { readStoredFile } from '../lib/files.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1123,7 +1124,8 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           misplaced_count: number;
           unknown_count: number;
           counter: string | null;
-          completed_at: Date | null;
+          audited_at: Date | null;
+          synced_at: Date | null;
         }>(
           `SELECT s.id, s.session_code, s.status::text AS status, s.audit_task_id,
                   p.name AS plan_name,
@@ -1131,7 +1133,8 @@ export async function registerAuditRoutes(app: FastifyInstance) {
                   b.name AS branch_name,
                   s.expected_count, s.found_count, s.found_from_lost_count, s.missing_count, s.misplaced_count, s.unknown_count,
                   u.full_name AS counter,
-                  COALESCE(s.reviewed_at, s.submitted_at, s.finished_at, s.started_at) AS completed_at
+                  COALESCE(s.started_at, s.finished_at, s.created_at) AS audited_at,
+                  COALESCE(s.reviewed_at, s.submitted_at, s.finished_at) AS synced_at
              FROM app.scan_sessions s
              JOIN app.locations l ON l.id = s.location_id
              JOIN app.branches b ON b.id = l.branch_id
@@ -1139,7 +1142,7 @@ export async function registerAuditRoutes(app: FastifyInstance) {
              LEFT JOIN app.audit_tasks t ON t.id = s.audit_task_id
              LEFT JOIN app.audit_plans p ON p.id = t.plan_id
             WHERE ${where}
-            ORDER BY COALESCE(s.reviewed_at, s.submitted_at, s.finished_at, s.started_at) DESC, s.created_at DESC
+            ORDER BY COALESCE(s.started_at, s.finished_at, s.created_at) DESC, s.created_at DESC
             LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
           params,
         )
@@ -1165,7 +1168,8 @@ export async function registerAuditRoutes(app: FastifyInstance) {
           misplaced: r.misplaced_count,
           unknown: r.unknown_count,
           countedBy: r.counter ?? 'Handheld user',
-          completedAt: r.completed_at,
+          completedAt: r.audited_at,
+          syncedAt: r.synced_at,
         })),
       };
     });
@@ -1822,9 +1826,31 @@ export async function registerAuditRoutes(app: FastifyInstance) {
     const canFin = auth.permissions.includes('asset.view_financial');
     const format = (request.query as { format?: string }).format === 'pdf' ? 'pdf' : 'csv';
     const out = await withTenantContext(tenant(auth), async (client) => {
-      const s = (await client.query<{ session_code: string; location_label: string; status: string; expected_count: number; found_count: number; missing_count: number; misplaced_count: number; unknown_count: number; found_from_lost_count: number }>(
+      const s = (await client.query<{
+        session_code: string;
+        location_label: string;
+        status: string;
+        expected_count: number;
+        found_count: number;
+        missing_count: number;
+        misplaced_count: number;
+        unknown_count: number;
+        found_from_lost_count: number;
+        started_at: Date | null;
+        counter: string | null;
+        handheld: string | null;
+        plan_name: string | null;
+      }>(
         `SELECT s.session_code, s.status::text, s.expected_count, s.found_count, s.missing_count, s.misplaced_count, s.unknown_count,
-                s.found_from_lost_count, ${LOCATION_LABEL_SQL('l')} AS location_label FROM app.scan_sessions s JOIN app.locations l ON l.id = s.location_id WHERE s.id = $1`,
+                s.found_from_lost_count, s.started_at, u.full_name AS counter, d.name AS handheld, p.name AS plan_name,
+                ${LOCATION_LABEL_SQL('l')} AS location_label
+           FROM app.scan_sessions s
+           JOIN app.locations l ON l.id = s.location_id
+           LEFT JOIN app.users u ON u.id = s.started_by
+           LEFT JOIN app.devices d ON d.id = s.device_id
+           LEFT JOIN app.audit_tasks t ON t.id = s.audit_task_id
+           LEFT JOIN app.audit_plans p ON p.id = t.plan_id
+          WHERE s.id = $1`,
         [id],
       )).rows[0];
       if (!s) return null;
@@ -1850,16 +1876,23 @@ export async function registerAuditRoutes(app: FastifyInstance) {
         ),
       ];
       await logActivity(client, auth, request.ip || null, 'audit.exported', 'scan_session', id, `Exported audit result ${s.session_code} as ${format.toUpperCase()} (${rows.length} rows)`);
+      const branding = format === 'pdf' ? await loadCompanyPdfBranding(client) : null;
       const body =
         format === 'pdf'
           ? await buildAuditResultPdf(rows, {
-              companyName: auth.companyName,
+              companyName: branding?.companyName ?? auth.companyName,
               generatedBy: auth.fullName,
               code: s.session_code,
               location: s.location_label,
+              planName: s.plan_name,
+              countedBy: s.counter,
+              handheld: s.handheld,
+              auditedAt: s.started_at,
               status: s.status,
               counts: { expected: s.expected_count, found: s.found_count, missing: s.missing_count, misplaced: s.misplaced_count, unknown: s.unknown_count, foundFromLost: s.found_from_lost_count },
               includeFinancial: canFin,
+              primaryColour: branding?.primaryColour,
+              templateBuffer: branding?.templateBuffer ?? null,
             })
           : `\uFEFF${lines.join('\r\n')}\r\n`;
       return { body, fileName: `${s.session_code}-result.${format}` };

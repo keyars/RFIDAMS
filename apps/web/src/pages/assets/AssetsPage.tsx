@@ -51,7 +51,7 @@ const CONDITION_OPTIONS = ['New', 'Good', 'Fair', 'Poor', 'Damaged'];
 export function AssetsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = useAuth();
-  const { selectedBranch } = useBranch();
+  const { selectedBranch, branches } = useBranch();
   const { enqueueJob } = useJobs();
 
   const canCreate = hasPermission('edit_assets') || hasPermission('asset.create');
@@ -67,7 +67,9 @@ export function AssetsPage() {
 
   const [searchInput, setSearchInput] = useState(searchParams.get('q') ?? '');
   const [debouncedQ, setDebouncedQ] = useState(searchParams.get('q') ?? '');
+  const [branchFilter, setBranchFilter] = useState(searchParams.get('branchFilter') ?? '');
   const [categoryId, setCategoryId] = useState(searchParams.get('categoryId') ?? '');
+  const [subCategoryId, setSubCategoryId] = useState(searchParams.get('subCategoryId') ?? '');
   const [categoryIds, setCategoryIds] = useState<string[]>(() =>
     (searchParams.get('categoryIds') ?? '')
       .split(',')
@@ -183,9 +185,11 @@ export function AssetsPage() {
         qs.set('page', String(page));
         qs.set('pageSize', String(pageSize));
         qs.set('view', activeView);
-        if (selectedBranch.id !== 'all') qs.set('branch', selectedBranch.id);
+        const effectiveBranch = selectedBranch.id !== 'all' ? selectedBranch.id : branchFilter;
+        if (effectiveBranch) qs.set('branch', effectiveBranch);
         if (categoryId) qs.set('categoryId', categoryId);
         else if (categoryIds.length > 0) qs.set('categoryIds', categoryIds.join(','));
+        if (subCategoryId) qs.set('subCategoryId', subCategoryId);
         if (glAccountId) qs.set('glAccountId', glAccountId);
         if (warrantyDue) qs.set('warrantyDue', warrantyDue);
         if (missingAge) qs.set('missingAge', missingAge);
@@ -223,7 +227,9 @@ export function AssetsPage() {
       pageSize,
       activeView,
       selectedBranch.id,
+      branchFilter,
       categoryId,
+      subCategoryId,
       categoryIds,
       glAccountId,
       warrantyDue,
@@ -587,7 +593,9 @@ export function AssetsPage() {
   const hasAnyFilter =
     Boolean(
       searchInput ||
+        branchFilter ||
         categoryId ||
+        subCategoryId ||
         categoryIds.length > 0 ||
         glAccountId ||
         warrantyDue ||
@@ -613,7 +621,9 @@ export function AssetsPage() {
   function clearAllFilters() {
     setSearchInput('');
     setDebouncedQ('');
+    setBranchFilter('');
     setCategoryId('');
+    setSubCategoryId('');
     setCategoryIds([]);
     setCategoryGroupLabel('');
     setGlAccountId('');
@@ -978,17 +988,17 @@ export function AssetsPage() {
           border: '1px solid var(--c-border)',
         }}
       >
+        {/* Row 1: Dedicated Search Bar */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <input
             type="search"
             aria-label="Search assets"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search code, name, serial, or EPC…"
+            placeholder="Search by asset code, name, serial number, barcode, or RFID EPC…"
             style={{
-              flex: '1 1 220px',
-              minWidth: 190,
-              height: 36,
+              flex: '1 1 280px',
+              height: 38,
               padding: '0 12px',
               border: '1px solid var(--c-border-input)',
               borderRadius: 'var(--r-md)',
@@ -997,7 +1007,81 @@ export function AssetsPage() {
               background: 'var(--c-card)',
             }}
           />
+          {hasAnyFilter && (
+            <Button variant="secondary" onClick={clearAllFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
 
+        {/* Row 2: Organized Filter Dropdowns */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))',
+            gap: 8,
+            alignItems: 'center',
+          }}
+        >
+          {/* 1. Branches (when viewing All Branches) */}
+          {selectedBranch.id === 'all' && branches.filter((b) => b.id !== 'all').length > 0 && (
+            <select
+              aria-label="Filter by branch"
+              value={branchFilter}
+              onChange={(e) => {
+                setBranchFilter(e.target.value);
+                setDepartmentId('');
+                setPage(1);
+              }}
+              style={{ ...selectStyle(Boolean(branchFilter)), width: '100%' }}
+            >
+              <option value="">Branch: All</option>
+              {branches
+                .filter((b) => b.id !== 'all')
+                .map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+            </select>
+          )}
+
+          {/* 2. Departments / Locations */}
+          <select
+            aria-label="Filter by department or location"
+            value={departmentId}
+            onChange={(e) => {
+              setDepartmentId(e.target.value);
+              setPage(1);
+            }}
+            style={{ ...selectStyle(Boolean(departmentId)), width: '100%' }}
+          >
+            <option value="">Department / Location: All ({activeViewTotal.toLocaleString('en-US')})</option>
+            {explicitDepartments.length > 0 && (
+              <optgroup label="Departments">
+                {explicitDepartments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                    {selectedBranch.id === 'all' && !branchFilter ? ` · ${d.branchName}` : ''} (
+                    {d.count.toLocaleString('en-US')})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {subLocations.length > 0 && (
+              <optgroup label="Stores, Rooms & Zones">
+                {subLocations.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                    {selectedBranch.id === 'all' && !branchFilter ? ` · ${d.branchName}` : ''} (
+                    {d.count.toLocaleString('en-US')})
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+
+          {/* 3. Categories */}
           <select
             aria-label="Filter by category"
             value={categoryId || (selectedCategoryGroup ? '__group__' : '')}
@@ -1005,11 +1089,12 @@ export function AssetsPage() {
               const val = e.target.value;
               if (val === '__group__') return;
               setCategoryId(val);
+              setSubCategoryId('');
               setCategoryIds([]);
               setCategoryGroupLabel('');
               setPage(1);
             }}
-            style={selectStyle(Boolean(categoryId || selectedCategoryGroup))}
+            style={{ ...selectStyle(Boolean(categoryId || selectedCategoryGroup)), width: '100%' }}
           >
             <option value="">Category: All ({activeViewTotal.toLocaleString('en-US')})</option>
             {selectedCategoryGroup && (
@@ -1024,40 +1109,27 @@ export function AssetsPage() {
             ))}
           </select>
 
+          {/* 4. Sub-categories */}
           <select
-            aria-label="Filter by department"
-            value={departmentId}
+            aria-label="Filter by sub-category"
+            value={subCategoryId}
             onChange={(e) => {
-              setDepartmentId(e.target.value);
+              setSubCategoryId(e.target.value);
               setPage(1);
             }}
-            style={selectStyle(Boolean(departmentId))}
+            style={{ ...selectStyle(Boolean(subCategoryId)), width: '100%' }}
           >
-            <option value="">Department: All ({activeViewTotal.toLocaleString('en-US')})</option>
-            {explicitDepartments.length > 0 && (
-              <optgroup label="Departments">
-                {explicitDepartments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                    {selectedBranch.id === 'all' ? ` · ${d.branchName}` : ''} (
-                    {d.count.toLocaleString('en-US')})
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {subLocations.length > 0 && (
-              <optgroup label="Stores, Rooms & Zones">
-                {subLocations.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                    {selectedBranch.id === 'all' ? ` · ${d.branchName}` : ''} (
-                    {d.count.toLocaleString('en-US')})
-                  </option>
-                ))}
-              </optgroup>
-            )}
+            <option value="">Sub-category: All</option>
+            {(lookups?.subCategories ?? [])
+              .filter((sc) => !categoryId || sc.categoryId === categoryId)
+              .map((sc) => (
+                <option key={sc.id} value={sc.id}>
+                  {sc.name}
+                </option>
+              ))}
           </select>
 
+          {/* 5. Manufacturers */}
           <select
             aria-label="Filter by manufacturer"
             value={manufacturerId}
@@ -1065,7 +1137,7 @@ export function AssetsPage() {
               setManufacturerId(e.target.value);
               setPage(1);
             }}
-            style={selectStyle(Boolean(manufacturerId))}
+            style={{ ...selectStyle(Boolean(manufacturerId)), width: '100%' }}
           >
             <option value="">Manufacturer: All ({activeViewTotal.toLocaleString('en-US')})</option>
             {manufacturerFacets.map((m) => (
@@ -1075,6 +1147,7 @@ export function AssetsPage() {
             ))}
           </select>
 
+          {/* 6. Vendors */}
           <select
             aria-label="Filter by vendor"
             value={vendorId}
@@ -1082,7 +1155,7 @@ export function AssetsPage() {
               setVendorId(e.target.value);
               setPage(1);
             }}
-            style={selectStyle(Boolean(vendorId))}
+            style={{ ...selectStyle(Boolean(vendorId)), width: '100%' }}
           >
             <option value="">Vendor: All ({activeViewTotal.toLocaleString('en-US')})</option>
             {vendorFacets.map((v) => (
@@ -1092,6 +1165,7 @@ export function AssetsPage() {
             ))}
           </select>
 
+          {/* 7. Tag Status & 8. Status */}
           {activeView !== 'deleted' && (
             <>
               <select
@@ -1101,7 +1175,7 @@ export function AssetsPage() {
                   setTagState(e.target.value);
                   setPage(1);
                 }}
-                style={selectStyle(tagState !== 'all')}
+                style={{ ...selectStyle(tagState !== 'all'), width: '100%' }}
               >
                 <option value="all">Tag status: All ({activeViewTotal.toLocaleString('en-US')})</option>
                 {tagState !== 'all' &&
@@ -1125,7 +1199,7 @@ export function AssetsPage() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                style={selectStyle(statusFilter !== 'all')}
+                style={{ ...selectStyle(statusFilter !== 'all'), width: '100%' }}
               >
                 <option value="all">Status: All ({activeViewTotal.toLocaleString('en-US')})</option>
                 {statusFacets.map((s) => (
@@ -1135,12 +1209,6 @@ export function AssetsPage() {
                 ))}
               </select>
             </>
-          )}
-
-          {hasAnyFilter && (
-            <Button variant="secondary" onClick={clearAllFilters}>
-              Clear filters
-            </Button>
           )}
         </div>
 

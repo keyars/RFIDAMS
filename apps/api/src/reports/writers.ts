@@ -1,10 +1,12 @@
 import { createWriteStream } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { toCsvRow } from '../lib/csv.js';
+import { applyCompanyPdfTemplate, type CompanyPdfBranding } from '../lib/pdf-template.js';
 import type { Chart, Column, Kpi, Row, Table } from './types.js';
 
 /** Turns one report result into a CSV, Excel or PDF file. Rows arrive in batches, so size does not matter to memory. */
@@ -191,7 +193,7 @@ const LINE = '#E3E8F0';
 const MARGIN = 36;
 
 type Pdf = PDFKit.PDFDocument;
-const bottom = (pdf: Pdf) => pdf.page.height - MARGIN - 18;
+const bottom = (pdf: Pdf) => pdf.page.height - Math.max(MARGIN + 18, pdf.page.margins.bottom + 12);
 const width = (pdf: Pdf) => pdf.page.width - MARGIN * 2;
 const one = (pdf: Pdf, text: string, x: number, y: number, w: number, align: 'left' | 'right' | 'center' = 'left') =>
   pdf.text(text, x, y, { width: w, height: pdf.currentLineHeight(), ellipsis: true, lineBreak: false, align });
@@ -315,54 +317,87 @@ function tableWriter(pdf: Pdf, title: string, columns: Column[], currency: strin
   const sumWeight = weight.reduce((a, b) => a + b, 0);
   const widths = weight.map((w) => (w / sumWeight) * width(pdf));
   const ROW = 15;
-  const line = (values: string[], bold: boolean, fill?: string) => {
+  const line = (values: string[], bold: boolean, fill?: string, textColor = INK) => {
     const y = pdf.y;
     if (fill) pdf.rect(MARGIN, y - 2, width(pdf), ROW).fill(fill);
-    pdf.font(bold ? BOLD : FONT).fontSize(7.5).fillColor(INK);
+    pdf.font(bold ? BOLD : FONT).fontSize(7.5).fillColor(textColor);
     let x = MARGIN;
     values.forEach((v, i) => {
       one(pdf, v, x + 3, y + 1, widths[i] - 6, isNumeric(columns[i]) ? 'right' : 'left');
       x += widths[i];
     });
-    pdf.moveTo(MARGIN, y + ROW - 2).lineTo(MARGIN + width(pdf), y + ROW - 2).lineWidth(0.4).stroke(LINE);
+    pdf.moveTo(MARGIN, y + ROW - 2).lineTo(MARGIN + width(pdf), y + ROW - 2).lineWidth(0.35).stroke(LINE);
     pdf.y = y + ROW;
   };
-  const head = () => line(columns.map((c) => c.label), true, '#F7F9FC');
+  const head = () => line(columns.map((c) => c.label), true, '#0F172A', '#FFFFFF');
   room(pdf, 52);
   pdf.font(BOLD).fontSize(10).fillColor(INK).text(title, MARGIN, pdf.y + 4);
   pdf.y += 4;
   head();
+  let rowIdx = 0;
   return (row: Row, total = false) => {
     if (room(pdf, ROW)) head();
+    const bg = total ? '#EEF4FF' : rowIdx % 2 === 1 ? '#F8FAFC' : undefined;
+    rowIdx++;
     line(
       columns.map((c) => formatValue(row[c.key], c.type, currency)),
       total,
-      total ? '#F7F9FC' : undefined,
+      bg,
     );
   };
 }
 
-export async function writePdf(file: string, doc: ReportDocument, includeChart: boolean): Promise<number> {
-  const pdf = new PDFDocument({ size: 'A4', layout: 'landscape', margin: MARGIN, bufferPages: true, info: { Title: doc.title, Author: doc.generatedBy } });
-  const out = createWriteStream(file);
-  pdf.pipe(out);
+export async function writePdf(file: string, doc: ReportDocument, includeChart: boolean, branding?: CompanyPdfBranding | null): Promise<number> {
+  const hasTemplate = Boolean(branding?.templateBuffer);
+  const brand = branding?.primaryColour || '#1F5EFF';
+  const topMargin = hasTemplate ? 88 : MARGIN;
+  const bottomMargin = hasTemplate ? 58 : MARGIN;
 
-  pdf.font(BOLD).fontSize(16).fillColor(INK).text(doc.title, MARGIN, MARGIN);
-  pdf.font(FONT).fontSize(8.5).fillColor(MUTED).text([doc.company, ...doc.about].join('   ·   '));
-  pdf.y += 10;
+  const pdf = new PDFDocument({
+    size: 'A4',
+    layout: 'landscape',
+    margins: { top: topMargin, bottom: bottomMargin, left: MARGIN, right: MARGIN },
+    bufferPages: true,
+    info: { Title: doc.title, Author: doc.generatedBy },
+  });
+  const chunks: Buffer[] = [];
+  const collectDone = new Promise<Buffer>((resolve, reject) => {
+    pdf.on('data', (c: Buffer) => chunks.push(c));
+    pdf.on('end', () => resolve(Buffer.concat(chunks)));
+    pdf.on('error', reject);
+  });
+
+  if (!hasTemplate) {
+    pdf.save();
+    pdf.roundedRect(MARGIN, topMargin, width(pdf), 50, 8).fill('#0B1B3F');
+    pdf.rect(MARGIN, topMargin, 6, 50).fill(brand);
+    pdf.font(BOLD).fontSize(15).fillColor('#FFFFFF').text(doc.title, MARGIN + 16, topMargin + 10, { width: width(pdf) - 32, lineBreak: false });
+    pdf.font(FONT).fontSize(8.5).fillColor('#CBD5E1').text([doc.company, ...doc.about].join('   ·   '), MARGIN + 16, topMargin + 30, { width: width(pdf) - 32, ellipsis: true, lineBreak: false });
+    pdf.restore();
+    pdf.y = topMargin + 60;
+  } else {
+    pdf.font(BOLD).fontSize(15).fillColor(INK).text(doc.title, MARGIN, topMargin);
+    pdf.font(FONT).fontSize(8.5).fillColor(MUTED).text([doc.company, ...doc.about].join('   ·   '));
+    pdf.y += 10;
+  }
 
   if (doc.kpis.length > 0) {
     const w = (width(pdf) - (doc.kpis.length - 1) * 8) / doc.kpis.length;
     const y = pdf.y;
+    const KPI_COLORS = [brand, '#15803D', '#0369A1', '#B45309', '#6D28D9', '#B91C1C'];
     doc.kpis.forEach((k, i) => {
       const x = MARGIN + i * (w + 8);
-      pdf.roundedRect(x, y, w, 44, 6).lineWidth(0.8).stroke(LINE);
-      pdf.font(FONT).fontSize(7.5).fillColor(MUTED);
-      one(pdf, k.label, x + 8, y + 8, w - 16);
-      pdf.font(BOLD).fontSize(12).fillColor(INK);
+      const accent = KPI_COLORS[i % KPI_COLORS.length]!;
+      pdf.save();
+      pdf.roundedRect(x, y, w, 46, 6).fill('#F8FAFC').strokeColor(LINE).lineWidth(0.8).stroke();
+      pdf.rect(x, y, w, 3).fill(accent);
+      pdf.font(BOLD).fontSize(7).fillColor(MUTED);
+      one(pdf, k.label.toUpperCase(), x + 8, y + 9, w - 16);
+      pdf.font(BOLD).fontSize(13).fillColor(INK);
       one(pdf, formatValue(k.value, k.type, doc.currency), x + 8, y + 23, w - 16);
+      pdf.restore();
     });
-    pdf.y = y + 56;
+    pdf.y = y + 58;
   }
   for (const n of doc.notes) {
     pdf.font(FONT).fontSize(8).fillColor(MUTED).text(n, MARGIN, pdf.y, { width: width(pdf) });
@@ -384,7 +419,6 @@ export async function writePdf(file: string, doc: ReportDocument, includeChart: 
   if (doc.list) {
     const add = tableWriter(pdf, doc.list.title, doc.list.columns, doc.currency);
     let shown = 0;
-    // One row past the limit is enough to know there are more
     const read = await doc.list.read(async (rows) => {
       for (const r of rows) {
         if (shown < PDF_ROW_LIMIT) {
@@ -401,13 +435,17 @@ export async function writePdf(file: string, doc: ReportDocument, includeChart: 
   const pages = pdf.bufferedPageRange();
   for (let i = 0; i < pages.count; i++) {
     pdf.switchToPage(i);
-    // Writing inside the bottom margin would otherwise start a new page
     pdf.page.margins.bottom = 0;
+    const fy = hasTemplate ? pdf.page.height - 22 : pdf.page.height - 26;
     pdf.font(FONT).fontSize(7.5).fillColor(MUTED);
-    one(pdf, `Generated by ${doc.generatedBy} on ${doc.generatedAt}`, MARGIN, pdf.page.height - 28, 500);
-    one(pdf, `Page ${i + 1} of ${pages.count}`, pdf.page.width - MARGIN - 120, pdf.page.height - 28, 120, 'right');
+    if (!hasTemplate) {
+      one(pdf, `Generated by ${doc.generatedBy} on ${doc.generatedAt}`, MARGIN, fy, 500);
+    }
+    one(pdf, `Page ${i + 1} of ${pages.count}`, pdf.page.width - MARGIN - 120, fy, 120, 'right');
   }
   pdf.end();
-  await finished(out);
+  const rawBuf = await collectDone;
+  const finalBuf = branding?.templateBuffer ? await applyCompanyPdfTemplate(rawBuf, branding.templateBuffer) : rawBuf;
+  await writeFile(file, finalBuf);
   return count;
 }

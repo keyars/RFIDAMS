@@ -5,7 +5,8 @@ export { when } from '../users/usersApi';
 
 export interface CompanySettings {
   name: string; code: string; shortCode: string | null; address: string | null; taxNumber: string | null; currency: string; fiscalYearStartMonth: number;
-  timeZone: string; dateFormat: string; language: string; hasLogo: boolean; primaryColour: string; version: number;
+  timeZone: string; dateFormat: string; language: string; hasLogo: boolean; primaryColour: string;
+  hasPdfTemplate?: boolean; pdfTemplateName?: string | null; version: number;
 }
 export interface SecuritySettings {
   web: { mfa: 'required_all' | 'required_admins' | 'optional'; sessionIdleMinutes: number; passwordMinLength: number; lockoutAttempts: number; lockoutMinutes: number; mfaGraceDays: number; mfaWindowSteps: number; mfaLockoutAttempts: number; mfaLockoutMinutes: number; mfaRecoveryEnabled: boolean; mfaIssuer: string };

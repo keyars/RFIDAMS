@@ -722,6 +722,16 @@ export function AssetFormPage() {
             >
               Cancel
             </Link>
+            {!isEdit && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => void handleSave(true)}
+              >
+                {saving ? 'Saving…' : 'Save & add another'}
+              </Button>
+            )}
             <Button type="submit" variant="primary" disabled={saving}>
               {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Save asset'}
             </Button>

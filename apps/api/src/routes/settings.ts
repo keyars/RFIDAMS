@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -61,6 +61,23 @@ export async function registerSettingsRoutes(app: FastifyInstance) {
       return { name: v.company.name, currency: v.company.currency, dateFormat: v.company.dateFormat, timeZone: v.company.timeZone, primaryColour: v.company.primaryColour, hasLogo: v.company.hasLogo, language: v.company.language };
     }),
   );
+
+  app.get('/api/company/pdf-template', { preHandler: [requireAuth] }, async (request, reply) => {
+    const f = await run(request, async (client) => {
+      const c = await loadCompany(client);
+      const fileId = typeof c.settings?.branding?.pdf_template_file_id === 'string' ? c.settings.branding.pdf_template_file_id : null;
+      if (!fileId) return null;
+      return (await client.query<{ object_key: string; original_name: string }>(`SELECT object_key, original_name FROM app.files WHERE id = $1 LIMIT 1`, [fileId])).rows[0] ?? null;
+    });
+    if (!f) return reply.status(404).send({ error: 'No PDF template uploaded.' });
+    const data = await readFile(storedPath(f.object_key)).catch(() => null);
+    if (!data) return reply.status(404).send({ error: 'PDF template file not found.' });
+    return reply
+      .header('Content-Type', 'application/pdf')
+      .header('Content-Disposition', `inline; filename="${f.original_name.replace(/"/g, '')}"`)
+      .header('Cache-Control', 'no-store')
+      .send(data);
+  });
 
   app.get('/api/company/logo', { preHandler: [requireAuth] }, async (request, reply) => {
     const f = await run(request, async (client) =>
@@ -186,6 +203,56 @@ export async function registerSettingsRoutes(app: FastifyInstance) {
     run(request, async (client, auth) => {
       await client.query(`UPDATE app.companies SET logo_file_id = NULL`);
       await recordChange(client, who(auth, request), 'company-logo', { logo: 'picture' }, { logo: 'none' }, 0);
+      return { ok: true };
+    }),
+  );
+
+  // ---- Company PDF Report Template (Header & Footer letterhead PDF, up to 5 MB) ----
+  const PDF_TEMPLATE_MAX = 5 * 1024 * 1024;
+  app.post('/api/settings/pdf-template', manage, async (request, reply) => {
+    const auth = request.auth!;
+    const part = request.isMultipart() ? await request.file({ limits: { fileSize: PDF_TEMPLATE_MAX } }) : undefined;
+    if (!part) throw new AuditHttpError(400, 'Choose a PDF file to upload.');
+    const data = await part.toBuffer().catch(() => { throw new AuditHttpError(413, 'The PDF template can be at most 5 MB.'); });
+    const isPdf = data.length > 5 && data.subarray(0, 5).toString('ascii') === '%PDF-';
+    if (!isPdf) throw new AuditHttpError(415, 'Upload a valid PDF file (.pdf).');
+    const origName = (part.filename || 'company-template.pdf').replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 120);
+    await run(request, async (client) => {
+      const key = `${auth.companyId}/pdf-template-${randomUUID()}.pdf`;
+      await mkdir(path.dirname(storedPath(key)), { recursive: true });
+      await writeFile(storedPath(key), data);
+      const id = (
+        await client.query<{ id: string }>(
+          `INSERT INTO app.files (company_id, bucket, object_key, original_name, mime_type, size_bytes, sha256, uploaded_by, created_by)
+           VALUES ($1, 'templates', $2, $3, 'application/pdf', $4, $5, $6, $6) RETURNING id`,
+          [auth.companyId, key, origName, data.length, createHash('sha256').update(data).digest('hex'), auth.userId],
+        )
+      ).rows[0].id;
+      const c = await loadCompany(client);
+      const nextSettings = {
+        ...(c.settings ?? {}),
+        branding: {
+          ...(c.settings?.branding ?? {}),
+          pdf_template_file_id: id,
+          pdf_template_name: origName,
+        },
+      };
+      await client.query(`UPDATE app.companies SET settings = $1::jsonb`, [JSON.stringify(nextSettings)]);
+      await recordChange(client, who(auth, request), 'company-pdf-template', { pdfTemplate: c.settings?.branding?.pdf_template_name ?? 'none' }, { pdfTemplate: origName }, 0);
+    });
+    return reply.status(201).send({ ok: true, name: origName });
+  });
+
+  app.delete('/api/settings/pdf-template', manage, async (request) =>
+    run(request, async (client, auth) => {
+      const c = await loadCompany(client);
+      const prev = c.settings?.branding?.pdf_template_name ?? 'template';
+      const nextBranding = { ...(c.settings?.branding ?? {}) };
+      delete nextBranding.pdf_template_file_id;
+      delete nextBranding.pdf_template_name;
+      const nextSettings = { ...(c.settings ?? {}), branding: nextBranding };
+      await client.query(`UPDATE app.companies SET settings = $1::jsonb`, [JSON.stringify(nextSettings)]);
+      await recordChange(client, who(auth, request), 'company-pdf-template', { pdfTemplate: prev }, { pdfTemplate: 'none' }, 0);
       return { ok: true };
     }),
   );

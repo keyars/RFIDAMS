@@ -17,6 +17,9 @@ export function CompanySection({ all, tick, onSaved, onDirty }: { all: SettingsA
   const [logoMsg, setLogoMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [logoStamp, setLogoStamp] = useState(Date.now());
   const file = useRef<HTMLInputElement>(null);
+  const [tplMsg, setTplMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+  const [tplBusy, setTplBusy] = useState(false);
+  const tplFile = useRef<HTMLInputElement>(null);
   const can = all.can.manage;
   const colourOk = /^#[0-9A-Fa-f]{6}$/.test(draft.primaryColour);
 
@@ -38,6 +41,32 @@ export function CompanySection({ all, tick, onSaved, onDirty }: { all: SettingsA
     onSaved('Logo updated.');
   };
   const removeLogo = () => api('/api/settings/logo', 'DELETE').then(() => { setLogoStamp(Date.now()); setLogoMsg({ tone: 'success', text: 'Logo removed.' }); onSaved('Logo removed.'); }).catch((e: Error) => setLogoMsg({ tone: 'error', text: e.message }));
+
+  const uploadPdfTemplate = async (f: File | undefined) => {
+    if (!f) return;
+    setTplMsg(null);
+    setTplBusy(true);
+    try {
+      const body = new FormData();
+      body.append('file', f);
+      const res = await apiFetch('/api/settings/pdf-template', { method: 'POST', body });
+      if (!res.ok) {
+        setTplMsg({ tone: 'error', text: ((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Upload failed.' });
+        return;
+      }
+      setTplMsg({ tone: 'success', text: 'Company PDF template updated. All Audit & Report PDF exports will use this header & footer.' });
+      onSaved('Company PDF template updated.');
+    } finally {
+      setTplBusy(false);
+    }
+  };
+  const removePdfTemplate = () =>
+    api('/api/settings/pdf-template', 'DELETE')
+      .then(() => {
+        setTplMsg({ tone: 'success', text: 'Company PDF template removed.' });
+        onSaved('Company PDF template removed.');
+      })
+      .catch((e: Error) => setTplMsg({ tone: 'error', text: e.message }));
 
   return (
     <>
@@ -91,6 +120,78 @@ export function CompanySection({ all, tick, onSaved, onDirty }: { all: SettingsA
         </div>
         {logoMsg && <Notice tone={logoMsg.tone} onDismiss={() => setLogoMsg(null)}>{logoMsg.text}</Notice>}
         <p style={noteStyle}>SVG pictures are not accepted because they can carry scripts.</p>
+      </Card>
+
+      <Card
+        title="Report PDF Template (Header & Footer)"
+        help="Upload a 1-page company letterhead PDF containing your header and footer (A4, up to 5 MB). Every Audit and Report PDF export will automatically render on top of this template."
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 10,
+                background: all.company.hasPdfTemplate ? '#DCFCE7' : '#F1F5F9',
+                color: all.company.hasPdfTemplate ? '#14532D' : '#64748B',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 800,
+                fontSize: 12,
+              }}
+            >
+              PDF
+            </div>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
+                {all.company.hasPdfTemplate ? all.company.pdfTemplateName || 'Company PDF Template' : 'No PDF template uploaded'}
+              </div>
+              <div style={{ fontSize: 12, color: '#64748B' }}>
+                {all.company.hasPdfTemplate
+                  ? 'Active on all Audit & Report PDF exports'
+                  : 'Using built-in executive header & footer until a PDF template is uploaded'}
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {all.company.hasPdfTemplate && (
+              <a
+                href="/api/company/pdf-template"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ ...secondaryBtn, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+              >
+                Preview PDF
+              </a>
+            )}
+            {can && (
+              <>
+                <input
+                  ref={tplFile}
+                  type="file"
+                  accept="application/pdf"
+                  hidden
+                  onChange={(e) => {
+                    void uploadPdfTemplate(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+                <button type="button" style={secondaryBtn} disabled={tplBusy} onClick={() => tplFile.current?.click()}>
+                  {tplBusy ? 'Uploading…' : all.company.hasPdfTemplate ? 'Replace PDF template' : 'Upload PDF template'}
+                </button>
+                {all.company.hasPdfTemplate && (
+                  <button type="button" style={dangerOutlineBtn} disabled={tplBusy} onClick={() => void removePdfTemplate()}>
+                    Remove
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+        {tplMsg && <Notice tone={tplMsg.tone} onDismiss={() => setTplMsg(null)}>{tplMsg.text}</Notice>}
+        <p style={noteStyle}>Tip: Keep the middle content area of your template blank (top ~85pt for header, bottom ~55pt for footer) so report tables and charts sit cleanly between them.</p>
       </Card>
       <HistoryCard sections={['company']} tick={tick} />
     </>
