@@ -7,7 +7,7 @@ export type SignInReply = {
   token: string; expiresInSeconds: number; user: { name: string; role: string; permissions: string[] }; pinMustChange: boolean; settings: DeviceSettings;
 };
 export type Heartbeat = { status: string; reason?: string; wipe: boolean; settings?: DeviceSettings; update?: unknown; minVersionName?: string; mustUpdate?: boolean };
-export type UpdateOffer = { versionName?: string; sizeBytes?: number };
+export type UpdateOffer = { releaseId?: string; versionName?: string; versionCode?: number; sizeBytes?: number; sha256?: string; whatsNew?: string | null };
 
 type Ctx = { server: string; deviceId: string | null };
 
@@ -18,6 +18,8 @@ export const changePin = (c: Ctx, token: string, currentPin: string, newPin: str
 export const signOut = (c: Ctx, token: string) => handheldCall<unknown>('POST', 'sign-out', { ...c, token, body: {} });
 export const heartbeat = (c: Ctx, body: Record<string, unknown>) => handheldCall<Heartbeat>('POST', 'heartbeat', { ...c, body });
 export const wipeConfirm = (c: Ctx) => handheldCall<unknown>('POST', 'wipe/confirm', { ...c, body: {} });
+export const reportInstallResult = (c: Ctx, releaseId: string, ok: boolean, reason?: string) =>
+  handheldCall<{ ok: boolean }>('POST', `releases/${encodeURIComponent(releaseId)}/result`, { ...c, body: { ok, ...(reason ? { reason } : {}) } });
 
 export type BranchChoice = { id: string; code: string; name: string; tasksToday: number; taskLocations: number; assets: number };
 export const branches = (c: Ctx, token: string) => handheldCall<{ deviceBranchId: string | null; branches: BranchChoice[] }>('GET', 'branches', { ...c, token });

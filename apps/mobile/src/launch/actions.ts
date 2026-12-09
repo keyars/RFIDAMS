@@ -43,7 +43,13 @@ export async function refreshStatus(): Promise<{ blocked?: BlockedState; online:
     await useDevice.getState().update({
       lastContactAt: Date.now(),
       disabledReason: hb.status === 'active' ? null : hb.reason ?? null,
-      versionInfo: { minVersionName: hb.minVersionName ?? null, offerName: offer?.versionName ?? null, offerBytes: offer?.sizeBytes ?? null },
+      versionInfo: {
+        minVersionName: hb.minVersionName ?? null,
+        offerId: offer?.releaseId ?? null,
+        offerName: offer?.versionName ?? null,
+        offerBytes: offer?.sizeBytes ?? null,
+        offerSha256: offer?.sha256 ?? null,
+      },
     });
     if (hb.wipe) return { blocked: 'wipe', online: true };
     if (hb.status !== 'active' && hb.status !== d.status) await useDevice.getState().update({ status: hb.status });

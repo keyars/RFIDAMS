@@ -26,7 +26,7 @@ export type DeviceData = {
   /** Why an admin disabled this handheld, as the server reported it. */
   disabledReason: string | null;
   /** The newest allowed version and the offered release, from the last status report. */
-  versionInfo: { minVersionName: string | null; offerName: string | null; offerBytes: number | null } | null;
+  versionInfo: { minVersionName: string | null; offerId?: string | null; offerName: string | null; offerBytes: number | null; offerSha256?: string | null } | null;
 };
 
 const empty: DeviceData = {

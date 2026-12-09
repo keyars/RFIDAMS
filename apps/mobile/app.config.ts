@@ -1,7 +1,7 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 // Must be at or above the company's minimum allowed version (Devices > App releases).
-const VERSION = '2.4.3';
+const VERSION = '2.5.2';
 // Same scheme as src/device/version.ts (the config cannot import from src): 2.4.1 -> 20401
 const versionCodeOf = (v: string) => { const [a = 0, b = 0, c = 0] = v.split('.').map((n) => parseInt(n, 10) || 0); return a * 10000 + b * 100 + c; };
 

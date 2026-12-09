@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { heartbeat } from '../../api/handheld';
+import { heartbeat, type UpdateOffer } from '../../api/handheld';
+import { downloadAndInstallRelease } from '../../api/otaUpdater';
 import { useDevice } from '../../device/deviceStore';
 import { deviceFacts } from '../../device/identity';
 import { useOutbox } from '../../outbox/outbox';
@@ -25,6 +26,8 @@ export function MO04About() {
 
   const [facts, setFacts] = useState<{ serialNumber: string; model: string; appVersion: string; appVersionCode: number; osVersion: string } | null>(null);
   const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [downloadPct, setDownloadPct] = useState<number | null>(null);
 
   useEffect(() => {
     void deviceFacts().then(setFacts).catch(() => {});
@@ -47,17 +50,19 @@ export function MO04About() {
           settingsVersion: device.settings?.version ?? 1,
         },
       );
-      const upd = hb.update as { versionName?: string; sizeBytes?: number } | null | undefined;
+      const upd = hb.update as UpdateOffer | null | undefined;
       await device.update({
         lastContactAt: Date.now(),
         versionInfo: {
           minVersionName: hb.minVersionName ?? null,
+          offerId: upd?.releaseId ?? null,
           offerName: upd?.versionName ?? null,
           offerBytes: upd?.sizeBytes ?? null,
+          offerSha256: upd?.sha256 ?? null,
         },
       });
       if (upd?.versionName) {
-        Alert.alert('Update available', `Version ${upd.versionName} (${upd.sizeBytes ? formatBytes(upd.sizeBytes) : 'ready'}) is available from your administrator.`);
+        Alert.alert('Update available', `Version ${upd.versionName} (${upd.sizeBytes ? formatBytes(upd.sizeBytes) : 'ready'}) is available. Tap "Download & install" below to update.`);
       } else {
         Alert.alert('Up to date', `RFIDAMS Handheld ${f.appVersion} is up to date.`);
       }
@@ -69,6 +74,42 @@ export function MO04About() {
   }, [online, device, facts, pendingUploads]);
 
   const offer = device.versionInfo?.offerName;
+  const offerId = device.versionInfo?.offerId;
+
+  const onInstallUpdate = useCallback(async () => {
+    if (!online) { Alert.alert('You are offline', 'Connect to Wi-Fi to download the update.'); return; }
+    if (!device.server || !device.deviceId) return;
+    let releaseId = offerId;
+    let sha256 = device.versionInfo?.offerSha256 ?? null;
+    setInstalling(true);
+    setDownloadPct(0);
+    try {
+      if (!releaseId) {
+        const f = facts ?? (await deviceFacts());
+        const hb = await heartbeat(
+          { server: device.server, deviceId: device.deviceId },
+          { pendingUploads, appVersion: f.appVersion, appVersionCode: f.appVersionCode, osVersion: f.osVersion, network: 'wifi', settingsVersion: device.settings?.version ?? 1 },
+        );
+        const upd = hb.update as UpdateOffer | null | undefined;
+        releaseId = upd?.releaseId ?? null;
+        sha256 = upd?.sha256 ?? null;
+      }
+      if (!releaseId) {
+        Alert.alert('No update ready', 'Tap "Check for updates" to refresh.');
+        return;
+      }
+      await downloadAndInstallRelease(
+        { server: device.server, deviceId: device.deviceId },
+        { releaseId, sha256 },
+        (p) => { if (p.progress >= 0) setDownloadPct(p.progress); },
+      );
+    } catch (e) {
+      Alert.alert('Update could not start', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setInstalling(false);
+      setDownloadPct(null);
+    }
+  }, [online, device, offerId, facts, pendingUploads]);
 
   return (
     <ScreenFrame routeId="MO-04" frame="inner" title="About" sub={device.deviceName ?? 'RFIDAMS Handheld'}>
@@ -90,16 +131,26 @@ export function MO04About() {
             <Chip label={offer ? `Update ${offer}` : 'Up to date'} tone={offer ? 'primary' : 'success'} />
           </View>
           {offer ? (
-            <AppText size={13} color={c.primary}>
-              Release {offer}{device.versionInfo?.offerBytes ? ` (${formatBytes(device.versionInfo.offerBytes)})` : ''} is ready to install when no audit is running.
-            </AppText>
+            <>
+              <AppText size={13} color={c.primary}>
+                Release {offer}{device.versionInfo?.offerBytes ? ` (${formatBytes(device.versionInfo.offerBytes)})` : ''} is ready to install.
+              </AppText>
+              <Button
+                label={installing ? (downloadPct !== null ? `Downloading… ${downloadPct}%` : 'Preparing installer…') : `Download & install ${offer}`}
+                kind="primary"
+                onPress={() => { void onInstallUpdate(); }}
+                busy={installing}
+                disabled={!online || installing || checking}
+                tall={false}
+              />
+            </>
           ) : null}
           <Button
             label={checking ? 'Checking…' : 'Check for updates'}
             kind="secondary"
             onPress={() => { void onCheckUpdates(); }}
             busy={checking}
-            disabled={!online || checking}
+            disabled={!online || checking || installing}
             tall={false}
           />
         </Card>
