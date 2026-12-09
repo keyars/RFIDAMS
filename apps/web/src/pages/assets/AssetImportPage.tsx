@@ -147,8 +147,12 @@ export function AssetImportPage() {
 
   async function handleFileSelected(file: File | null) {
     if (!file) return;
-    const text = await file.text();
-    await runPreview(file.name, text, undefined, 2);
+    try {
+      const text = await file.text();
+      await runPreview(file.name, text, undefined, 2);
+    } catch (err) {
+      setError((err as Error).message || 'Could not read the selected CSV file.');
+    }
   }
 
   async function handleLoadSampleIntoWizard() {
@@ -241,10 +245,16 @@ export function AssetImportPage() {
         setRevertError(body.error || 'Could not revert import batch.');
         return;
       }
+      const revertedBatchId = revertTarget.id;
+      const revertedFileName = revertTarget.fileName;
       setRevertTarget(null);
       setRevertKeyInput('');
       setRevertReason('');
-      setToast(`Reverted import "${revertTarget.fileName}" — removed ${body.revertedCount ?? 0} imported asset(s).`);
+      if (committed?.batchId === revertedBatchId) {
+        setCommitted(null);
+        setStep(1);
+      }
+      setToast(`Reverted import "${revertedFileName}" — removed ${body.revertedCount ?? 0} imported asset(s).`);
       await loadBatches();
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
@@ -398,7 +408,10 @@ export function AssetImportPage() {
               type="file"
               accept=".csv,text/csv"
               disabled={busy}
-              onChange={(e) => void handleFileSelected(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                void handleFileSelected(e.target.files?.[0] ?? null);
+                e.currentTarget.value = '';
+              }}
               style={{ display: 'none' }}
             />
           </label>
@@ -689,7 +702,7 @@ export function AssetImportPage() {
                         {r.branchName ? `${r.branchName} › ${r.locationName}` : r.locationCode || '—'}
                       </td>
                       <td style={{ padding: '8px 12px', textAlign: 'right' }}>
-                        {r.cost !== null ? `AED ${r.cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
+                        {r.cost !== null ? `${preview.currency ?? 'AED'} ${r.cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}
                       </td>
                     </tr>
                   ))}
@@ -827,6 +840,10 @@ export function AssetImportPage() {
                 setCommitted(null);
                 setFileName('');
                 setCsvText('');
+                setHeaders([]);
+                setMapping({});
+                setError(null);
+                setToast(null);
               }}
             >
               Start another import

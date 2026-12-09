@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { printLabel, saveText } from '../../lib/labelPrint';
 import { Notice, inputStyle, labelStyle, primaryBtn, secondaryBtn } from '../audits/auditsUi';
@@ -20,8 +20,20 @@ export function AssetLabelCard({ assetId, assetCode }: { assetId: string; assetC
   const [typeId, setTypeId] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
-  const { data, error } = useLoad(() => api<LabelData>(`/api/assets/${assetId}/label${typeId ? `?tagTypeId=${typeId}` : ''}`), `asset-label-${assetId}-${typeId}`, 0);
-  const note = async (method: 'browser' | 'zpl') => { await api(`/api/assets/${assetId}/label/printed`, 'POST', { method, tagTypeId: typeId || undefined }).catch(() => undefined); };
+  const [cachedData, setCachedData] = useState<LabelData | null>(null);
+  const encodedId = encodeURIComponent(assetId);
+  const { data: liveData, error } = useLoad(
+    () => api<LabelData>(`/api/assets/${encodedId}/label${typeId ? `?tagTypeId=${encodeURIComponent(typeId)}` : ''}`),
+    `asset-label-${assetId}-${typeId}`,
+    0,
+  );
+  useEffect(() => {
+    if (liveData) setCachedData(liveData);
+  }, [liveData]);
+  const data = liveData ?? cachedData;
+  const note = async (method: 'browser' | 'zpl') => {
+    await api(`/api/assets/${encodedId}/label/printed`, 'POST', { method, tagTypeId: typeId || undefined }).catch(() => undefined);
+  };
 
   if (error) return <Notice tone="warning">{error}</Notice>;
   if (!data) return <span style={{ fontSize: 13, color: '#6B7A95' }}>Loading the label…</span>;
@@ -37,10 +49,13 @@ export function AssetLabelCard({ assetId, assetCode }: { assetId: string; assetC
   const doZpl = async () => {
     if (!l.zpl) return;
     setBusy('zpl'); setMsg(null);
-    saveText(`${assetCode}.zpl`, l.zpl);
-    await note('zpl');
-    setBusy(null);
-    setMsg({ tone: 'success', text: `${assetCode}.zpl was saved. Send it to a Zebra-type printer.` });
+    try {
+      saveText(`${assetCode}.zpl`, l.zpl);
+      await note('zpl');
+      setMsg({ tone: 'success', text: `${assetCode}.zpl was saved. Send it to a Zebra-type printer.` });
+    } finally {
+      setBusy(null);
+    }
   };
 
   return (

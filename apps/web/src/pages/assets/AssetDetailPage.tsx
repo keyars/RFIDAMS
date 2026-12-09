@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
@@ -221,15 +221,24 @@ export function AssetDetailPage() {
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
 
-  const canCreate = hasPermission('edit_assets') || hasPermission('asset.create');
-  const canUpdate = hasPermission('edit_assets') || hasPermission('asset.update');
-  const activeTab: DetailTab =
+  const canCreate = hasPermission('asset.create');
+  const canUpdate = hasPermission('asset.update');
+  const canPrintTags = hasPermission('tag.print');
+  const canReadOps = hasPermission('operation.read');
+  const requestedTab: DetailTab =
     tab === 'financial' || tab === 'tags' || tab === 'timeline' || tab === 'maintenance' ? tab : 'overview';
 
   const [asset, setAsset] = useState<AssetDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
+
+  const activeTab: DetailTab =
+    (requestedTab === 'financial' && asset && !asset.canViewFinancial) ||
+    (requestedTab === 'maintenance' && !canReadOps)
+      ? 'overview'
+      : requestedTab;
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteReason, setDeleteReason] = useState('');
@@ -249,28 +258,38 @@ export function AssetDetailPage() {
     void loadAsset();
   };
 
-  const loadAsset = useCallback(async () => {
+  const loadAsset = useCallback(async (signal?: AbortSignal) => {
     if (!id) return;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch(`/api/assets/${encodeURIComponent(id)}`);
+      const res = await apiFetch(`/api/assets/${encodeURIComponent(id)}`, { signal });
       if (!res.ok) {
         const b = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(b.error || 'Asset not found.');
       }
       const json = (await res.json()) as AssetDetailResponse;
-      setAsset(json);
+      if (seq === loadSeqRef.current) {
+        setAsset(json);
+      }
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
-      setError((err as Error).message);
+      if ((err as DOMException)?.name === 'AbortError') return;
+      if (seq === loadSeqRef.current) {
+        setError((err as Error).message);
+      }
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [id]);
 
   useEffect(() => {
-    void loadAsset();
+    const controller = new AbortController();
+    void loadAsset(controller.signal);
+    return () => controller.abort();
   }, [loadAsset]);
 
   async function handleSoftDelete() {
@@ -530,7 +549,9 @@ export function AssetDetailPage() {
                   <dd style={{ margin: 0 }}>{asset.locationName} ({asset.locationCode})</dd>
                   <dt style={{ color: 'var(--c-text-muted)' }}>Custodian</dt>
                   <dd style={{ margin: 0 }}>
-                    {asset.custodianName ? `${asset.custodianName} (${asset.custodianCode})` : 'Unassigned'}
+                    {asset.custodianName
+                      ? `${asset.custodianName}${asset.custodianCode ? ` (${asset.custodianCode})` : ''}`
+                      : 'Unassigned'}
                   </dd>
                   <dt style={{ color: 'var(--c-text-muted)' }}>Last audited</dt>
                   <dd style={{ margin: 0 }}>{formatShortDate(asset.lastAuditedAt)}</dd>
@@ -611,11 +632,11 @@ export function AssetDetailPage() {
                 <dd style={{ margin: 0 }}>{formatMoney(asset.salvageValue, asset.currency)}</dd>
                 <dt style={{ color: 'var(--c-text-muted)' }}>GL account</dt>
                 <dd style={{ margin: 0 }}>
-                  {asset.glCode ? `${asset.glCode} · ${asset.glName}` : '—'}
+                  {asset.glCode ? `${asset.glCode}${asset.glName ? ` · ${asset.glName}` : ''}` : '—'}
                 </dd>
                 <dt style={{ color: 'var(--c-text-muted)' }}>Cost centre</dt>
                 <dd style={{ margin: 0 }}>
-                  {asset.costCentreCode ? `${asset.costCentreCode} · ${asset.costCentreName}` : '—'}
+                  {asset.costCentreCode ? `${asset.costCentreCode}${asset.costCentreName ? ` · ${asset.costCentreName}` : ''}` : '—'}
                 </dd>
                 <dt style={{ color: 'var(--c-text-muted)' }}>Depreciation method</dt>
                 <dd style={{ margin: 0 }}>{asset.depreciationMethod ?? 'straight_line'}</dd>
@@ -647,9 +668,11 @@ export function AssetDetailPage() {
                 <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>
                   RFID Tags (Handheld-Bound Only)
                 </h2>
-                <Link to={`/tags/print?asset=${encodeURIComponent(asset.assetCode)}`} style={{ fontSize: 13, fontWeight: 600 }}>
-                  Make labels in bulk →
-                </Link>
+                {canPrintTags && (
+                  <Link to={`/tags/print?asset=${encodeURIComponent(asset.assetCode)}`} style={{ fontSize: 13, fontWeight: 600 }}>
+                    Make labels in bulk →
+                  </Link>
+                )}
               </div>
               <AssetLabelCard assetId={asset.id} assetCode={asset.assetCode} />
               <p style={{ margin: 0, fontSize: 13, color: 'var(--c-text-muted)' }}>
@@ -686,7 +709,7 @@ export function AssetDetailPage() {
             </section>
           )}
 
-          {activeTab === 'maintenance' && <AssetMaintenanceTab key={asset.id} asset={asset} tick={serviceTick} onOpen={setService} />}
+          {activeTab === 'maintenance' && canReadOps && <AssetMaintenanceTab key={asset.id} asset={asset} tick={serviceTick} onOpen={setService} />}
 
           {activeTab === 'timeline' && (
             <section

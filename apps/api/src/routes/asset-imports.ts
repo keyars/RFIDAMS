@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { generateRevertKey, normalizeRevertKey, parseCsv, toCsvRow } from '../lib/csv.js';
+import { takeNumber } from '../lib/numbering.js';
 import { assertNotLocked } from '../lib/operations-engine.js';
 import { AuditHttpError, findMoveFreeze } from '../lib/audit-engine.js';
 import { requireAuth, requirePermission, type AuthSessionContext } from '../middleware/auth.js';
@@ -123,14 +124,33 @@ interface ValidatedImportRow {
   existingAssetId: string | null;
 }
 
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX = /^[=+\-@\t\r]+/;
 
 function sanitizeFormulaCell(raw: string): { value: string; warned: boolean } {
   const trimmed = raw.trim();
   if (FORMULA_PREFIX.test(trimmed)) {
-    return { value: trimmed.replace(FORMULA_PREFIX, '').trim() || trimmed, warned: true };
+    return { value: trimmed.replace(FORMULA_PREFIX, '').trim(), warned: true };
   }
   return { value: trimmed, warned: false };
+}
+
+async function importCodeExistsCompanyWide(client: PoolClient, code: string): Promise<boolean> {
+  const prev = (await client.query<{ v: string }>(`SELECT current_setting('app.scope_all', true) AS v`)).rows[0]?.v ?? 'false';
+  await client.query(`SELECT set_config('app.scope_all', 'true', true)`);
+  try {
+    const res = await client.query(`SELECT 1 FROM app.assets WHERE asset_code = $1 LIMIT 1`, [code]);
+    return (res.rowCount ?? 0) > 0;
+  } finally {
+    await client.query(`SELECT set_config('app.scope_all', $1, true)`, [prev]);
+  }
+}
+
+async function generateImportAssetCode(client: PoolClient, branchId: string): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const code = await takeNumber(client, 'asset', 'AST-', branchId);
+    if (!(await importCodeExistsCompanyWide(client, code))) return code;
+  }
+  throw new Error('Could not find a free asset ID. Check the numbering rule in Settings.');
 }
 
 function parseFlexibleNumber(raw: string): { value: number | null; warned: boolean; invalid: boolean } {
@@ -280,7 +300,9 @@ async function validateCsvAgainstDb(
   const existingBySerial = new Map<string, string>();
   if (candidateCodes.size > 0) {
     const res = await client.query<{ id: string; asset_code: string }>(
-      `SELECT id, asset_code FROM app.assets WHERE asset_code = ANY($1::text[])`,
+      `SELECT id, asset_code
+         FROM app.assets
+        WHERE is_active = true AND status <> 'disposed' AND asset_code = ANY($1::text[])`,
       [Array.from(candidateCodes)],
     );
     for (const r of res.rows) existingByCode.set(r.asset_code.toUpperCase(), r.id);
@@ -701,14 +723,20 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
       }
 
       const { fileName, csvText, mapping, options } = parsed.data;
-      const result = await withTenantContext(
+      const { result, currency } = await withTenantContext(
         {
           companyId: auth.companyId,
           userId: auth.userId,
           scopeAll: auth.scopeAll,
           scopePaths: auth.scopePaths,
         },
-        async (client) => validateCsvAgainstDb(client, auth, csvText, mapping, options),
+        async (client) => {
+          const [res, curRes] = await Promise.all([
+            validateCsvAgainstDb(client, auth, csvText, mapping, options),
+            client.query<{ c: string }>(`SELECT base_currency AS c FROM app.companies LIMIT 1`),
+          ]);
+          return { result: res, currency: curRes.rows[0]?.c ?? 'AED' };
+        },
       );
 
       if (result.empty) {
@@ -716,9 +744,15 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
           error: 'The CSV file contains no data rows. Download the sample template and add at least one asset row.',
         });
       }
+      if (result.totalRows > 10_000) {
+        return reply.status(400).send({
+          error: `Import files are limited to 10,000 rows per batch (this file has ${result.totalRows.toLocaleString('en-US')}). Split it into smaller batches.`,
+        });
+      }
 
       return reply.send({
         fileName,
+        currency,
         headers: result.headers,
         mapping: result.mapping,
         totalRows: result.totalRows,
@@ -747,8 +781,10 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
       }
 
       const { fileName, csvText, mapping, options, revertWindowMinutes } = parsed.data;
+      const canViewFinancial = auth.permissions.includes('asset.view_financial');
       const ip = request.ip || null;
 
+      try {
       const committed = await withTenantContext(
         {
           companyId: auth.companyId,
@@ -764,6 +800,12 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
               error: check.empty
                 ? 'CSV file has no data rows.'
                 : 'Cannot commit import while error rows exist and "Skip rows with errors" is turned off.',
+            };
+          }
+          if (check.totalRows > 10_000) {
+            return {
+              failed: true as const,
+              error: `Import files are limited to 10,000 rows per batch (this file has ${check.totalRows.toLocaleString('en-US')}).`,
             };
           }
 
@@ -837,13 +879,8 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
           );
           const batchId = batchRes.rows[0].id;
 
-          // Compute sequential starting code once for auto-generated codes
-          const maxCodeRes = await client.query<{ max_num: string | null }>(
-            `SELECT max(substring(asset_code FROM '^AST-([0-9]+)$')::bigint)::text AS max_num
-               FROM app.assets
-              WHERE asset_code ~ '^AST-[0-9]+$'`,
-          );
-          let nextAutoCode = (maxCodeRes.rows[0]?.max_num ? Number(maxCodeRes.rows[0].max_num) : 100000) + 1;
+          const companyBaseCurrency =
+            (await client.query<{ c: string }>(`SELECT base_currency AS c FROM app.companies LIMIT 1`)).rows[0]?.c ?? 'AED';
 
           let importedCount = 0;
           let updatedCount = 0;
@@ -852,6 +889,7 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
           for (const row of check.allRows) {
             if (row.status === 'error') continue;
             if (!row.categoryId || !row.branchId || !row.locationId || !row.locationPath) continue;
+            const effectiveCost = canViewFinancial ? row.cost : null;
 
             if (row.existingAssetId && options.updateExisting) {
               await client.query(
@@ -866,12 +904,13 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
                         model_id = COALESCE($9, model_id),
                         vendor_id = COALESCE($10, vendor_id),
                         cost = COALESCE($11, cost),
+                        book_value = CASE WHEN $11 IS NOT NULL AND (book_value IS NULL OR book_value = cost) THEN $11 ELSE book_value END,
                         purchase_date = COALESCE($12::date, purchase_date),
                         warranty_end = COALESCE($13::date, warranty_end),
                         condition = COALESCE($14, condition),
                         description = COALESCE($15, description),
                         updated_by = $16
-                  WHERE id = $1`,
+                  WHERE id = $1 AND is_active = true AND status <> 'disposed'`,
                 [
                   row.existingAssetId,
                   row.name,
@@ -883,7 +922,7 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
                   row.manufacturerId,
                   row.modelId,
                   row.vendorId,
-                  row.cost,
+                  effectiveCost,
                   row.purchaseDate,
                   row.warrantyEnd,
                   row.condition,
@@ -891,9 +930,20 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
                   auth.userId,
                 ],
               );
+              await client.query(
+                `INSERT INTO app.asset_history (
+                   company_id, asset_id, event_type, payload, actor_user_id
+                 ) VALUES ($1, $2, 'updated', $3::jsonb, $4)`,
+                [
+                  auth.companyId,
+                  row.existingAssetId,
+                  JSON.stringify({ summary: `Updated by import (${fileName})`, batchId }),
+                  auth.userId,
+                ],
+              );
               updatedCount++;
             } else {
-              const code = row.assetCode || `AST-${String(nextAutoCode++).padStart(6, '0')}`;
+              const code = row.assetCode || (await generateImportAssetCode(client, row.branchId));
               const insRes = await client.query<{ id: string }>(
                 `INSERT INTO app.assets (
                    company_id, asset_code, name, description,
@@ -907,7 +957,7 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
                    $5, $6, $7, $8, $9,
                    $10, $11, $12::ltree,
                    'in_use', $13, 'not_tagged', $2, $2,
-                   $14, $15::date, $16, $16, 'AED',
+                   $14, $15::date, $16, $16, $20,
                    $17::date, $18, true, $19, $19
                  ) RETURNING id`,
                 [
@@ -926,10 +976,11 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
                   row.condition,
                   row.vendorId,
                   row.purchaseDate,
-                  row.cost,
+                  effectiveCost,
                   row.warrantyEnd,
                   batchId,
                   auth.userId,
+                  companyBaseCurrency,
                 ],
               );
               const newId = insRes.rows[0].id;
@@ -1001,6 +1052,13 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
         return reply.status(400).send({ error: committed.error });
       }
       return reply.status(201).send(committed);
+      } catch (err: unknown) {
+        const pgErr = err as { code?: string; message?: string };
+        if (pgErr.code === '23505') {
+          return reply.status(409).send({ error: 'Duplicate asset code conflict during import. Re-run preview and try again.' });
+        }
+        throw err;
+      }
     },
   );
 
@@ -1041,8 +1099,10 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
              FROM app.import_batches ib
              LEFT JOIN app.users u ON u.id = ib.created_by
              WHERE ib.kind = 'assets'
+               ${auth.scopeAll ? '' : 'AND ib.created_by = $1'}
              ORDER BY ib.created_at DESC
              LIMIT 20`,
+            auth.scopeAll ? [] : [auth.userId],
           );
 
           const nowMs = Date.now();
@@ -1113,6 +1173,7 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
           const res = await client.query<{
             id: string;
             status: string;
+            created_by: string | null;
             options: {
               fileName?: string;
               revertKeyHash?: string;
@@ -1120,7 +1181,7 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
               revertedAt?: string;
             };
           }>(
-            `SELECT id, status::text, options
+            `SELECT id, status::text, created_by, options
                FROM app.import_batches
               WHERE id = $1 AND kind = 'assets'
               FOR UPDATE`,
@@ -1128,6 +1189,9 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
           );
           const batch = res.rows[0];
           if (!batch) return { kind: 'not_found' as const };
+          if (!auth.scopeAll && batch.created_by !== auth.userId) {
+            return { kind: 'forbidden' as const };
+          }
 
           const opts = batch.options ?? {};
           if (opts.revertedAt || batch.status === 'cancelled') {
@@ -1152,18 +1216,45 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
             return { kind: 'bad_key' as const };
           }
 
-          // Guard: do not revert if any imported asset has already been tagged or audited on a handheld
-          const touchedRes = await client.query<{ cnt: string }>(
-            `SELECT count(*)::text AS cnt
-               FROM app.assets
-              WHERE import_batch_id = $1
-                AND is_active = true
-                AND (tag_state <> 'not_tagged' OR last_audited_at IS NOT NULL)`,
+          // Guard: verify all active assets in batch are within caller's scope & none are tagged/audited or locked
+          const scopedAssetsRes = await client.query<{ id: string }>(
+            `SELECT id FROM app.assets WHERE import_batch_id = $1 AND is_active = true`,
             [batchId],
           );
-          const touchedCount = Number(touchedRes.rows[0].cnt);
+          const scopedIds = scopedAssetsRes.rows.map((r) => r.id);
+
+          const prevScope = (await client.query<{ v: string }>(`SELECT current_setting('app.scope_all', true) AS v`)).rows[0]?.v ?? 'false';
+          await client.query(`SELECT set_config('app.scope_all', 'true', true)`);
+          let totalActiveInBatch = 0;
+          let touchedCount = 0;
+          try {
+            const checkRes = await client.query<{ total: string; touched: string }>(
+              `SELECT
+                 count(*)::text AS total,
+                 count(*) FILTER (WHERE tag_state <> 'not_tagged' OR last_audited_at IS NOT NULL)::text AS touched
+               FROM app.assets
+              WHERE import_batch_id = $1 AND is_active = true`,
+              [batchId],
+            );
+            totalActiveInBatch = Number(checkRes.rows[0]?.total ?? 0);
+            touchedCount = Number(checkRes.rows[0]?.touched ?? 0);
+          } finally {
+            await client.query(`SELECT set_config('app.scope_all', $1, true)`, [prevScope]);
+          }
+
+          if (!auth.scopeAll && totalActiveInBatch > scopedIds.length) {
+            return { kind: 'forbidden' as const };
+          }
           if (touchedCount > 0) {
             return { kind: 'already_tagged' as const, touchedCount };
+          }
+          if (scopedIds.length > 0) {
+            try {
+              await assertNotLocked(client, scopedIds, ['transfer', 'checkout', 'service', 'disposal'], 'revert this import batch');
+            } catch (e) {
+              if (e instanceof AuditHttpError) return { kind: 'locked' as const, message: e.message };
+              throw e;
+            }
           }
 
           // Soft-revert all imported assets & release their codes so fixed CSV can be re-imported
@@ -1218,6 +1309,12 @@ export async function registerAssetImportRoutes(app: FastifyInstance) {
 
       if (result.kind === 'not_found') {
         return reply.status(404).send({ error: 'Import batch not found.' });
+      }
+      if (result.kind === 'forbidden') {
+        return reply.status(403).send({ error: 'You do not have permission to revert this import batch.' });
+      }
+      if (result.kind === 'locked') {
+        return reply.status(409).send({ error: result.message });
       }
       if (result.kind === 'already_reverted') {
         return reply.status(409).send({ error: 'This import batch has already been reverted.' });

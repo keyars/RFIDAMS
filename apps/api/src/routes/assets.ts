@@ -12,6 +12,7 @@ import { toCsvRow } from '../lib/csv.js';
 import { ageSql, parseAgeKey } from '../lib/missing-engine.js';
 import { assertNotLocked, managedStatusError } from '../lib/operations-engine.js';
 import { findMoveFreeze } from '../lib/audit-engine.js';
+import { applyCompanyPdfTemplate, loadCompanyPdfBranding } from '../lib/pdf-template.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 
 const EXPORT_DIR = path.resolve(process.cwd(), '.exports');
@@ -51,7 +52,7 @@ const createAssetSchema = z.object({
   purchaseDate: z.string().trim().optional().nullable().or(z.literal('')),
   inServiceDate: z.string().trim().optional().nullable().or(z.literal('')),
   cost: z.union([z.number(), z.string()]).optional().nullable(),
-  currency: z.string().trim().length(3).optional().default('AED'),
+  currency: z.string().trim().length(3).optional(),
   glAccountId: z.string().uuid().optional().nullable().or(z.literal('')),
   costCentreId: z.string().uuid().optional().nullable().or(z.literal('')),
   depreciationMethod: z
@@ -92,10 +93,12 @@ const exportAssetsSchema = z.object({
   format: z.enum(['csv', 'pdf']).optional().default('csv'),
   branch: z.string().optional().default('all'),
   categoryId: z.string().optional(),
+  subCategoryId: z.string().optional(),
   categoryIds: z.union([z.string(), z.array(z.string().uuid())]).optional(),
   glAccountId: z.string().optional(),
   warrantyDue: z.union([z.string(), z.number()]).optional(),
   missingAge: z.string().optional(),
+  locationId: z.string().optional(),
   departmentId: z.string().optional(),
   manufacturerId: z.string().optional(),
   vendorId: z.string().optional(),
@@ -125,15 +128,44 @@ function cleanOptionalNumber(val: number | string | null | undefined): number | 
 
 function cleanOptionalDate(val: string | null | undefined): string | null {
   if (!val || val.trim() === '') return null;
-  const trimmed = val.trim();
-  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+  const trimmed = val.trim().slice(0, 10);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== mo || dt.getUTCDate() !== d) {
+    throw Object.assign(new Error(`Invalid calendar date: ${val}`), { statusCode: 400 });
+  }
+  return trimmed;
+}
+
+function stripInternalCustom(obj: Record<string, unknown> | undefined | null): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (!obj) return out;
+  for (const [k, v] of Object.entries(obj)) {
+    if (!k.startsWith('_')) out[k] = v;
+  }
+  return out;
+}
+
+async function assetCodeExistsCompanyWide(client: PoolClient, code: string): Promise<boolean> {
+  const prev = (await client.query<{ v: string }>(`SELECT current_setting('app.scope_all', true) AS v`)).rows[0]?.v ?? 'false';
+  await client.query(`SELECT set_config('app.scope_all', 'true', true)`);
+  try {
+    const res = await client.query(`SELECT 1 FROM app.assets WHERE asset_code = $1 LIMIT 1`, [code]);
+    return (res.rowCount ?? 0) > 0;
+  } finally {
+    await client.query(`SELECT set_config('app.scope_all', $1, true)`, [prev]);
+  }
 }
 
 async function generateNextAssetCode(client: PoolClient, branchId: string): Promise<string> {
   // A code someone typed in by hand may already hold the next number, so skip to a free one
   for (let i = 0; i < 50; i++) {
     const code = await takeNumber(client, 'asset', 'AST-', branchId);
-    if (!(await client.query(`SELECT 1 FROM app.assets WHERE asset_code = $1`, [code])).rowCount) return code;
+    if (!(await assetCodeExistsCompanyWide(client, code))) return code;
   }
   throw new Error('Could not find a free asset ID. Check the numbering rule in Settings.');
 }
@@ -432,8 +464,8 @@ export function buildAssetFilters(
   } else {
     clauses.push(`a.is_active = true`);
     // Disposed assets stay on record but are not part of the register's lists and totals.
-    // Searching, picking by id or filtering on the status still finds them.
-    if (query.status !== 'disposed' && !query.q?.trim() && !query.ids?.length) {
+    // Searching, picking by id or filtering on the status still finds them in the main view.
+    if (query.status !== 'disposed' && (query.view !== 'all' || (!query.q?.trim() && !query.ids?.length))) {
       clauses.push(`a.status <> 'disposed'`);
     }
     if (query.view === 'untagged') {
@@ -519,7 +551,7 @@ export function buildAssetFilters(
     const pattern = `%${query.q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const p = push(pattern);
     clauses.push(
-      `(a.asset_code ILIKE ${p} OR a.name ILIKE ${p} OR COALESCE(a.serial_number, '') ILIKE ${p} OR COALESCE(a.current_epc, '') ILIKE ${p} OR COALESCE(a.barcode_value, '') ILIKE ${p})`,
+      `(a.asset_code ILIKE ${p} OR a.name ILIKE ${p} OR a.serial_number ILIKE ${p} OR a.current_epc ILIKE ${p} OR a.barcode_value ILIKE ${p})`,
     );
   }
 
@@ -548,11 +580,16 @@ async function generateAssetsRegisterPdf(
     scopeLabel: string;
     totalCount: number;
     includeFinancial: boolean;
+    primaryColour?: string;
+    baseCurrency?: string;
+    hasTemplate?: boolean;
   },
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const PAGE_W = 841.89;
     const PAGE_H = 595.28;
+    const accent = meta.primaryColour || '#0B1B3F';
+    const topStart = meta.hasTemplate ? 88 : 66;
     const doc = new PDFDocument({
       size: [PAGE_W, PAGE_H],
       margin: 28,
@@ -568,15 +605,27 @@ async function generateAssetsRegisterPdf(
     doc.on('error', reject);
 
     const drawBanner = () => {
+      if (meta.hasTemplate) {
+        doc.save();
+        doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(12).text('Asset Register Export', 28, 56, { lineBreak: false });
+        doc.fillColor('#475569').font('Helvetica').fontSize(8.5).text(
+          `${meta.companyName} | Scope: ${meta.scopeLabel} | Showing ${rows.length.toLocaleString('en-US')} of ${meta.totalCount.toLocaleString('en-US')} matching assets`,
+          28,
+          72,
+          { lineBreak: false },
+        );
+        doc.restore();
+        return;
+      }
       doc.save();
-      doc.rect(0, 0, PAGE_W, 52).fill('#0B1B3F');
+      doc.rect(0, 0, PAGE_W, 52).fill(accent);
       doc
         .fillColor('#FFFFFF')
         .font('Helvetica-Bold')
         .fontSize(13)
         .text('RFID Asset Management - Asset Register Export', 28, 12, { lineBreak: false });
       doc
-        .fillColor('#A9B8D4')
+        .fillColor('#E2E8F0')
         .font('Helvetica')
         .fontSize(8.5)
         .text(
@@ -607,15 +656,15 @@ async function generateAssetsRegisterPdf(
     };
 
     drawBanner();
-    let y = 66;
+    let y = topStart;
     drawTableHeader(y);
     y += 22;
 
     for (let i = 0; i < rows.length; i++) {
-      if (y > PAGE_H - 46) {
+      if (y > PAGE_H - (meta.hasTemplate ? 64 : 46)) {
         doc.addPage({ size: [PAGE_W, PAGE_H], margin: 28 });
         drawBanner();
-        y = 66;
+        y = topStart;
         drawTableHeader(y);
         y += 22;
       }
@@ -638,7 +687,7 @@ async function generateAssetsRegisterPdf(
       doc.text(r.statusLabel, 634, y + 2, { width: 80, ellipsis: true, lineBreak: false });
       const rightVal = meta.includeFinancial
         ? r.cost !== null
-          ? `${r.currency ?? 'AED'} ${r.cost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          ? `${r.currency ?? meta.baseCurrency ?? 'AED'} ${r.cost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
           : '-'
         : r.serialNumber ?? '-';
       doc.text(rightVal, 718, y + 2, { width: 90, align: 'right', ellipsis: true, lineBreak: false });
@@ -789,8 +838,13 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               )
             : { rows: [] as Array<{ id: string; code: string; name: string }> };
 
+          const companyCurrencyRes = await client.query<{ base_currency: string }>(
+            `SELECT base_currency FROM app.companies LIMIT 1`,
+          );
+          const baseCurrency = companyCurrencyRes.rows[0]?.base_currency ?? 'AED';
           const allowedBranchSet = new Set(branches.rows.map((b) => b.id));
           return {
+            baseCurrency,
             branches: branches.rows,
             locations: locations.rows
               .filter((l) => allowedBranchSet.has(l.branch_id))
@@ -880,7 +934,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
         asset_code: 'a.asset_code',
         name: 'a.name',
         status: 'a.status',
-        cost: 'a.cost',
+        ...(canViewFinancial ? { cost: 'a.cost' } : {}),
       };
       const orderCol = sortMap[qs.sortBy ?? 'updated_at'] ?? 'a.updated_at';
       const orderDir = qs.sortDir === 'asc' ? 'ASC' : 'DESC';
@@ -1598,6 +1652,8 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 summary:
                   safeChanges.length > 0
                     ? `Updated ${safeChanges.map((c) => c.label).join(', ')}`
+                    : rawChanges.length > 0
+                    ? 'Updated asset details'
                     : summaryText,
                 actor: h.actor_name ?? 'Admin',
                 source: 'Web admin',
@@ -1977,8 +2033,8 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             costCentreId: a.cost_centre_id,
             costCentreCode: a.cc_code,
             costCentreName: a.cc_name,
-            depreciationMethod: a.depreciation_method,
-            usefulLifeMonths: a.useful_life_months,
+            depreciationMethod: canViewFinancial ? a.depreciation_method : null,
+            usefulLifeMonths: canViewFinancial ? a.useful_life_months : null,
             warrantyStart: a.warranty_start,
             warrantyEnd: a.warranty_end,
             amcEnd: a.amc_end,
@@ -2033,12 +2089,22 @@ export async function registerAssetRoutes(app: FastifyInstance) {
       }
 
       const d = parsed.data;
+      const canViewFinancial = auth.permissions.includes('asset.view_financial');
       const managed = d.status ? managedStatusError(null, d.status) : null;
       if (managed) return reply.status(409).send({ error: managed });
       const ip = request.ip || null;
-      const costVal = cleanOptionalNumber(d.cost);
-      const salvageVal = cleanOptionalNumber(d.salvageValue);
-      const usefulLifeVal = cleanOptionalNumber(d.usefulLifeMonths);
+      const costVal = canViewFinancial ? cleanOptionalNumber(d.cost) : null;
+      const salvageVal = canViewFinancial ? cleanOptionalNumber(d.salvageValue) : null;
+      const usefulLifeVal = canViewFinancial ? cleanOptionalNumber(d.usefulLifeMonths) : null;
+      if (costVal !== null && costVal < 0) {
+        return reply.status(400).send({ error: 'Purchase cost cannot be negative.' });
+      }
+      if (salvageVal !== null && salvageVal < 0) {
+        return reply.status(400).send({ error: 'Salvage value cannot be negative.' });
+      }
+      if (usefulLifeVal !== null && usefulLifeVal < 1) {
+        return reply.status(400).send({ error: 'Useful life must be at least 1 month.' });
+      }
 
       try {
         const created = await withTenantContext(
@@ -2067,6 +2133,10 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             }
 
             const qty = d.quantity ?? 1;
+            const companyBaseCurrency =
+              (await client.query<{ c: string }>(`SELECT base_currency AS c FROM app.companies LIMIT 1`)).rows[0]?.c ?? 'AED';
+            const effectiveCurrency = (canViewFinancial && d.currency ? d.currency.toUpperCase() : null) ?? companyBaseCurrency;
+            const safeCustomJson = JSON.stringify(stripInternalCustom(d.custom));
             const createdRows: Array<{ id: string; assetCode: string; name: string }> = [];
 
             for (let i = 0; i < qty; i++) {
@@ -2128,16 +2198,16 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                   cleanOptionalDate(d.purchaseDate),
                   cleanOptionalDate(d.inServiceDate),
                   costVal,
-                  d.currency ?? (await client.query<{ c: string }>(`SELECT base_currency AS c FROM app.companies LIMIT 1`)).rows[0].c,
-                  cleanOptionalUuid(d.glAccountId),
+                  effectiveCurrency,
+                  canViewFinancial ? cleanOptionalUuid(d.glAccountId) : null,
                   cleanOptionalUuid(d.costCentreId),
-                  d.depreciationMethod ?? 'straight_line',
+                  canViewFinancial ? (d.depreciationMethod ?? 'straight_line') : 'straight_line',
                   usefulLifeVal ? Math.round(usefulLifeVal) : null,
                   salvageVal,
                   cleanOptionalDate(d.warrantyStart),
                   cleanOptionalDate(d.warrantyEnd),
                   cleanOptionalDate(d.amcEnd),
-                  JSON.stringify(d.custom ?? {}),
+                  safeCustomJson,
                   auth.userId,
                 ],
               );
@@ -2214,7 +2284,23 @@ export async function registerAssetRoutes(app: FastifyInstance) {
         });
       }
       const d = parsed.data;
+      const canViewFinancial = auth.permissions.includes('asset.view_financial');
       const ip = request.ip || null;
+
+      const costVal = canViewFinancial && d.cost !== undefined ? cleanOptionalNumber(d.cost) : undefined;
+      const salvageVal =
+        canViewFinancial && d.salvageValue !== undefined ? cleanOptionalNumber(d.salvageValue) : undefined;
+      const lifeVal =
+        canViewFinancial && d.usefulLifeMonths !== undefined ? cleanOptionalNumber(d.usefulLifeMonths) : undefined;
+      if (costVal !== undefined && costVal !== null && costVal < 0) {
+        return reply.status(400).send({ error: 'Purchase cost cannot be negative.' });
+      }
+      if (salvageVal !== undefined && salvageVal !== null && salvageVal < 0) {
+        return reply.status(400).send({ error: 'Salvage value cannot be negative.' });
+      }
+      if (lifeVal !== undefined && lifeVal !== null && lifeVal < 1) {
+        return reply.status(400).send({ error: 'Useful life must be at least 1 month.' });
+      }
 
       try {
         const updated = await withTenantContext(
@@ -2236,7 +2322,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               custom: Record<string, unknown>;
               version: number;
               custodian_employee_id: string | null;
-            }>(`SELECT id, asset_code, name, branch_id, location_id, status, custom, version, custodian_employee_id FROM app.assets WHERE ${whereMatch}`, [
+            }>(`SELECT id, asset_code, name, branch_id, location_id, status, custom, version, custodian_employee_id FROM app.assets WHERE ${whereMatch} FOR UPDATE`, [
               rawParam,
             ]);
             const cur = curRes.rows[0];
@@ -2294,12 +2380,6 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               }
             }
 
-            const costVal = d.cost !== undefined ? cleanOptionalNumber(d.cost) : undefined;
-            const salvageVal =
-              d.salvageValue !== undefined ? cleanOptionalNumber(d.salvageValue) : undefined;
-            const lifeVal =
-              d.usefulLifeMonths !== undefined ? cleanOptionalNumber(d.usefulLifeMonths) : undefined;
-
             const upRes = await client.query<{
               id: string;
               asset_code: string;
@@ -2325,7 +2405,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                       purchase_date = CASE WHEN $27::boolean THEN $28::date ELSE purchase_date END,
                       in_service_date = CASE WHEN $29::boolean THEN $30::date ELSE in_service_date END,
                       cost = CASE WHEN $31::boolean THEN $32::numeric ELSE cost END,
-                      book_value = CASE WHEN $31::boolean THEN COALESCE(book_value, $32::numeric) ELSE book_value END,
+                      book_value = CASE
+                        WHEN NOT $31::boolean THEN book_value
+                        WHEN $32::numeric IS NULL THEN NULL
+                        WHEN book_value IS NULL OR book_value = cost THEN $32::numeric
+                        ELSE book_value
+                      END,
                       currency = COALESCE($33, currency),
                       gl_account_id = CASE WHEN $34::boolean THEN $35::uuid ELSE gl_account_id END,
                       cost_centre_id = CASE WHEN $36::boolean THEN $37::uuid ELSE cost_centre_id END,
@@ -2372,12 +2457,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 cleanOptionalDate(d.inServiceDate),
                 costVal !== undefined,
                 costVal ?? null,
-                d.currency ?? null,
-                d.glAccountId !== undefined,
-                cleanOptionalUuid(d.glAccountId),
+                canViewFinancial ? (d.currency ?? null) : null,
+                canViewFinancial && d.glAccountId !== undefined,
+                canViewFinancial ? cleanOptionalUuid(d.glAccountId) : null,
                 d.costCentreId !== undefined,
                 cleanOptionalUuid(d.costCentreId),
-                d.depreciationMethod ?? null,
+                canViewFinancial ? (d.depreciationMethod ?? null) : null,
                 lifeVal !== undefined,
                 lifeVal ? Math.round(lifeVal) : null,
                 salvageVal !== undefined,
@@ -2436,7 +2521,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               assetCode: row.asset_code,
               name: row.name,
               version: row.version,
-              changes: fieldChanges,
+              changes: fieldChanges.filter((c) => canViewFinancial || !c.financial),
             };
           },
         );
@@ -2676,7 +2761,13 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             deletedByName: auth.fullName,
             reason,
           };
-          await assertNotLocked(client, parsed.data.ids, ['transfer', 'checkout', 'service', 'disposal'], 'delete these assets');
+          const scopedRes = await client.query<{ id: string }>(
+            `SELECT id FROM app.assets WHERE id = ANY($1::uuid[]) AND is_active = true`,
+            [parsed.data.ids],
+          );
+          const scopedIds = scopedRes.rows.map((r) => r.id);
+          if (scopedIds.length === 0) return 0;
+          await assertNotLocked(client, scopedIds, ['transfer', 'checkout', 'service', 'disposal'], 'delete these assets');
           const res = await client.query<{ id: string }>(
             `UPDATE app.assets
                 SET is_active = false,
@@ -2684,9 +2775,19 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                     updated_by = $3
               WHERE id = ANY($1::uuid[]) AND is_active = true
               RETURNING id`,
-            [parsed.data.ids, JSON.stringify(softMeta), auth.userId],
+            [scopedIds, JSON.stringify(softMeta), auth.userId],
           );
           if (res.rowCount && res.rowCount > 0) {
+            await client.query(
+              `INSERT INTO app.asset_history (company_id, asset_id, event_type, payload, actor_user_id)
+               SELECT $1, id, 'status_changed', $2::jsonb, $3 FROM unnest($4::uuid[]) AS id`,
+              [
+                auth.companyId,
+                JSON.stringify({ summary: `Soft deleted (${reason})`, reason }),
+                auth.userId,
+                res.rows.map((r) => r.id),
+              ],
+            );
             await client.query(
               `INSERT INTO app.activity_log (
                  company_id, actor_user_id, ip, category, module, action, entity_type, summary, after
@@ -2775,13 +2876,18 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             scopePaths: auth.scopePaths,
           },
           async (client) => {
+            const scopedRes = await client.query<{ id: string; status: string }>(
+              `SELECT id, status FROM app.assets WHERE id = ANY($1::uuid[]) AND is_active = true`,
+              [d.ids],
+            );
+            const scopedIds = scopedRes.rows.map((r) => r.id);
+            if (scopedIds.length === 0) return 0;
             if (d.status) {
-              const current = (await client.query<{ status: string }>(`SELECT DISTINCT status FROM app.assets WHERE id = ANY($1::uuid[])`, [d.ids])).rows;
-              const blocked = current.map((r) => managedStatusError(r.status, d.status!)).find(Boolean);
+              const blocked = scopedRes.rows.map((r) => managedStatusError(r.status, d.status!)).find(Boolean);
               if (blocked) throw Object.assign(new Error(blocked), { statusCode: 409 });
             }
-            if (d.custodianEmployeeId !== undefined) await assertNotLocked(client, d.ids, ['checkout'], 'change the custodian');
-            if (d.locationId) await assertNotLocked(client, d.ids, ['transfer', 'disposal'], 'move these assets');
+            if (d.custodianEmployeeId !== undefined) await assertNotLocked(client, scopedIds, ['checkout'], 'change the custodian');
+            if (d.locationId) await assertNotLocked(client, scopedIds, ['transfer', 'disposal'], 'move these assets');
             let targetBranchId: string | null = null;
             if (d.locationId) {
               const locRes = await client.query<{ branch_id: string }>(
@@ -2801,7 +2907,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                  )
                  SELECT location_path::text AS path FROM moving
                  UNION SELECT path::text FROM app.locations WHERE id = $2 AND EXISTS (SELECT 1 FROM moving)`,
-                [d.ids, d.locationId],
+                [scopedIds, d.locationId],
               );
               const frozen = await findMoveFreeze(client, pathsRes.rows.map((r) => r.path));
               if (frozen) throw Object.assign(new Error(frozen), { statusCode: 409 });
@@ -2818,7 +2924,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 WHERE id = ANY($1::uuid[]) AND is_active = true
                 RETURNING id`,
               [
-                d.ids,
+                scopedIds,
                 d.custodianEmployeeId !== undefined,
                 d.custodianEmployeeId ?? null,
                 targetBranchId,
@@ -2836,6 +2942,16 @@ export async function registerAssetRoutes(app: FastifyInstance) {
               if (d.locationId) changedParts.push('location/department');
               if (d.status) changedParts.push(`status → ${formatStatusLabel(d.status)}`);
               if (d.condition) changedParts.push(`condition → ${d.condition}`);
+              await client.query(
+                `INSERT INTO app.asset_history (company_id, asset_id, event_type, payload, actor_user_id)
+                 SELECT $1, id, 'updated', $2::jsonb, $3 FROM unnest($4::uuid[]) AS id`,
+                [
+                  auth.companyId,
+                  JSON.stringify({ summary: `Bulk updated (${changedParts.join(', ') || 'fields'})` }),
+                  auth.userId,
+                  res.rows.map((r) => r.id),
+                ],
+              );
               await client.query(
                 `INSERT INTO app.activity_log (
                    company_id, actor_user_id, ip, category, module, action, entity_type, summary
@@ -2953,8 +3069,12 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           const fileName = `rfidams-assets-${f.view}-${dateStr}.${ext}`;
           let buffer: Buffer;
 
+          const companyBaseCurrency =
+            (await client.query<{ c: string }>(`SELECT base_currency AS c FROM app.companies LIMIT 1`)).rows[0]?.c ?? 'AED';
+
           if (f.format === 'pdf') {
-            buffer = await generateAssetsRegisterPdf(
+            const branding = await loadCompanyPdfBranding(client);
+            const rawPdf = await generateAssetsRegisterPdf(
               rowsRes.rows.map((r) => ({
                 assetCode: r.asset_code,
                 name: r.name,
@@ -2965,16 +3085,33 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 tagStateLabel: formatTagStateLabel(r.tag_state),
                 serialNumber: r.serial_number,
                 cost: canViewFinancial && r.cost !== null ? Number(r.cost) : null,
-                currency: r.currency,
+                currency: r.currency ?? companyBaseCurrency,
               })),
               {
-                companyName: auth.companyName,
+                companyName: branding.companyName || auth.companyName,
                 generatedBy: auth.fullName,
-                scopeLabel: f.view === 'deleted' ? 'Soft-Deleted Assets' : f.branch === 'all' ? 'All Branches' : 'Filtered Branch',
+                scopeLabel:
+                  f.view === 'deleted'
+                    ? 'Soft-Deleted Assets'
+                    : f.view === 'missing'
+                    ? 'Missing Assets'
+                    : f.view === 'untagged'
+                    ? 'Untagged Assets'
+                    : f.view === 'checked-out'
+                    ? 'Checked-Out Assets'
+                    : f.branch === 'all' && auth.scopeAll
+                    ? 'All Branches'
+                    : 'Filtered Branch',
                 totalCount,
                 includeFinancial: canViewFinancial,
+                primaryColour: branding.primaryColour,
+                baseCurrency: companyBaseCurrency,
+                hasTemplate: Boolean(branding.templateBuffer),
               },
             );
+            buffer = branding.templateBuffer
+              ? await applyCompanyPdfTemplate(rawPdf, branding.templateBuffer)
+              : rawPdf;
           } else {
             const headers = [
               'Asset Code',
@@ -3014,7 +3151,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                   formatTagStateLabel(r.tag_state),
                   r.current_epc ?? '',
                   ...(canViewFinancial
-                    ? [r.cost ?? '', r.book_value ?? '', r.currency ?? 'AED', r.gl_code ?? '']
+                    ? [r.cost ?? '', r.book_value ?? '', r.currency ?? companyBaseCurrency, r.gl_code ?? '']
                     : []),
                   r.purchase_date ?? '',
                   r.warranty_end ?? '',
@@ -3095,8 +3232,8 @@ export async function registerAssetRoutes(app: FastifyInstance) {
           }>(
             `SELECT id, format::text, filters, expires_at
                FROM app.exports
-              WHERE id = $1 AND kind = 'asset_register'`,
-            [exportId],
+              WHERE id = $1 AND kind = 'asset_register' AND requested_by = $2`,
+            [exportId, auth.userId],
           );
           return res.rows[0] ?? null;
         },
@@ -3242,9 +3379,10 @@ export async function registerAssetRoutes(app: FastifyInstance) {
             let nextSeq = 1;
             let padWidth = 2;
             if (cleanPrefix) {
+              const escapedPrefix = cleanPrefix.replace(/[\\%_]/g, (c) => `\\${c}`);
               const existing = await client.query<{ asset_code: string }>(
                 `SELECT asset_code FROM app.assets WHERE asset_code LIKE $1`,
-                [`${cleanPrefix}-%`],
+                [`${escapedPrefix}-%`],
               );
               for (const r of existing.rows) {
                 const m = r.asset_code.slice(cleanPrefix.length + 1).match(/^(\d+)$/);
@@ -3264,8 +3402,8 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                 for (let tries = 0; tries < 200; tries++) {
                   const c = `${cleanPrefix}-${String(nextSeq).padStart(padWidth, '0')}`;
                   nextSeq++;
-                  const dup = await client.query(`SELECT 1 FROM app.assets WHERE asset_code = $1`, [c]);
-                  if (!dup.rowCount) {
+                  const dup = await assetCodeExistsCompanyWide(client, c);
+                  if (!dup) {
                     candidate = c;
                     break;
                   }
@@ -3332,7 +3470,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
                   src.warranty_start,
                   src.warranty_end,
                   src.amc_end,
-                  JSON.stringify(src.custom ?? {}),
+                  JSON.stringify(stripInternalCustom(src.custom)),
                   auth.userId,
                 ],
               );
@@ -3380,6 +3518,7 @@ export async function registerAssetRoutes(app: FastifyInstance) {
       } catch (err) {
         const e = err as { statusCode?: number; code?: string; message?: string };
         if (e.statusCode) return reply.status(e.statusCode).send({ error: e.message });
+        if (e.code === '42501') return reply.status(403).send({ error: 'Target location is outside your permitted branch scope.' });
         if (e.code === '23505') return reply.status(409).send({ error: 'Duplicate asset code conflict. Try again.' });
         request.log.error(err, 'POST /api/assets/:id/duplicate failed');
         return reply.status(500).send({ error: 'Could not duplicate asset.' });

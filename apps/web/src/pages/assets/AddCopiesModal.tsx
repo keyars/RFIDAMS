@@ -38,7 +38,8 @@ function suggestPrefix(assetCode: string): string {
 const QUICK_QTYS = [1, 2, 3, 5, 10];
 
 export function AddCopiesModal({ open, source, onClose, onSuccess }: AddCopiesModalProps) {
-  const [quantity, setQuantity] = useState(1);
+  const [qtyInput, setQtyInput] = useState('1');
+  const quantity = Math.max(1, Math.min(50, parseInt(qtyInput, 10) || 1));
   const [codeMode, setCodeMode] = useState<'auto' | 'prefix'>('auto');
   const [codePrefix, setCodePrefix] = useState('');
   const [saving, setSaving] = useState(false);
@@ -46,7 +47,7 @@ export function AddCopiesModal({ open, source, onClose, onSuccess }: AddCopiesMo
 
   useEffect(() => {
     if (!open || !source) return;
-    setQuantity(1);
+    setQtyInput('1');
     setError(null);
     const suggested = suggestPrefix(source.assetCode);
     if (suggested) {
@@ -146,8 +147,9 @@ export function AddCopiesModal({ open, source, onClose, onSuccess }: AddCopiesMo
               type="number"
               min={1}
               max={50}
-              value={quantity}
-              onChange={(e) => setQuantity(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
+              value={qtyInput}
+              onChange={(e) => setQtyInput(e.target.value)}
+              onBlur={() => setQtyInput(String(quantity))}
               style={{
                 width: 84,
                 height: 36,
@@ -167,7 +169,7 @@ export function AddCopiesModal({ open, source, onClose, onSuccess }: AddCopiesMo
                   <button
                     key={n}
                     type="button"
-                    onClick={() => setQuantity(n)}
+                    onClick={() => setQtyInput(String(n))}
                     style={{
                       height: 32,
                       padding: '0 11px',

@@ -14,6 +14,7 @@ import { TableSkeleton } from '../../components/feedback/Skeleton';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { AddCopiesModal, type DuplicateSourceAsset } from './AddCopiesModal';
 import {
+  ASSET_CONDITION_OPTIONS,
   formatDateTime,
   formatMoney,
   formatShortDate,
@@ -46,7 +47,7 @@ const DEFAULT_STATUSES = [
   { value: 'disposed', label: 'Disposed' },
 ] as const;
 
-const CONDITION_OPTIONS = ['New', 'Good', 'Fair', 'Poor', 'Damaged'];
+const CONDITION_OPTIONS = [...ASSET_CONDITION_OPTIONS];
 
 export function AssetsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -54,10 +55,11 @@ export function AssetsPage() {
   const { selectedBranch, branches } = useBranch();
   const { enqueueJob } = useJobs();
 
-  const canCreate = hasPermission('edit_assets') || hasPermission('asset.create');
-  const canUpdate = hasPermission('edit_assets') || hasPermission('asset.update');
-  const canImport = hasPermission('edit_assets') || hasPermission('asset.import');
-  const canExport = hasPermission('view_assets') || hasPermission('asset.export');
+  const canCreate = hasPermission('asset.create');
+  const canUpdate = hasPermission('asset.update');
+  const canImport = hasPermission('asset.import');
+  const canExport = hasPermission('asset.export');
+  const canPrintTags = hasPermission('tag.print');
 
   const rawView = searchParams.get('view');
   const activeView: ViewId =
@@ -276,10 +278,83 @@ export function AssetsPage() {
     return () => controller.abort();
   }, [focusedId]);
 
+  const toastTimerRef = useRef<number | null>(null);
   function showToast(msg: string) {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     setToast(msg);
-    window.setTimeout(() => setToast(null), 4500);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 4500);
   }
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  // Clear bulk selection whenever active filters, branch, or search change so hidden rows are never mutated
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setAllMatchingSelected(false);
+  }, [
+    selectedBranch.id,
+    activeView,
+    branchFilter,
+    categoryId,
+    subCategoryId,
+    categoryIds,
+    glAccountId,
+    warrantyDue,
+    missingAge,
+    departmentId,
+    manufacturerId,
+    vendorId,
+    tagState,
+    statusFilter,
+    debouncedQ,
+  ]);
+
+  // Keep URL query params synced with active filters so refresh & shared links preserve state
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (activeView !== 'all') next.set('view', activeView);
+    if (debouncedQ) next.set('q', debouncedQ);
+    if (branchFilter) next.set('branchFilter', branchFilter);
+    if (categoryId) next.set('categoryId', categoryId);
+    if (subCategoryId) next.set('subCategoryId', subCategoryId);
+    if (!categoryId && categoryIds.length > 0) next.set('categoryIds', categoryIds.join(','));
+    if (!categoryId && categoryGroupLabel) next.set('categoryLabel', categoryGroupLabel);
+    if (glAccountId) next.set('glAccountId', glAccountId);
+    if (warrantyDue) next.set('warrantyDue', warrantyDue);
+    if (missingAge) next.set('missingAge', missingAge);
+    if (departmentId) next.set('departmentId', departmentId);
+    if (manufacturerId) next.set('manufacturerId', manufacturerId);
+    if (vendorId) next.set('vendorId', vendorId);
+    if (tagState !== 'all') next.set('tagState', tagState);
+    if (statusFilter !== 'all') next.set('status', statusFilter);
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [
+    activeView,
+    debouncedQ,
+    branchFilter,
+    categoryId,
+    subCategoryId,
+    categoryIds,
+    categoryGroupLabel,
+    glAccountId,
+    warrantyDue,
+    missingAge,
+    departmentId,
+    manufacturerId,
+    vendorId,
+    tagState,
+    statusFilter,
+    searchParams,
+    setSearchParams,
+  ]);
 
   function setView(viewId: string) {
     const next = new URLSearchParams(searchParams);
@@ -448,6 +523,19 @@ export function AssetsPage() {
 
   const activeFilterPills = useMemo(() => {
     const pills: Array<{ key: string; group: string; label: string; onRemove: () => void }> = [];
+    if (branchFilter && selectedBranch.id === 'all') {
+      const b = branches.find((br) => br.id === branchFilter);
+      pills.push({
+        key: 'branchFilter',
+        group: 'Branch',
+        label: b ? b.name : 'Selected branch',
+        onRemove: () => {
+          setBranchFilter('');
+          setDepartmentId('');
+          setPage(1);
+        },
+      });
+    }
     if (selectedCategory) {
       pills.push({
         key: 'category',
@@ -455,6 +543,7 @@ export function AssetsPage() {
         label: `${selectedCategory.name} (${selectedCategory.count.toLocaleString('en-US')})`,
         onRemove: () => {
           setCategoryId('');
+          setSubCategoryId('');
           setPage(1);
         },
       });
@@ -466,6 +555,18 @@ export function AssetsPage() {
         onRemove: () => {
           setCategoryIds([]);
           setCategoryGroupLabel('');
+          setPage(1);
+        },
+      });
+    }
+    if (subCategoryId) {
+      const sc = lookups?.subCategories.find((s) => s.id === subCategoryId);
+      pills.push({
+        key: 'subCategory',
+        group: 'Sub-category',
+        label: sc ? sc.name : 'Selected sub-category',
+        onRemove: () => {
+          setSubCategoryId('');
           setPage(1);
         },
       });
@@ -575,8 +676,13 @@ export function AssetsPage() {
     }
     return pills;
   }, [
+    branchFilter,
+    selectedBranch.id,
+    branches,
     selectedCategory,
     selectedCategoryGroup,
+    subCategoryId,
+    lookups?.subCategories,
     glAccountId,
     selectedGlAccount,
     warrantyDue,
@@ -815,8 +921,9 @@ export function AssetsPage() {
         body: JSON.stringify({
           format: exportFormat,
           view: activeView,
-          branch: selectedBranch.id,
+          branch: selectedBranch.id !== 'all' ? selectedBranch.id : (branchFilter || 'all'),
           categoryId: categoryId || undefined,
+          subCategoryId: subCategoryId || undefined,
           categoryIds: !categoryId && categoryIds.length > 0 ? categoryIds : undefined,
           glAccountId: glAccountId || undefined,
           warrantyDue: warrantyDue || undefined,
@@ -1320,12 +1427,14 @@ export function AssetsPage() {
             canUpdate && (
               <button
                 type="button"
-                disabled={mutating}
+                disabled={mutating || allMatchingSelected}
+                title={allMatchingSelected ? 'Switch to "Select only this page" to recover selected rows' : undefined}
                 onClick={() => void handleRecoverBulk()}
                 style={{
                   ...bulkActionBtnStyle,
                   background: '#16A34A',
                   borderColor: '#16A34A',
+                  opacity: allMatchingSelected ? 0.55 : 1,
                 }}
               >
                 Recover selected ({selectedIds.size})
@@ -1333,32 +1442,24 @@ export function AssetsPage() {
             )
           ) : (
             <>
-              <Link
-                to={
-                  allMatchingSelected || selectedIds.size > 500
-                    ? printTagsHref
-                    : `/tags/print?ids=${Array.from(selectedIds).join(',')}`
-                }
-                style={bulkActionBtnStyle}
-              >
-                Download ZPL tags
-              </Link>
-              <button
-                type="button"
-                style={bulkActionBtnStyle}
-                onClick={() => {
-                  const cnt = allMatchingSelected ? data?.total ?? selectedIds.size : selectedIds.size;
-                  showToast(
-                    `Queued ${cnt.toLocaleString('en-US')} asset(s) for Chainway handheld tagging.`,
-                  );
-                }}
-              >
-                Queue for tagging
-              </button>
+              {canPrintTags && (
+                <Link
+                  to={
+                    allMatchingSelected || selectedIds.size > 500
+                      ? printTagsHref
+                      : `/tags/print?ids=${Array.from(selectedIds).join(',')}`
+                  }
+                  style={bulkActionBtnStyle}
+                >
+                  Download ZPL tags
+                </Link>
+              )}
               {canUpdate && (
                 <button
                   type="button"
-                  style={bulkActionBtnStyle}
+                  disabled={allMatchingSelected}
+                  title={allMatchingSelected ? 'Bulk edit applies to rows selected on the current page' : undefined}
+                  style={{ ...bulkActionBtnStyle, opacity: allMatchingSelected ? 0.55 : 1 }}
                   onClick={() => {
                     setBulkStatus('');
                     setBulkCondition('');
@@ -1366,24 +1467,23 @@ export function AssetsPage() {
                     setBulkEditOpen(true);
                   }}
                 >
-                  Edit fields
+                  Edit fields ({selectedIds.size})
                 </button>
               )}
               {canUpdate && (
                 <button
                   type="button"
-                  style={bulkActionBtnStyle}
+                  disabled={allMatchingSelected}
+                  title={allMatchingSelected ? 'Bulk assign applies to rows selected on the current page' : undefined}
+                  style={{ ...bulkActionBtnStyle, opacity: allMatchingSelected ? 0.55 : 1 }}
                   onClick={() => {
                     setBulkCustodianId('');
                     setBulkCustodianOpen(true);
                   }}
                 >
-                  Assign custodian
+                  Assign custodian ({selectedIds.size})
                 </button>
               )}
-              <Link to="/audits/today" style={bulkActionBtnStyle}>
-                Add to audit
-              </Link>
               {canExport && (
                 <button
                   type="button"
@@ -1399,6 +1499,8 @@ export function AssetsPage() {
               {canUpdate && (
                 <button
                   type="button"
+                  disabled={allMatchingSelected}
+                  title={allMatchingSelected ? 'Bulk soft delete applies to rows selected on the current page' : undefined}
                   onClick={() => {
                     setDeleteReason('');
                     setDeleteTarget({ mode: 'bulk', count: selectedIds.size });
@@ -1407,9 +1509,10 @@ export function AssetsPage() {
                     ...bulkActionBtnStyle,
                     background: '#B91C1C',
                     borderColor: '#DC2626',
+                    opacity: allMatchingSelected ? 0.55 : 1,
                   }}
                 >
-                  Soft delete selected
+                  Soft delete ({selectedIds.size})
                 </button>
               )}
             </>
@@ -1541,7 +1644,9 @@ export function AssetsPage() {
                         }}
                         tabIndex={0}
                         onClick={() => setFocusedId(row.id)}
-                        onFocus={() => setFocusedId(row.id)}
+                        onFocus={(e) => {
+                          if (e.target === e.currentTarget) setFocusedId(row.id);
+                        }}
                         style={{
                           borderBottom: '1px solid var(--c-row-divider)',
                           background: focused ? 'var(--c-primary-tint)' : 'transparent',

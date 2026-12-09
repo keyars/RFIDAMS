@@ -61,7 +61,10 @@ export interface LookupNamedCode {
   name: string;
 }
 
+export const ASSET_CONDITION_OPTIONS = ['New', 'Good', 'Fair', 'Needs repair', 'Poor', 'Damaged'] as const;
+
 export interface AssetsLookupsResponse {
+  baseCurrency?: string;
   branches: LookupBranch[];
   locations: LookupLocation[];
   categories: LookupCategory[];
@@ -307,6 +310,7 @@ export interface ImportPreviewRow {
 
 export interface ImportPreviewResponse {
   fileName: string;
+  currency?: string;
   headers: string[];
   mapping: Record<string, string>;
   totalRows: number;

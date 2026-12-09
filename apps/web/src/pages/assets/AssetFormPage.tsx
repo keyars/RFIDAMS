@@ -7,7 +7,7 @@ import { PageHeader } from '../../components/shell/PageHeader';
 import { Button } from '../../components/primitives/Button';
 import { CardSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
-import type { AssetDetailResponse, AssetsLookupsResponse } from './assetsApi';
+import { ASSET_CONDITION_OPTIONS, type AssetDetailResponse, type AssetsLookupsResponse } from './assetsApi';
 
 const inputStyle: React.CSSProperties = {
   height: 40,
@@ -79,7 +79,8 @@ export function AssetFormPage() {
   const [warrantyStart, setWarrantyStart] = useState('');
   const [warrantyEnd, setWarrantyEnd] = useState('');
   const [amcEnd, setAmcEnd] = useState('');
-  const [quantity, setQuantity] = useState(1);
+  const [quantityInput, setQuantityInput] = useState('1');
+  const quantity = Math.min(50, Math.max(1, parseInt(quantityInput, 10) || 1));
 
   useEffect(() => {
     let active = true;
@@ -130,6 +131,7 @@ export function AssetFormPage() {
           setAmcEnd(det.amcEnd ?? '');
           setVersion(det.version);
         } else {
+          if (lk.baseCurrency) setCurrency(lk.baseCurrency);
           // Defaults from live lookups for fast creation
           const firstBranch = lk.branches[0];
           if (firstBranch) {
@@ -194,12 +196,29 @@ export function AssetFormPage() {
   async function handleSave(addAnother = false) {
     if (saving) return;
     setError(null);
+    setToast(null);
     if (!name.trim()) {
       setError('Asset name is required.');
       return;
     }
     if (!categoryId || !branchId || !locationId) {
       setError('Category, Branch, and Location are required.');
+      return;
+    }
+    if (canViewFinancial && cost !== '' && Number(cost) < 0) {
+      setError('Purchase cost cannot be negative.');
+      return;
+    }
+    if (canViewFinancial && salvageValue !== '' && Number(salvageValue) < 0) {
+      setError('Salvage value cannot be negative.');
+      return;
+    }
+    if (canViewFinancial && usefulLifeMonths !== '' && Number(usefulLifeMonths) < 1) {
+      setError('Useful life must be at least 1 month.');
+      return;
+    }
+    if (warrantyStart && warrantyEnd && warrantyEnd < warrantyStart) {
+      setError('Warranty end date cannot be earlier than warranty start date.');
       return;
     }
 
@@ -224,11 +243,11 @@ export function AssetFormPage() {
         invoiceNumber: invoiceNumber.trim() || null,
         purchaseDate: purchaseDate || null,
         cost: canViewFinancial && cost !== '' ? Number(cost) : undefined,
-        currency,
+        currency: canViewFinancial ? currency : undefined,
         glAccountId: canViewFinancial ? glAccountId || null : undefined,
         costCentreId: costCentreId || null,
-        depreciationMethod,
-        usefulLifeMonths: usefulLifeMonths ? Number(usefulLifeMonths) : null,
+        depreciationMethod: canViewFinancial ? depreciationMethod : undefined,
+        usefulLifeMonths: canViewFinancial ? (usefulLifeMonths ? Number(usefulLifeMonths) : null) : undefined,
         salvageValue: canViewFinancial && salvageValue !== '' ? Number(salvageValue) : undefined,
         warrantyStart: warrantyStart || null,
         warrantyEnd: warrantyEnd || null,
@@ -252,14 +271,18 @@ export function AssetFormPage() {
         count?: number;
       };
 
-
       if (!isEdit && addAnother) {
-        setToast(`Saved ${body.asset.assetCode} (${body.asset.name}). Ready for next asset.`);
+        const createdCount = body.count ?? 1;
+        setToast(
+          createdCount > 1
+            ? `Saved ${createdCount} assets starting at ${body.asset.assetCode} (${body.asset.name}). Ready for next asset.`
+            : `Saved ${body.asset.assetCode} (${body.asset.name}). Ready for next asset.`,
+        );
         setAssetCode('');
         setName('');
         setSerialNumber('');
         setDescription('');
-        setQuantity(1);
+        setQuantityInput('1');
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -438,10 +461,14 @@ export function AssetFormPage() {
               <label style={labelStyle}>
                 Condition
                 <select value={condition} onChange={(e) => setCondition(e.target.value)} style={inputStyle}>
-                  <option value="New">New</option>
-                  <option value="Good">Good</option>
-                  <option value="Fair">Fair</option>
-                  <option value="Needs repair">Needs repair</option>
+                  {ASSET_CONDITION_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                  {condition && !(ASSET_CONDITION_OPTIONS as readonly string[]).includes(condition) && (
+                    <option value={condition}>{condition}</option>
+                  )}
                 </select>
               </label>
 
@@ -452,8 +479,9 @@ export function AssetFormPage() {
                     type="number"
                     min={1}
                     max={50}
-                    value={quantity}
-                    onChange={(e) => setQuantity(Math.min(50, Math.max(1, Number(e.target.value) || 1)))}
+                    value={quantityInput}
+                    onChange={(e) => setQuantityInput(e.target.value)}
+                    onBlur={() => setQuantityInput(String(quantity))}
                     style={inputStyle}
                   />
                 </label>
