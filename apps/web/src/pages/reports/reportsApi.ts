@@ -156,16 +156,22 @@ export function formatCell(value: unknown, type: ColumnType | undefined, currenc
   return value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
-/** Asks for a single-use link and hands it to the browser's downloader. */
-export async function downloadExport(id: string) {
+/** Asks for a single-use link and returns the downloaded Blob + filename. */
+export async function fetchExportBlob(id: string): Promise<{ blob: Blob; filename: string }> {
   const { url } = await api<{ url: string }>(`/api/reports/exports/${id}/link`, 'POST', {});
   const res = await apiFetch(url);
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? 'Download failed.');
-  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'report';
-  const href = URL.createObjectURL(await res.blob());
+  const filename = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'report.pdf';
+  return { blob: await res.blob(), filename };
+}
+
+/** Asks for a single-use link and hands it to the browser's downloader. */
+export async function downloadExport(id: string) {
+  const { blob, filename } = await fetchExportBlob(id);
+  const href = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = href;
-  a.download = name;
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }

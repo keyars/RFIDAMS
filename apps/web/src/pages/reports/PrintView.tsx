@@ -1,111 +1,184 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { useLoad } from '../operations/opsUi';
-import { Chart } from './Charts';
-import { api, formatCell, type Column, type PrintDoc, type Row } from './reportsApi';
+import { api, fetchExportBlob } from './reportsApi';
 
-const numeric = (c: Column) => c.type === 'int' || c.type === 'num' || c.type === 'pct' || c.type === 'money';
-
-const CSS = `
-.print-doc { max-width: 1000px; margin: 0 auto; padding: 24px; color: #0B1B3F; font: 400 12px Inter, sans-serif; }
-.print-doc table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
-.print-doc th, .print-doc td { border-bottom: 1px solid #D5DCE8; padding: 4px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.print-doc .n { text-align: right; }
-.print-doc thead { display: table-header-group; }
-.print-doc tr { break-inside: avoid; }
-.print-doc .report-chart { break-inside: avoid; margin: 12px 0; }
-@page { size: A4 landscape; margin: 12mm; }
-@media print { .print-doc { max-width: none; padding: 0; } .print-doc .no-print { display: none; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-`;
-
-function Grid({ title, columns, rows, total, currency }: { title: string; columns: Column[]; rows: Row[]; total?: Row; currency: string }) {
-  const line = (r: Row, key: string, bold: boolean) => (
-    <tr key={key} style={bold ? { fontWeight: 700 } : undefined}>
-      {columns.map((c) => (
-        <td key={c.key} className={numeric(c) ? 'n' : undefined}>
-          {bold && r[c.key] === '' ? '' : formatCell(r[c.key], c.type, currency)}
-        </td>
-      ))}
-    </tr>
-  );
-  return (
-    <section>
-      <h2 style={{ fontSize: 14, margin: '14px 0 0' }}>{title}</h2>
-      <table>
-        <thead>
-          <tr>
-            {columns.map((c) => (
-              <th key={c.key} scope="col" className={numeric(c) ? 'n' : undefined}>
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => line(r, String(i), false))}
-          {total && line(total, 'total', true)}
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
-/** A page with nothing but the report, built for the browser's print window. */
+/**
+ * Generates the exact same executive PDF as "Export PDF" (including Adeeb Group branding,
+ * charts, KPI cards, and any uploaded Company PDF Template) and opens it ready to print.
+ */
 export function PrintView() {
   const { key = '' } = useParams<{ key: string }>();
   const [params] = useSearchParams();
   const query = params.toString();
-  const { data, error } = useLoad(() => api<PrintDoc>(`/api/reports/${encodeURIComponent(key)}/print?${query}`), `${key}?${query}`, 0);
+
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string>('report.pdf');
+  const [status, setStatus] = useState<string>('Generating executive PDF for printing…');
+  const [error, setError] = useState<string | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const printedRef = useRef(false);
 
   useEffect(() => {
-    if (!data) return;
-    document.title = data.title;
-    // Charts measure their width first
-    const timer = setTimeout(() => window.print(), 400);
-    return () => clearTimeout(timer);
-  }, [data]);
+    let active = true;
+    let createdUrl: string | null = null;
+    printedRef.current = false;
+
+    async function generate() {
+      setError(null);
+      setPdfUrl(null);
+      setStatus('Generating executive PDF for printing…');
+
+      const filters: Record<string, string> = {};
+      new URLSearchParams(query).forEach((v, k) => {
+        if (v) filters[k] = v;
+      });
+
+      const out = await api<{ id: string; status: 'completed' | 'queued' | 'failed'; error?: string }>(
+        `/api/reports/${encodeURIComponent(key)}/export`,
+        'POST',
+        { format: 'pdf', includeChart: true, includeRows: true, filters },
+      );
+      if (!active) return;
+      if (out.status === 'failed') {
+        throw new Error(out.error ?? 'Could not generate report PDF.');
+      }
+
+      let currentStatus: 'completed' | 'queued' | 'failed' = out.status;
+      if (currentStatus === 'queued') {
+        setStatus('Large report queued — waiting for PDF generation…');
+        for (let i = 0; i < 45 && active && currentStatus === 'queued'; i++) {
+          await new Promise((r) => setTimeout(r, 1500));
+          const list = await api<{ exports: Array<{ id: string; status: 'completed' | 'queued' | 'failed'; error?: string | null }> }>(
+            '/api/reports/exports',
+          );
+          const match = list.exports.find((e) => e.id === out.id);
+          if (match) {
+            currentStatus = match.status;
+            if (match.status === 'failed') {
+              throw new Error(match.error ?? 'Report PDF generation failed.');
+            }
+          }
+        }
+      }
+
+      if (!active) return;
+      if (currentStatus !== 'completed') {
+        throw new Error('Report PDF is still generating. Check Reports → Exports shortly.');
+      }
+
+      setStatus('Loading PDF…');
+      const { blob, filename } = await fetchExportBlob(out.id);
+      if (!active) return;
+
+      const pdfBlob = new Blob([blob], { type: 'application/pdf' });
+      createdUrl = URL.createObjectURL(pdfBlob);
+      setFileName(filename);
+      setPdfUrl(createdUrl);
+      document.title = filename.replace(/\.pdf$/i, '');
+    }
+
+    generate().catch((e: unknown) => {
+      if (active) setError(e instanceof Error ? e.message : 'Could not prepare report for printing.');
+    });
+
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [key, query]);
+
+  const triggerPrint = () => {
+    try {
+      iframeRef.current?.contentWindow?.focus();
+      iframeRef.current?.contentWindow?.print();
+    } catch {
+      window.print();
+    }
+  };
 
   return (
-    <main className="print-doc">
-      <style>{CSS}</style>
-      {error ? (
-        <p role="alert">{error}</p>
-      ) : !data ? (
-        <p role="status">Preparing the report…</p>
-      ) : (
-        <>
-          <button type="button" className="no-print" onClick={() => window.print()} style={{ float: 'right', padding: '8px 14px', cursor: 'pointer' }}>
-            Print
-          </button>
-          <h1 style={{ fontSize: 20, margin: 0 }}>{data.title}</h1>
-          <p style={{ margin: '4px 0', color: '#4A5A78' }}>
-            {data.company} · {data.about.join(' · ')}
-          </p>
-          <p style={{ margin: '4px 0 12px', color: '#4A5A78' }}>
-            Generated by {data.generatedBy} · {data.generatedAt}
-          </p>
-          {data.kpis.length > 0 && (
-            <dl style={{ display: 'flex', flexWrap: 'wrap', gap: 24, margin: '0 0 8px' }}>
-              {data.kpis.map((k) => (
-                <div key={k.label}>
-                  <dt style={{ color: '#4A5A78' }}>{k.label}</dt>
-                  <dd style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{formatCell(k.value, k.type, data.currency)}</dd>
-                </div>
-              ))}
-            </dl>
+    <main style={{ display: 'flex', flexDirection: 'column', height: '100vh', margin: 0, background: '#002E31', fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <header
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          padding: '10px 18px',
+          background: '#002E31',
+          color: '#FFFFFF',
+          borderBottom: '1px solid #064B50',
+          flex: 'none',
+        }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <strong style={{ fontSize: 14 }}>Adeeb Group · Report Print Preview</strong>
+          <span style={{ fontSize: 12, color: '#B8D4D6' }}>{pdfUrl ? fileName : status}</span>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {pdfUrl && (
+            <>
+              <a
+                href={pdfUrl}
+                download={fileName}
+                style={{
+                  height: 36,
+                  padding: '0 14px',
+                  borderRadius: 8,
+                  border: '1px solid rgba(255,255,255,0.28)',
+                  color: '#FFFFFF',
+                  textDecoration: 'none',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  fontSize: 13,
+                  fontWeight: 600,
+                }}
+              >
+                Download PDF
+              </a>
+              <button
+                type="button"
+                onClick={triggerPrint}
+                style={{
+                  height: 36,
+                  padding: '0 16px',
+                  borderRadius: 8,
+                  border: 0,
+                  background: '#006A71',
+                  color: '#FFFFFF',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Print
+              </button>
+            </>
           )}
-          {data.notes.map((n) => (
-            <p key={n}>{n}</p>
-          ))}
-          {data.charts.map((c) => (
-            <Chart key={c.title} chart={c} currency={data.currency} />
-          ))}
-          {data.tables.map((t) => (
-            <Grid key={t.title} title={t.title} columns={t.columns} rows={t.rows} total={t.total} currency={data.currency} />
-          ))}
-          {data.list && <Grid title={data.list.title} columns={data.list.columns} rows={data.list.rows} currency={data.currency} />}
-          {data.list?.more && <p>Only the first {data.list.rows.length.toLocaleString('en-US')} rows are printed. Use an Excel or CSV export for all of them.</p>}
-        </>
+        </div>
+      </header>
+
+      {error ? (
+        <div role="alert" style={{ margin: 24, padding: 16, borderRadius: 10, background: '#FDEEEE', color: '#A61B1B', fontSize: 14, fontWeight: 600 }}>
+          {error}
+        </div>
+      ) : !pdfUrl ? (
+        <div role="status" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#CBE3E5', fontSize: 14 }}>
+          {status}
+        </div>
+      ) : (
+        <iframe
+          ref={iframeRef}
+          src={pdfUrl}
+          title={fileName}
+          onLoad={() => {
+            if (!printedRef.current) {
+              printedRef.current = true;
+              window.setTimeout(triggerPrint, 350);
+            }
+          }}
+          style={{ flex: 1, width: '100%', border: 0, background: '#FFFFFF' }}
+        />
       )}
     </main>
   );
