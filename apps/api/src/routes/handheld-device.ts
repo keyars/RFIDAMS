@@ -51,6 +51,8 @@ const heartbeatSchema = z.object({
   settingsVersion: count.optional(),
   /** True when this report follows a completed upload. */
   synced: z.boolean().optional(),
+  /** True while the handheld UHF reader is actively scanning. */
+  scanning: z.boolean().optional(),
 });
 const resultSchema = z.object({ ok: z.boolean(), reason: z.string().trim().max(300).optional() });
 
@@ -226,10 +228,12 @@ async function heartbeat(request: FastifyRequest) {
               app_version = COALESCE($5, app_version), app_version_code = COALESCE($6, app_version_code), os_version = COALESCE($7, os_version),
               reader_firmware = COALESCE($8, reader_firmware), storage_used_bytes = COALESCE($9, storage_used_bytes), storage_total_bytes = COALESCE($10, storage_total_bytes),
               settings_applied_version = COALESCE($11, settings_applied_version), last_sync_at = CASE WHEN $12 THEN now() ELSE last_sync_at END,
-              offline_notified_at = NULL, telemetry_at = CASE WHEN $13 THEN now() ELSE telemetry_at END
+              offline_notified_at = NULL, telemetry_at = CASE WHEN $13 THEN now() ELSE telemetry_at END,
+              is_scanning = CASE WHEN $14::boolean IS NOT NULL THEN $14::boolean ELSE is_scanning END,
+              scanning_updated_at = CASE WHEN $14::boolean IS NOT NULL THEN now() ELSE scanning_updated_at END
         WHERE id = $1`,
       [device.id, b.batteryPct ?? null, b.charging ?? null, b.pendingUploads, b.appVersion ?? null, b.appVersionCode ?? null, b.osVersion ?? null, b.readerFirmware ?? null,
-        b.storageUsedBytes ?? null, b.storageTotalBytes ?? null, b.settingsVersion ?? null, b.synced ?? false, before.telemetry_due],
+        b.storageUsedBytes ?? null, b.storageTotalBytes ?? null, b.settingsVersion ?? null, b.synced ?? false, before.telemetry_due, b.scanning ?? null],
     );
     if (before.telemetry_due) {
       await client.query(

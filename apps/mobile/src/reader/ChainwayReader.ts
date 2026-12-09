@@ -176,7 +176,7 @@ export class ChainwayReader implements ReaderDriver {
       const prevOwner = this.owner;
       this.reading = false;
       this.seen.clear();
-      this.patch({ readingTags: undefined });
+      this.patch({ readingTags: undefined, scanning: false });
       try { await this.native.stopInventory(); } catch { /* ignore */ }
       try { await this.native.revokeWorkflow(prevOwner); } catch { /* ignore */ }
       this.owner = null;
@@ -192,7 +192,7 @@ export class ChainwayReader implements ReaderDriver {
   async release(owner: string) {
     if (this.owner !== owner) return;
     this.owner = null; this.reading = false; this.seen.clear();
-    this.patch({ readingTags: undefined });
+    this.patch({ readingTags: undefined, scanning: false });
     try { await this.native.revokeWorkflow(owner); } catch { /* already released */ }
   }
 
@@ -204,7 +204,8 @@ export class ChainwayReader implements ReaderDriver {
       this.readerMode = 'RFID';
     }
     this.reading = true;
-    try { await this.native.startInventory(); } catch (e) { this.reading = false; throw e; }
+    this.patch({ scanning: true });
+    try { await this.native.startInventory(); } catch (e) { this.reading = false; this.patch({ scanning: false }); throw e; }
   }
 
   async scanBarcode(timeoutMs: number): Promise<string | null> {
@@ -251,7 +252,7 @@ export class ChainwayReader implements ReaderDriver {
   async stopInventory() {
     // Stop listening first: tags in flight must not reach the screen after the person let go.
     this.reading = false;
-    this.patch({ readingTags: undefined });
+    this.patch({ readingTags: undefined, scanning: false });
     try { await this.native.stopInventory(); } catch { /* not reading */ }
   }
 

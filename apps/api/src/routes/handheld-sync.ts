@@ -133,6 +133,7 @@ export async function registerHandheldSyncRoutes(app: FastifyInstance) {
   app.get('/api/handheld/sync/settings', { preHandler: pre }, async (request, reply) => {
     try {
       return await withCtx(request, async ({ client, device, branchId }) => {
+        await client.query(`UPDATE app.devices SET last_sync_at = now(), last_seen_at = now() WHERE id = $1`, [device.id]);
         const company = view(await loadCompany(client));
         const { settings, version } = await settingsFor(client, device.id);
         const branch = (await client.query<{ id: string; code: string; name: string; time_zone: string | null }>(`SELECT id, code, name, time_zone FROM app.branches WHERE id = $1`, [branchId])).rows[0];

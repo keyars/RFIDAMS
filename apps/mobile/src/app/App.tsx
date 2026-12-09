@@ -10,6 +10,7 @@ import { RootNavigator } from '../navigation/RootNavigator';
 import { deviceKeyAvailable } from '../../modules/device-key';
 import { openDb } from '../data/db/open';
 import { reader } from '../reader';
+import { reportScanningState } from '../api/scanningPing';
 import { loadScannerPrefs } from '../reader/settings';
 import { loadAppPrefs } from '../state/prefsPersist';
 import { useShell } from '../state/shellStore';
@@ -20,6 +21,12 @@ export default function App() {
 
   // The only live source in P1: the real network state. Sync, release and user data arrive in later phases.
   useEffect(() => NetInfo.addEventListener((s) => useShell.getState().patch({ online: s.isConnected !== false })), []);
+
+  // Report live UHF scanning start/stop to Web Admin without blocking offline scanning
+  useEffect(
+    () => reader.subscribe((st) => reportScanningState(Boolean(st.scanning), st.batteryPct, st.charging)),
+    [],
+  );
 
   // Load saved sync & scanner preferences from SQLite and auto-connect the built-in Chainway RFID reader.
   useEffect(() => {

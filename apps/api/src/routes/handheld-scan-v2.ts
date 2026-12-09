@@ -535,6 +535,7 @@ export function registerHandheldScanV2Routes(app: FastifyInstance) {
           `UPDATE app.sync_batches SET applied_count = $2, rejected_count = $3, status = $4::app.sync_batch_status WHERE id = $1`,
           [batchId, applied, conflicts, batchStatus],
         );
+        await client.query(`UPDATE app.devices SET last_sync_at = now(), last_seen_at = now() WHERE id = $1`, [device.id]);
 
         return { ok: true, batchId, applied, conflicts, repeated: false, results };
       });

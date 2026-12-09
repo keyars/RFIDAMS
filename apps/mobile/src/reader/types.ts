@@ -5,7 +5,7 @@ export type ReaderStatus = {
   /** Set by the reader itself when it reports overheating (no threshold is guessed in the app). */
   overheated?: boolean;
   /** Tags counted by a running inventory; undefined when not reading. */
-  readingTags?: number; modeLabel?: string; modelLabel?: string;
+  readingTags?: number; scanning?: boolean; modeLabel?: string; modelLabel?: string;
 };
 
 export type ReaderDiagnostics = {

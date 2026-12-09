@@ -339,12 +339,14 @@ async function loadDashboardSnapshot(
       total: string;
       online: string;
       offline: string;
+      scanning: string;
       last_sync: Date | null;
     }>(
       `SELECT
          count(*) FILTER (WHERE ${deviceFleetSql('d')})::text AS total,
          count(*) FILTER (WHERE ${deviceOnlineSql('d')})::text AS online,
          count(*) FILTER (WHERE ${deviceFleetSql('d')} AND NOT COALESCE(${deviceOnlineSql('d')}, false))::text AS offline,
+         count(*) FILTER (WHERE d.status = 'active' AND d.is_scanning = true AND d.scanning_updated_at >= now() - interval '3 minutes')::text AS scanning,
          max(last_sync_at) AS last_sync
        FROM app.devices d
        WHERE d.branch_id = ANY($1::uuid[])`,
@@ -354,6 +356,7 @@ async function loadDashboardSnapshot(
   const devTotal = Number(devAgg.total);
   const devOnline = Number(devAgg.online);
   const devOffline = Number(devAgg.offline);
+  const devScanning = Number(devAgg.scanning);
 
   // 5. LIVE Audit activity directly from app.scan_sessions in company timezone (includes direct + scheduled audits + found_from_lost!)
   let auditDays: Array<{ label: string; found: number; missing: number; foundRaw: number; missingRaw: number }> = [];
@@ -957,7 +960,7 @@ async function loadDashboardSnapshot(
     glValues,
     shell: {
       missingCount,
-      handheldsScanning: liveSessions.length,
+      handheldsScanning: Math.max(liveSessions.length, devScanning),
       handheldsOnline: devOnline,
       handheldsTotal: devTotal,
       lastSyncAgo: formatRelativeTime(devAgg.last_sync),
