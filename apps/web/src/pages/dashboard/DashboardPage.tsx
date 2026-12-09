@@ -17,8 +17,21 @@ import { ModuleIcon, UiIcon } from '../../components/icons/Icons';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import styles from './DashboardPage.module.css';
 
+type DashboardPeriod = 'today' | 'week' | 'month';
+
+const DASHBOARD_PERIODS: Array<{ value: DashboardPeriod; label: string }> = [
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: 'This week' },
+  { value: 'month', label: 'This month' },
+];
+
 interface DashboardApiResponse {
   branch: { id: string; name: string };
+  period?: DashboardPeriod;
+  periodLabel?: string;
+  chartDaysCount?: number;
+  currency?: string;
+  timeZone?: string;
   generatedAt: string;
   kpis: Array<{
     module: ModuleKey;
@@ -186,17 +199,23 @@ export function DashboardPage() {
   const hasAllScope = branches.some((b) => b.id === 'all');
   const selectableBranches = branches.filter((b) => b.id !== 'all');
 
+  const [period, setPeriod] = useState<DashboardPeriod>('today');
   const [data, setData] = useState<DashboardApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const loadSeqRef = useRef(0);
 
-  const loadDashboard = useCallback(async (branchId: string, signal?: AbortSignal) => {
+  const loadDashboard = useCallback(async (branchId: string, selectedPeriod: DashboardPeriod, signal?: AbortSignal) => {
     const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const qs = branchId && branchId !== 'all' ? `?branch=${encodeURIComponent(branchId)}` : '';
+      const params = new URLSearchParams();
+      if (branchId && branchId !== 'all') {
+        params.set('branch', branchId);
+      }
+      params.set('period', selectedPeriod);
+      const qs = `?${params.toString()}`;
       const res = await apiFetch(`/api/dashboard${qs}`, { signal });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -219,12 +238,12 @@ export function DashboardPage() {
     }
   }, []);
 
-  // Load live PostgreSQL metrics whenever the selected branch changes
+  // Load live PostgreSQL metrics whenever the selected branch or period changes
   useEffect(() => {
     const controller = new AbortController();
-    void loadDashboard(selectedBranch.id, controller.signal);
+    void loadDashboard(selectedBranch.id, period, controller.signal);
     return () => controller.abort();
-  }, [selectedBranch.id, loadDashboard]);
+  }, [selectedBranch.id, period, loadDashboard]);
 
   // Load user's saved widget layout from app.dashboard_layouts
   useEffect(() => {
@@ -349,6 +368,7 @@ export function DashboardPage() {
           mode: exportMode,
           branchIds: exportMode === 'selected' ? exportBranchIds : ['all'],
           includeGl: canViewFinancial ? exportIncludeGl : false,
+          period,
           format: 'pdf',
         }),
       });
@@ -393,7 +413,7 @@ export function DashboardPage() {
       setExportModalOpen(false);
       setToast(`Dashboard PDF downloaded (${created.scopeLabel} · ${kb} KB).`);
       window.setTimeout(() => setToast(null), 5000);
-      void loadDashboard(selectedBranch.id);
+      void loadDashboard(selectedBranch.id, period);
     } catch (err) {
       if (err instanceof SessionExpiredError) return;
       setExportError((err as Error).message);
@@ -460,7 +480,46 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+            <div
+              role="group"
+              aria-label="Dashboard period"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                padding: 3,
+                borderRadius: 'var(--r-md)',
+                border: '1px solid var(--c-border-input)',
+                background: 'var(--c-card)',
+                gap: 2,
+              }}
+            >
+              {DASHBOARD_PERIODS.map((opt) => {
+                const active = period === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setPeriod(opt.value)}
+                    style={{
+                      height: 32,
+                      padding: '0 12px',
+                      border: 0,
+                      borderRadius: 'calc(var(--r-md) - 2px)',
+                      background: active ? 'var(--c-primary)' : 'transparent',
+                      color: active ? 'var(--c-on-dark)' : 'var(--c-text-muted)',
+                      font: `${active ? 700 : 600} 13px var(--font-body)`,
+                      cursor: 'pointer',
+                      transition: 'background-color 120ms ease, color 120ms ease',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
             <button
               type="button"
               disabled={exporting}
@@ -515,7 +574,7 @@ export function DashboardPage() {
         {error && (
           <ErrorBanner
             message={error}
-            onRetry={() => void loadDashboard(selectedBranch.id)}
+            onRetry={() => void loadDashboard(selectedBranch.id, period)}
           />
         )}
 
@@ -636,7 +695,7 @@ export function DashboardPage() {
                         fontWeight: 700,
                       }}
                     >
-                      Audit activity · last 14 days
+                      Audit activity · last {data.chartDaysCount ?? data.auditDays.length ?? 14} days
                     </h2>
                     <div
                       style={{
@@ -648,7 +707,7 @@ export function DashboardPage() {
                       }}
                     >
                       <Link
-                        to="/audits/today"
+                        to="/audits/sessions"
                         style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none' }}
                       >
                         <span
@@ -675,13 +734,13 @@ export function DashboardPage() {
                         />
                         Missing
                       </Link>
-                      <Link to="/audits/today" style={{ fontSize: 13, fontWeight: 600 }}>
+                      <Link to="/audits/sessions" style={{ fontSize: 13, fontWeight: 600 }}>
                         View audits
                       </Link>
                     </div>
                   </div>
                   <BarChart
-                    ariaLabel="Bar chart of assets audited per day over the last 14 days"
+                    ariaLabel={`Bar chart of assets audited per day over the last ${data.chartDaysCount ?? data.auditDays.length ?? 14} days`}
                     primaryColor="#16A34A"
                     secondaryColor="#DC2626"
                     maxY={maxY}
@@ -958,7 +1017,7 @@ export function DashboardPage() {
                       Live scan sessions
                     </h2>
                     <Link
-                      to="/audits/today"
+                      to="/audits/sessions"
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -1059,7 +1118,7 @@ export function DashboardPage() {
                   </h2>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                     <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text-muted)' }}>
-                      Net book value (AED)
+                      Net book value ({data.currency ?? 'AED'})
                     </span>
                     <Link to="/masters/general-ledgers" style={{ fontSize: 13, fontWeight: 600 }}>
                       Manage GL

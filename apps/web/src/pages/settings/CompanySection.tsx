@@ -68,6 +68,48 @@ export function CompanySection({ all, tick, onSaved, onDirty }: { all: SettingsA
       })
       .catch((e: Error) => setTplMsg({ tone: 'error', text: e.message }));
 
+  const fetchPdfTemplateBlob = async (): Promise<Blob | null> => {
+    setTplMsg(null);
+    const res = await apiFetch('/api/company/pdf-template');
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      setTplMsg({ tone: 'error', text: body.error ?? 'Could not load the existing PDF template.' });
+      return null;
+    }
+    return res.blob();
+  };
+
+  const viewPdfTemplate = async () => {
+    setTplBusy(true);
+    try {
+      const blob = await fetchPdfTemplateBlob();
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } finally {
+      setTplBusy(false);
+    }
+  };
+
+  const downloadPdfTemplate = async () => {
+    setTplBusy(true);
+    try {
+      const blob = await fetchPdfTemplateBlob();
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = all.company.pdfTemplateName || 'company-pdf-template.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } finally {
+      setTplBusy(false);
+    }
+  };
+
   return (
     <>
       <Card title="Company" help="Used in documents, reports and asset numbers.">
@@ -157,14 +199,24 @@ export function CompanySection({ all, tick, onSaved, onDirty }: { all: SettingsA
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {all.company.hasPdfTemplate && (
-              <a
-                href="/api/company/pdf-template"
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ ...secondaryBtn, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
-              >
-                Preview PDF
-              </a>
+              <>
+                <button
+                  type="button"
+                  style={secondaryBtn}
+                  disabled={tplBusy}
+                  onClick={() => void viewPdfTemplate()}
+                >
+                  View PDF
+                </button>
+                <button
+                  type="button"
+                  style={secondaryBtn}
+                  disabled={tplBusy}
+                  onClick={() => void downloadPdfTemplate()}
+                >
+                  Download template
+                </button>
+              </>
             )}
             {can && (
               <>

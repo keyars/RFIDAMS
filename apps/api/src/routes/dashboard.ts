@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { ageBuckets, ageSql, getMissingSettings } from '../lib/missing-engine.js';
 import { generateDashboardPdf, type DashboardPdfPayload } from '../lib/dashboard-pdf.js';
+import { applyCompanyPdfTemplate, loadCompanyPdfBranding } from '../lib/pdf-template.js';
+import { loadCompany } from '../lib/settings.js';
 import { requireAuth, type AuthSessionContext } from '../middleware/auth.js';
 import { getOperationsSettings } from '../lib/operations-engine.js';
 
@@ -53,17 +55,18 @@ const exportPostSchema = z.object({
   branchId: z.string().optional(),
   branchIds: z.array(z.string()).optional(),
   mode: z.enum(['all', 'selected']).optional(),
+  period: z.enum(['today', 'week', 'month']).optional().default('today'),
   includeGl: z.boolean().optional(),
   format: z.enum(['pdf', 'xlsx', 'csv']).optional().default('pdf'),
 });
 
 const EXPORT_DIR = path.resolve(process.cwd(), '.exports');
 
-function formatCompactAed(amount: number): string {
-  if (amount >= 1_000_000_000) return `AED ${(amount / 1_000_000_000).toFixed(1)}B`;
-  if (amount >= 1_000_000) return `AED ${(amount / 1_000_000).toFixed(1)}M`;
-  if (amount >= 1_000) return `AED ${(amount / 1_000).toFixed(1)}K`;
-  return `AED ${Math.round(amount).toLocaleString('en-US')}`;
+function formatCompactMoney(amount: number, currency = 'AED'): string {
+  if (amount >= 1_000_000_000) return `${currency} ${(amount / 1_000_000_000).toFixed(1)}B`;
+  if (amount >= 1_000_000) return `${currency} ${(amount / 1_000_000).toFixed(1)}M`;
+  if (amount >= 1_000) return `${currency} ${(amount / 1_000).toFixed(1)}K`;
+  return `${currency} ${Math.round(amount).toLocaleString('en-US')}`;
 }
 
 function formatRelativeTime(isoOrDate: Date | string | null): string {
@@ -98,10 +101,17 @@ interface BranchRow {
   name: string;
 }
 
+type DashboardPeriod = 'today' | 'week' | 'month';
+
 type SnapshotResult =
   | { forbidden: true }
   | {
       forbidden: false;
+      period: DashboardPeriod;
+      periodLabel: string;
+      chartDaysCount: number;
+      currency: string;
+      timeZone: string;
       branch: { id: string; name: string };
       selectedBranchIds: string[];
       selectedBranchNames: string[];
@@ -128,8 +138,16 @@ async function loadDashboardSnapshot(
   client: PoolClient,
   auth: AuthSessionContext,
   requestedBranches: string[] | 'all',
+  period: DashboardPeriod = 'today',
 ): Promise<SnapshotResult> {
   const canViewFinancial = auth.permissions.includes('asset.view_financial');
+  const company = await loadCompany(client);
+  const tz = company.time_zone || 'UTC';
+  const currency = company.base_currency || 'AED';
+  const periodDays = period === 'today' ? 1 : period === 'week' ? 7 : 30;
+  const chartDaysCount = period === 'month' ? 30 : 14;
+  const periodLabel = period === 'today' ? 'Today' : period === 'week' ? 'This week' : 'This month';
+  const periodSuffix = period === 'today' ? 'today' : period === 'week' ? 'this week' : 'this month';
 
   // 1. Resolve permitted branches & active branch filter (supports All, single, or multi-select!)
   const branchRows: BranchRow[] = auth.scopeAll
@@ -195,11 +213,11 @@ async function loadDashboardSnapshot(
       ? selectedBranches.map((b) => b.name).join(', ')
       : `${selectedBranches.length} selected branches`;
 
-  // 2. Core asset KPIs & tagging breakdown (single pass over app.assets with RLS active!)
+  // 2. Core asset KPIs & tagging breakdown (single pass over app.assets with company timezone!)
   const assetAgg = (
     await memoQuery<{
       total: string;
-      added_7d: string;
+      added_period: string;
       verified: string;
       tagged: string;
       printed: string;
@@ -207,26 +225,27 @@ async function loadDashboardSnapshot(
       missing: string;
       missing_value: string;
       warranties_30d: string;
-    }>(client, 
-      `SELECT
+    }>(client,
+      `WITH tz AS (SELECT (now() AT TIME ZONE $2)::date AS today)
+       SELECT
          count(*)::text AS total,
-         count(*) FILTER (WHERE created_at >= now() - interval '7 days')::text AS added_7d,
-         count(*) FILTER (WHERE tag_state = 'verified')::text AS verified,
-         count(*) FILTER (WHERE tag_state = 'tagged')::text AS tagged,
-         count(*) FILTER (WHERE tag_state = 'printed')::text AS printed,
-         count(*) FILTER (WHERE tag_state NOT IN ('tagged', 'verified', 'printed'))::text AS not_tagged,
-         count(*) FILTER (WHERE status = 'missing')::text AS missing,
-         COALESCE(sum(book_value) FILTER (WHERE status = 'missing'), 0)::text AS missing_value,
-         count(*) FILTER (WHERE warranty_end BETWEEN current_date AND current_date + 30)::text AS warranties_30d
-       FROM app.assets
-       WHERE is_active = true AND status <> 'disposed'
-         AND ($1::uuid[] IS NULL OR branch_id = ANY($1::uuid[]))`,
-      [filterBranchIds],
+         count(*) FILTER (WHERE (a.created_at AT TIME ZONE $2)::date >= tz.today - ($3::int - 1))::text AS added_period,
+         count(*) FILTER (WHERE a.tag_state = 'verified')::text AS verified,
+         count(*) FILTER (WHERE a.tag_state = 'tagged')::text AS tagged,
+         count(*) FILTER (WHERE a.tag_state = 'printed')::text AS printed,
+         count(*) FILTER (WHERE a.tag_state NOT IN ('tagged', 'verified', 'printed'))::text AS not_tagged,
+         count(*) FILTER (WHERE a.status = 'missing')::text AS missing,
+         COALESCE(sum(a.book_value) FILTER (WHERE a.status = 'missing'), 0)::text AS missing_value,
+         count(*) FILTER (WHERE a.warranty_end BETWEEN tz.today AND tz.today + 30)::text AS warranties_30d
+       FROM app.assets a, tz
+       WHERE a.is_active = true AND a.status <> 'disposed'
+         AND ($1::uuid[] IS NULL OR a.branch_id = ANY($1::uuid[]))`,
+      [filterBranchIds, tz, periodDays],
     )
   ).rows[0];
 
   const totalAssets = Number(assetAgg.total);
-  const added7d = Number(assetAgg.added_7d);
+  const addedInPeriod = Number(assetAgg.added_period);
   const verifiedCount = Number(assetAgg.verified);
   const taggedOnlyCount = Number(assetAgg.tagged);
   const printedCount = Number(assetAgg.printed);
@@ -237,21 +256,23 @@ async function loadDashboardSnapshot(
   const missingValueAed = Number(assetAgg.missing_value);
   const warranties30d = Number(assetAgg.warranties_30d);
 
-  // 3. Audit coverage (30 days) from app.locations (RLS scoped!)
+  // 3. Audit coverage (for selected period window: 30d on today/month, 7d on week) from app.locations
+  const covDays = period === 'week' ? 7 : 30;
   const locCov = (
-    await client.query<{ total_locs: string; audited_30d: string }>(
-      `SELECT
+    await client.query<{ total_locs: string; audited_period: string }>(
+      `WITH tz AS (SELECT (now() AT TIME ZONE $2)::date AS today)
+       SELECT
          count(*)::text AS total_locs,
-         count(*) FILTER (WHERE last_audited_at >= now() - interval '30 days')::text AS audited_30d
-       FROM app.locations
-       WHERE is_active = true
-         AND ($1::uuid[] IS NULL OR branch_id = ANY($1::uuid[]))`,
-      [filterBranchIds],
+         count(*) FILTER (WHERE (l.last_audited_at AT TIME ZONE $2)::date >= tz.today - ($3::int - 1))::text AS audited_period
+       FROM app.locations l, tz
+       WHERE l.is_active = true
+         AND ($1::uuid[] IS NULL OR l.branch_id = ANY($1::uuid[]))`,
+      [filterBranchIds, tz, covDays],
     )
   ).rows[0];
   const totalLocs = Number(locCov.total_locs);
-  const audited30dLocs = Number(locCov.audited_30d);
-  const coverage30dPct = totalLocs > 0 ? Math.round((100 * audited30dLocs) / totalLocs) : 0;
+  const auditedPeriodLocs = Number(locCov.audited_period);
+  const coveragePct = totalLocs > 0 ? Math.round((100 * auditedPeriodLocs) / totalLocs) : 0;
 
   // 4. Devices online/offline from app.devices
   const devAgg = (
@@ -275,28 +296,49 @@ async function loadDashboardSnapshot(
   const devOnline = Number(devAgg.online);
   const devOffline = Number(devAgg.offline);
 
-  // 5. Audit activity · last 14 days from app.summary_audit_daily (full 14-day calendar spine)
+  // 5. LIVE Audit activity directly from app.scan_sessions in company timezone (includes direct + scheduled audits + found_from_lost!)
   const dailyRows = (
     await client.query<{ day: string; found: number; missing: number; sessions: number }>(
-      `WITH days AS (
-         SELECT generate_series(current_date - 13, current_date, interval '1 day')::date AS day
+      `WITH tz AS (SELECT (now() AT TIME ZONE $2)::date AS today),
+       days AS (
+         SELECT generate_series(tz.today - ($3::int - 1), tz.today, interval '1 day')::date AS day FROM tz
+       ),
+       live AS (
+         SELECT
+           (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date AS day,
+           sum(s.found_count + s.found_from_lost_count)::int AS found,
+           sum(s.missing_count)::int AS missing,
+           count(*)::int AS sessions
+         FROM app.scan_sessions s
+         JOIN app.locations l ON l.id = s.location_id
+         CROSS JOIN tz
+         WHERE s.purpose = 'audit'
+           AND s.status IN ('approved', 'submitted')
+           AND l.branch_id = ANY($1::uuid[])
+           AND (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date >= tz.today - ($3::int - 1)
+         GROUP BY 1
        )
        SELECT
          d.day::text AS day,
-         COALESCE(sum(s.found), 0)::int AS found,
-         COALESCE(sum(s.missing), 0)::int AS missing,
-         COALESCE(sum(s.sessions), 0)::int AS sessions
+         COALESCE(live.found, 0)::int AS found,
+         COALESCE(live.missing, 0)::int AS missing,
+         COALESCE(live.sessions, 0)::int AS sessions
        FROM days d
-       LEFT JOIN app.summary_audit_daily s
-         ON s.day = d.day
-        AND s.branch_id = ANY($1::uuid[])
-       GROUP BY d.day
+       LEFT JOIN live ON live.day = d.day
        ORDER BY d.day ASC`,
-      [branchFilterArray],
+      [branchFilterArray, tz, chartDaysCount],
     )
   ).rows;
 
-  const todayAudit = dailyRows[dailyRows.length - 1] ?? { found: 0, missing: 0, sessions: 0 };
+  const periodSlice = dailyRows.slice(-periodDays);
+  const periodAudit = periodSlice.reduce(
+    (acc, r) => ({
+      found: acc.found + r.found,
+      missing: acc.missing + r.missing,
+      sessions: acc.sessions + r.sessions,
+    }),
+    { found: 0, missing: 0, sessions: 0 },
+  );
   const auditDays = dailyRows.map((d) => ({
     label: String(Number(String(d.day).slice(8, 10))),
     found: Number((d.found / 1000).toFixed(2)),
@@ -425,27 +467,37 @@ async function loadDashboardSnapshot(
     };
   });
 
-  // 9. Audit coverage by branch · last 12 weeks (heatmap from real summary_audit_daily!)
-  const heatRows = (
-    await client.query<{ branch_id: string; week_idx: number; found_sum: string; sess_sum: string }>(
-      `SELECT
-         branch_id,
-         LEAST(11, GREATEST(0, 11 - floor((current_date - day) / 7.0)::int)) AS week_idx,
-         sum(found)::text AS found_sum,
-         sum(sessions)::text AS sess_sum
-       FROM app.summary_audit_daily
-       WHERE branch_id = ANY($1::uuid[])
-         AND day >= current_date - 83
-       GROUP BY branch_id, week_idx
-       ORDER BY branch_id, week_idx`,
+  // 9. REAL Audit coverage by branch · last 12 weeks (% of active locations audited per branch per week!)
+  const [branchLocTotals, heatRows] = await Promise.all([
+    client.query<{ branch_id: string; total: number }>(
+      `SELECT branch_id, count(*)::int AS total FROM app.locations WHERE is_active = true AND branch_id = ANY($1::uuid[]) GROUP BY branch_id`,
       [branchFilterArray],
-    )
-  ).rows;
+    ),
+    client.query<{ branch_id: string; week_idx: number; audited_locs: number }>(
+      `WITH tz AS (SELECT (now() AT TIME ZONE $2)::date AS today)
+       SELECT
+         l.branch_id,
+         LEAST(11, GREATEST(0, 11 - floor((tz.today - (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date) / 7.0)::int)) AS week_idx,
+         count(DISTINCT s.location_id)::int AS audited_locs
+       FROM app.scan_sessions s
+       JOIN app.locations l ON l.id = s.location_id
+       CROSS JOIN tz
+       WHERE s.purpose = 'audit'
+         AND s.status IN ('approved', 'submitted')
+         AND l.branch_id = ANY($1::uuid[])
+         AND (COALESCE(s.started_at, s.finished_at, s.created_at) AT TIME ZONE $2)::date >= tz.today - 83
+       GROUP BY l.branch_id, week_idx
+       ORDER BY l.branch_id, week_idx`,
+      [branchFilterArray, tz],
+    ),
+  ]);
 
+  const branchLocMap = new Map(branchLocTotals.rows.map((r) => [r.branch_id, r.total]));
   const heatByBranch = new Map<string, Map<number, number>>();
-  for (const hr of heatRows) {
+  for (const hr of heatRows.rows) {
     const m = heatByBranch.get(hr.branch_id) ?? new Map<number, number>();
-    const pct = Math.min(100, Math.max(25, Math.round(Number(hr.sess_sum) * 5.2)));
+    const totalInBranch = Math.max(1, branchLocMap.get(hr.branch_id) ?? 1);
+    const pct = Math.min(100, Math.round((100 * hr.audited_locs) / totalInBranch));
     m.set(hr.week_idx, pct);
     heatByBranch.set(hr.branch_id, m);
   }
@@ -548,10 +600,14 @@ async function loadDashboardSnapshot(
   ]);
   const recentActivity = actRows.map((r) => {
     let to = '/activity';
-    if (r.entity_type === 'asset' && r.entity_id && isUuid(r.entity_id)) {
+    if (r.entity_type === 'scan_session' && r.entity_id && isUuid(r.entity_id)) {
+      to = `/audits/sessions/${encodeURIComponent(r.entity_id)}`;
+    } else if (r.entity_type === 'asset' && r.entity_id && isUuid(r.entity_id)) {
       to = `/assets/${encodeURIComponent(r.entity_id)}`;
     } else if (r.entity_type === 'location' && r.entity_id && isUuid(r.entity_id)) {
       to = `/locations/${encodeURIComponent(r.entity_id)}`;
+    } else if (r.module === 'audits') {
+      to = '/audits/sessions';
     } else if (r.module === 'masters') {
       to = '/masters/categories';
     } else if (r.module === 'locations') {
@@ -591,25 +647,28 @@ async function loadDashboardSnapshot(
         code: g.code,
         name: `${g.code} · ${g.name}`,
         valueAed: val,
-        display: formatCompactAed(val),
+        display: formatCompactMoney(val, currency),
         pct: `${Math.round((100 * val) / maxGl)}%`,
         to: `/assets?glAccountId=${encodeURIComponent(g.id)}`,
       };
     });
   }
 
-  // 13. Sparklines from live 10-day series
-  const last10Found = auditDays.slice(-10).map((d) => Math.max(1, Math.round(d.found * 10)));
-  const sparkPad = (arr: number[], fallback: number[]) => (arr.length >= 4 ? arr : fallback);
+  // 13. Real data sparklines (zero hardcoded mock arrays!)
+  const auditSpark = auditDays.slice(-10).map((d) => d.foundRaw);
+  const coverageSpark = heatmap.length > 0
+    ? Array.from({ length: 12 }, (_, w) => Math.round(heatmap.reduce((acc, b) => acc + (b.cells[w]?.pct ?? 0), 0) / heatmap.length))
+    : [coveragePct, coveragePct];
+  const flatSpark = (v: number) => [v, v, v, v, v, v];
 
   const kpis = [
     {
       module: 'assets',
       label: 'Total assets',
       value: totalAssets.toLocaleString('en-US'),
-      delta: `+${added7d.toLocaleString('en-US')} this week`,
+      delta: `+${addedInPeriod.toLocaleString('en-US')} ${periodSuffix}`,
       good: true,
-      spark: [92, 94, 95, 96, 98, 99, 101, 102, 104, 105],
+      spark: [Math.max(0, totalAssets - addedInPeriod), Math.max(0, totalAssets - Math.round(addedInPeriod * 0.5)), totalAssets],
       to: '/assets',
     },
     {
@@ -618,34 +677,34 @@ async function loadDashboardSnapshot(
       value: `${taggedPct}%`,
       delta: `${taggedTotal.toLocaleString('en-US')} tagged`,
       good: taggedPct >= 75,
-      spark: [72, 74, 76, 78, 79, 81, 82, 83, 84, Math.round(taggedPct)],
+      spark: flatSpark(Math.round(taggedPct)),
       to: '/assets?tagState=verified,tagged',
     },
     {
       module: 'audits',
-      label: 'Audited today',
-      value: todayAudit.found.toLocaleString('en-US'),
-      delta: `${todayAudit.sessions} sessions`,
+      label: period === 'today' ? 'Audited today' : period === 'week' ? 'Audited this week' : 'Audited this month',
+      value: periodAudit.found.toLocaleString('en-US'),
+      delta: `${periodAudit.sessions} ${periodAudit.sessions === 1 ? 'audit' : 'audits'}`,
       good: true,
-      spark: sparkPad(last10Found, [12, 15, 9, 4, 16, 18, 17, 8, 17, 18]),
-      to: '/audits/today',
+      spark: auditSpark.length >= 2 ? auditSpark : flatSpark(periodAudit.found),
+      to: '/audits/sessions',
     },
     {
       module: 'locations',
-      label: 'Audit coverage · 30 d',
-      value: `${coverage30dPct}%`,
-      delta: `${audited30dLocs} of ${totalLocs} locations`,
-      good: coverage30dPct >= 80,
-      spark: [70, 74, 76, 79, 82, 85, 88, 91, 95, Math.max(10, coverage30dPct)],
+      label: `Audit coverage · ${covDays} d`,
+      value: `${coveragePct}%`,
+      delta: `${auditedPeriodLocs} of ${totalLocs} locations`,
+      good: coveragePct >= 80,
+      spark: coverageSpark,
       to: '/locations',
     },
     {
       module: 'missing',
       label: 'Missing assets',
       value: missingCount.toLocaleString('en-US'),
-      delta: canViewFinancial ? formatCompactAed(missingValueAed) : `${ageCounts[0].count} in last 7 d`,
+      delta: canViewFinancial ? formatCompactMoney(missingValueAed, currency) : `${ageCounts[0]?.count ?? 0} in last 7 d`,
       good: missingCount === 0,
-      spark: [16, 15, 15, 14, 14, 13.5, 13.4, 13.1, 13, Math.max(1, Number((missingCount / 100).toFixed(1)))],
+      spark: flatSpark(missingCount),
       to: '/assets?view=missing',
     },
     {
@@ -654,7 +713,7 @@ async function loadDashboardSnapshot(
       value: `${devOnline} / ${devTotal}`,
       delta: `${devOffline} offline`,
       good: devOffline === 0,
-      spark: [26, 28, 30, 29, 32, 31, 30, 31, 30, Math.max(1, devOnline)],
+      spark: flatSpark(devOnline),
       to: '/devices/handhelds',
     },
   ];
@@ -692,6 +751,11 @@ async function loadDashboardSnapshot(
 
   return {
     forbidden: false,
+    period,
+    periodLabel,
+    chartDaysCount,
+    currency,
+    timeZone: tz,
     branch: { id: activeBranchId, name: activeBranchName },
     selectedBranchIds: selectedBranches.map((b) => b.id),
     selectedBranchNames: selectedBranches.map((b) => b.name),
@@ -703,7 +767,7 @@ async function loadDashboardSnapshot(
     auditDays,
     auditMaxY: maxDailyK,
     missingTotal: missingCount,
-    missingValueDisplay: canViewFinancial ? formatCompactAed(missingValueAed) : null,
+    missingValueDisplay: canViewFinancial ? formatCompactMoney(missingValueAed, currency) : null,
     aging,
     categories,
     liveSessions,
@@ -754,10 +818,12 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
     return { scopeAll: auth.scopeAll, branches };
   });
 
-  // ---- GET /api/dashboard?branch=<uuid|code|all|uuid1,uuid2> ----
+  // ---- GET /api/dashboard?branch=<uuid|code|all|uuid1,uuid2>&period=today|week|month ----
   app.get('/api/dashboard', { preHandler: requireAuth }, async (request, reply) => {
     const auth = request.auth!;
-    const rawBranch = ((request.query as { branch?: string }).branch ?? 'all').trim();
+    const qs = request.query as { branch?: string; period?: string };
+    const rawBranch = (qs.branch ?? 'all').trim();
+    const period: DashboardPeriod = qs.period === 'week' || qs.period === 'month' ? qs.period : 'today';
     const requested: string[] | 'all' =
       rawBranch === '' || rawBranch === 'all'
         ? 'all'
@@ -770,7 +836,7 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
         scopeAll: auth.scopeAll,
         scopePaths: auth.scopePaths,
       },
-      async (client) => loadDashboardSnapshot(client, auth, requested),
+      async (client) => loadDashboardSnapshot(client, auth, requested, period),
     );
 
     if (payload.forbidden) {
@@ -828,7 +894,7 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'Invalid export parameters.' });
     }
 
-    const { branchId, branchIds, mode, includeGl, format } = parsed.data;
+    const { branchId, branchIds, mode, period, includeGl, format } = parsed.data;
     const ip = request.ip || null;
 
     let requested: string[] | 'all' = 'all';
@@ -855,7 +921,7 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
         scopePaths: auth.scopePaths,
       },
       async (client) => {
-        const snap = await loadDashboardSnapshot(client, auth, requested);
+        const snap = await loadDashboardSnapshot(client, auth, requested, period);
         if (snap.forbidden) {
           return { forbidden: true as const };
         }
@@ -878,7 +944,7 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
           ? `All ${snap.selectedBranchNames.length} active branches`
           : `${snap.selectedBranchNames.length} selected ${snap.selectedBranchNames.length === 1 ? 'branch' : 'branches'}: ${snap.selectedBranchNames.join(', ')}`;
 
-        const pdfBuffer = await generateDashboardPdf({
+        const rawPdfBuffer = await generateDashboardPdf({
           companyName: auth.companyName,
           generatedBy: auth.fullName,
           generatedByRole: auth.roleName,
@@ -902,6 +968,10 @@ export async function registerDashboardRoutes(app: FastifyInstance) {
           glValues: snap.glValues,
           shell: snap.shell,
         });
+        const branding = await loadCompanyPdfBranding(client);
+        const pdfBuffer = branding.templateBuffer
+          ? await applyCompanyPdfTemplate(rawPdfBuffer, branding.templateBuffer)
+          : rawPdfBuffer;
 
         const filtersJson = {
           scope: 'dashboard',
