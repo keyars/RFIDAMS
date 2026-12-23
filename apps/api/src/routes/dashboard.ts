@@ -247,6 +247,7 @@ async function loadDashboardSnapshot(
     await memoQuery<{
       total: string;
       added_period: string;
+      rfid_total: string;
       verified: string;
       tagged: string;
       printed: string;
@@ -269,10 +270,11 @@ async function loadDashboardSnapshot(
              ELSE (a.created_at AT TIME ZONE $2)::date >= tz.today - ($3::int - 1)
            END
          )::text AS added_period,
-         count(*) FILTER (WHERE a.tag_state = 'verified')::text AS verified,
-         count(*) FILTER (WHERE a.tag_state = 'tagged')::text AS tagged,
-         count(*) FILTER (WHERE a.tag_state = 'printed')::text AS printed,
-         count(*) FILTER (WHERE a.tag_state NOT IN ('tagged', 'verified', 'printed'))::text AS not_tagged,
+         count(*) FILTER (WHERE a.tracking_mode = 'rfid')::text AS rfid_total,
+         count(*) FILTER (WHERE a.tracking_mode = 'rfid' AND a.tag_state = 'verified')::text AS verified,
+         count(*) FILTER (WHERE a.tracking_mode = 'rfid' AND a.tag_state = 'tagged')::text AS tagged,
+         count(*) FILTER (WHERE a.tracking_mode = 'rfid' AND a.tag_state = 'printed')::text AS printed,
+         count(*) FILTER (WHERE a.tracking_mode = 'rfid' AND a.tag_state NOT IN ('tagged', 'verified', 'printed'))::text AS not_tagged,
          count(*) FILTER (WHERE a.status = 'missing')::text AS missing,
          COALESCE(sum(a.book_value) FILTER (WHERE a.status = 'missing'), 0)::text AS missing_value,
          count(*) FILTER (WHERE a.warranty_end BETWEEN tz.today AND tz.today + 30)::text AS warranties_30d
@@ -289,8 +291,9 @@ async function loadDashboardSnapshot(
   const taggedOnlyCount = Number(assetAgg.tagged);
   const printedCount = Number(assetAgg.printed);
   const notTaggedCount = Number(assetAgg.not_tagged);
+  const rfidTotal = Number(assetAgg.rfid_total);
   const taggedTotal = verifiedCount + taggedOnlyCount;
-  const taggedPct = totalAssets > 0 ? Number(((100 * taggedTotal) / totalAssets).toFixed(1)) : 0;
+  const taggedPct = rfidTotal > 0 ? Number(((100 * taggedTotal) / rfidTotal).toFixed(1)) : 0;
   const missingCount = Number(assetAgg.missing);
   const missingValueAed = Number(assetAgg.missing_value);
   const warranties30d = Number(assetAgg.warranties_30d);

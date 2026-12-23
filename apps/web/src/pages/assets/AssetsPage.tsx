@@ -106,7 +106,7 @@ export function AssetsPage() {
   const [previewTab, setPreviewTab] = useState<PreviewTabId>('details');
   const [focusedDetail, setFocusedDetail] = useState<AssetDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [previewOffsetY, setPreviewOffsetY] = useState(0);
+  const [, setPreviewOffsetY] = useState(0);
 
   const listLayoutRef = useRef<HTMLDivElement | null>(null);
   const tableContainerRef = useRef<HTMLDivElement | null>(null);
@@ -211,7 +211,7 @@ export function AssetsPage() {
         if (seq === seqRef.current) {
           setData(json);
           setFocusedId((prev) =>
-            prev && json.items.some((i) => i.id === prev) ? prev : json.items[0]?.id ?? null,
+            prev && json.items.some((i) => i.id === prev) ? prev : null,
           );
         }
       } catch (err) {
@@ -1946,59 +1946,96 @@ export function AssetsPage() {
             </div>
           </div>
 
-          {/* Focused Asset 4-Tab Side Preview — aligned vertically adjacent to the selected row */}
+          {/* Non-intrusive Quick View Slide-Over Drawer — overlays the list without disturbing full-width table */}
           {focusedAsset && (
-            <div
-              ref={previewRailRef}
-              style={{
-                flex: '0 0 330px',
-                position: 'relative',
-              }}
-            >
-              <aside
-                ref={previewCardRef}
-                aria-label="Selected asset preview"
-                data-testid="asset-adjacent-preview"
+            <>
+              <div
+                aria-hidden="true"
+                onClick={() => setFocusedId(null)}
                 style={{
-                  transform: `translateY(${previewOffsetY}px)`,
-                  transition: 'transform 160ms ease',
-                  background: 'var(--c-card)',
-                  border: '1px solid var(--c-border)',
-                  borderLeft: '3px solid var(--c-primary)',
-                  borderRadius: 'var(--r-card)',
-                  padding: 14,
+                  position: 'fixed',
+                  inset: 0,
+                  background: 'rgba(11, 27, 63, 0.16)',
+                  zIndex: 48,
+                }}
+              />
+              <div
+                ref={previewRailRef}
+                style={{
+                  position: 'fixed',
+                  top: 64,
+                  right: 0,
+                  bottom: 0,
+                  width: 'min(420px, 94vw)',
+                  zIndex: 50,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 10,
-                  boxShadow: '0 4px 14px rgba(11, 27, 63, 0.06)',
                 }}
               >
-                {/* Preview Header */}
-                <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
-                  >
-                    <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-primary)' }}>
-                      {focusedAsset.assetCode}
-                    </span>
-                    <div style={{ display: 'inline-flex', gap: 4 }}>
-                      <span
-                        style={{
-                          padding: '2px 7px',
-                          borderRadius: 'var(--r-pill)',
-                          background: tagBadgeStyle(focusedAsset.tagState).bg,
-                          color: tagBadgeStyle(focusedAsset.tagState).fg,
-                          fontSize: 10,
-                          fontWeight: 700,
-                        }}
-                      >
-                        {focusedAsset.tagStateLabel}
+                <aside
+                  ref={previewCardRef}
+                  aria-label="Selected asset preview"
+                  data-testid="asset-adjacent-preview"
+                  style={{
+                    height: '100%',
+                    overflowY: 'auto',
+                    background: 'var(--c-card)',
+                    borderLeft: '3px solid var(--c-primary)',
+                    padding: 18,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                    boxShadow: '-10px 0 32px rgba(11, 27, 63, 0.16)',
+                  }}
+                >
+                  {/* Preview Header */}
+                  <div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                      }}
+                    >
+                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-primary)' }}>
+                        Quick View · {focusedAsset.assetCode}
                       </span>
+                      <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                        <span
+                          style={{
+                            padding: '2px 7px',
+                            borderRadius: 'var(--r-pill)',
+                            background: tagBadgeStyle(focusedAsset.tagState).bg,
+                            color: tagBadgeStyle(focusedAsset.tagState).fg,
+                            fontSize: 10,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {focusedAsset.tagStateLabel}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Close quick view"
+                          onClick={() => setFocusedId(null)}
+                          style={{
+                            border: '1px solid var(--c-border)',
+                            background: 'var(--c-subtle)',
+                            color: 'var(--c-text)',
+                            borderRadius: 6,
+                            width: 26,
+                            height: 26,
+                            cursor: 'pointer',
+                            fontWeight: 700,
+                            fontSize: 13,
+                            lineHeight: '22px',
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ marginTop: 4 }}>
                       <span
                         style={{
                           padding: '2px 7px',
@@ -2012,8 +2049,7 @@ export function AssetsPage() {
                         {focusedAsset.statusLabel}
                       </span>
                     </div>
-                  </div>
-                  <h2 style={{ margin: '4px 0 0', fontFamily: 'var(--font-heading)', fontSize: 15 }}>
+                  <h2 style={{ margin: '6px 0 0', fontFamily: 'var(--font-heading)', fontSize: 15 }}>
                     {focusedAsset.name}
                   </h2>
                 </div>
@@ -2459,6 +2495,7 @@ export function AssetsPage() {
                 </div>
               </aside>
             </div>
+            </>
           )}
         </div>
       )}

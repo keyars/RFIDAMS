@@ -10,6 +10,10 @@ const apiProxy = {
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    // Avoid colliding with the React Router `/assets` route on Apache servers
+    assetsDir: '_static',
+  },
   server: {
     host: 'localhost',
     port: 5173,

@@ -5,7 +5,8 @@ import { EmptyState } from '../../components/feedback/EmptyState';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { CardSkeleton, TableSkeleton } from '../../components/feedback/Skeleton';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
-import { disabledStyle, inputStyle, KpiTile, labelStyle, linkBtn, Notice, Pager, secondaryBtn, smallBtn, tdStyle, thStyle } from '../audits/auditsUi';
+import { disabledStyle, inputStyle, KpiTile, labelStyle, linkBtn, Notice, Pager, primaryBtn, secondaryBtn, smallBtn, tdStyle, thStyle } from '../audits/auditsUi';
+import { AssetPicker } from './AssetPicker';
 import { api, num, plural, shortDate, type CheckoutList, type CheckoutRow, type OpsOptions } from './operationsApi';
 import { Chip, kpiGrid, linkStyle, SideNote, SideTitle, Split, subStyle, TableCard, useLoad, useSubmit } from './opsUi';
 
@@ -31,8 +32,18 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
   const { canViewAll } = useBranchFilter();
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<CheckoutRow | null>(null);
+  const [issueOpen, setIssueOpen] = useState(false);
   const query = new URLSearchParams({ ...checkoutParams(filters), page: String(page) }).toString();
   const { data, error, reload } = useLoad(() => api<CheckoutList>(`/api/operations/checkouts?${query}`), query, tick);
+  const analyticsQuery = filters.branchId ? `?branchId=${encodeURIComponent(filters.branchId)}` : '';
+  const { data: usageStats } = useLoad(
+    () => api<{
+      byMode: { rfid: number; qr_barcode: number; tagless: number };
+      topUsed: Array<{ assetId: string; assetCode: string; name: string; usageCount: number; totalUsageMinutes: number }>;
+    }>(`/api/operations/usage-analytics${analyticsQuery}`),
+    analyticsQuery,
+    tick,
+  );
   const set = (patch: Partial<CheckoutFilters>) => {
     setPage(1);
     onFilters({ ...filters, ...patch });
@@ -70,10 +81,40 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
                 {first && <button type="button" style={secondaryBtn} onClick={() => onClearance(first.employeeId)}>Open clearance for {first.code}</button>}
               </>
             )}
+
+            {usageStats && (
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #E5EAF0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <SideTitle>Tracking Modes &amp; Most Used</SideTitle>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, fontSize: 11, textAlign: 'center' }}>
+                  <div style={{ background: '#E6F4F1', color: '#0F5C5C', borderRadius: 8, padding: '6px 4px', fontWeight: 700 }}>
+                    {num(usageStats.byMode.rfid)}<div style={{ fontWeight: 500, fontSize: 10 }}>RFID</div>
+                  </div>
+                  <div style={{ background: '#EFF6FF', color: '#1D4ED8', borderRadius: 8, padding: '6px 4px', fontWeight: 700 }}>
+                    {num(usageStats.byMode.qr_barcode)}<div style={{ fontWeight: 500, fontSize: 10 }}>QR</div>
+                  </div>
+                  <div style={{ background: '#FEF3C7', color: '#92400E', borderRadius: 8, padding: '6px 4px', fontWeight: 700 }}>
+                    {num(usageStats.byMode.tagless)}<div style={{ fontWeight: 500, fontSize: 10 }}>Tagless</div>
+                  </div>
+                </div>
+                {usageStats.topUsed.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#5A7678', textTransform: 'uppercase' }}>Top Used Assets</div>
+                    {usageStats.topUsed.slice(0, 5).map((u) => (
+                      <Link key={u.assetId} to={`/assets/${u.assetId}/custody`} style={{ ...linkStyle, display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '4px 0', borderBottom: '1px solid #F1F5F9' }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 165 }}>
+                          <strong>{u.assetCode}</strong> · {u.name}
+                        </span>
+                        <span style={{ fontWeight: 700, color: '#0F5C5C', flexShrink: 0 }}>{u.usageCount}×</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         }
       >
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <input type="search" aria-label="Search check-outs" placeholder="Search asset or employee" value={filters.q} onChange={(e) => set({ q: e.target.value })} style={{ ...inputStyle, flex: '1 1 180px' }} />
           <select aria-label="Filter by status" value={filters.status} onChange={(e) => set({ status: e.target.value })} style={inputStyle}>
             {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -82,12 +123,15 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
             {canViewAll && <option value="">All branches</option>}
             {options.branches.filter((b) => b.inScope).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
+          {canManage && (
+            <button type="button" style={primaryBtn} onClick={() => setIssueOpen(true)}>+ Issue Asset (No RFID)</button>
+          )}
         </div>
 
         {!data ? (
           <><CardSkeleton lines={2} /><TableSkeleton rows={6} columns={5} /></>
         ) : data.rows.length === 0 ? (
-          <EmptyState module="operations" message="No check-out matches these filters. Assets are checked out on a handheld." />
+          <EmptyState module="operations" message="No check-out matches these filters. Use '+ Issue Asset (No RFID)' above or a handheld scanner." />
         ) : (
           <TableCard label="Check-outs">
             <thead>
@@ -124,7 +168,110 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
           onDone={(message) => { setOpen(null); onChanged(message); }}
         />
       )}
+
+      {issueOpen && (
+        <WebIssueModal
+          branchId={filters.branchId || options.branches.find((b) => b.inScope)?.id || ''}
+          onClose={() => setIssueOpen(false)}
+          onDone={(message) => { setIssueOpen(false); onChanged(message); }}
+        />
+      )}
     </>
+  );
+}
+
+function WebIssueModal({ branchId, onClose, onDone }: { branchId: string; onClose: () => void; onDone: (msg: string) => void }) {
+  const [empQ, setEmpQ] = useState('');
+  const [emps, setEmps] = useState<Array<{ id: string; code: string; name: string }>>([]);
+  const [emp, setEmp] = useState<{ id: string; code: string; name: string } | null>(null);
+  const [selected, setSelected] = useState<Map<string, string>>(() => new Map());
+  const [dueDate, setDueDate] = useState('');
+  const [condition, setCondition] = useState<'excellent' | 'good' | 'fair' | 'poor'>('good');
+  const [purpose, setPurpose] = useState('');
+  const { busy, error, run } = useSubmit();
+
+  const searchEmp = (v: string) => {
+    setEmpQ(v);
+    if (v.trim().length < 2) { setEmps([]); return; }
+    void api<{ employees: Array<{ id: string; code: string; name: string }> }>(`/api/operations/employees?q=${encodeURIComponent(v.trim())}`)
+      .then((r) => setEmps(r.employees))
+      .catch(() => setEmps([]));
+  };
+
+  const submit = () =>
+    void run(async () => {
+      if (!emp || selected.size === 0) return;
+      const assetIds = Array.from(selected.keys());
+      await api('/api/operations/checkouts', 'POST', {
+        employeeId: emp.id,
+        assetIds,
+        dueDate: dueDate || null,
+        condition,
+        purpose: purpose.trim() || null,
+        channel: 'web',
+      });
+      onDone(`Issued ${plural(assetIds.length, 'asset')} to ${emp.name} (${emp.code}).`);
+    });
+
+  return (
+    <ModalWindow
+      open
+      onClose={onClose}
+      module="operations"
+      title="Issue Asset (Web / No RFID)"
+      subtitle="Check out one or more assets to an employee without needing an RFID scanner"
+      topOffset={50}
+      footer={
+        <>
+          <button type="button" style={secondaryBtn} onClick={onClose}>Cancel</button>
+          <button type="button" style={disabledStyle(primaryBtn, busy || !emp || selected.size === 0)} disabled={busy || !emp || selected.size === 0} onClick={submit}>
+            Issue {selected.size > 0 ? `(${selected.size})` : ''}
+          </button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {error && <Notice tone="error">{error}</Notice>}
+        <label style={labelStyle}>
+          1. Select employee
+          {emp ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', border: '1px solid #0F5C5C', borderRadius: 8, background: '#E6F4F1', fontSize: 13 }}>
+              <span><strong>{emp.name}</strong> ({emp.code})</span>
+              <button type="button" style={smallBtn} onClick={() => setEmp(null)}>Change</button>
+            </div>
+          ) : (
+            <>
+              <input style={inputStyle} placeholder="Type employee name or code…" value={empQ} onChange={(e) => searchEmp(e.target.value)} />
+              {emps.length > 0 && (
+                <div style={{ border: '1px solid #D5E2E2', borderRadius: 8, maxHeight: 130, overflowY: 'auto', background: '#FFF' }}>
+                  {emps.map((e) => (
+                    <button key={e.id} type="button" onClick={() => { setEmp(e); setEmpQ(''); setEmps([]); }}
+                      style={{ display: 'block', width: '100%', textAlign: 'left', padding: '7px 10px', border: 0, borderBottom: '1px solid #F0F4F4', background: 'transparent', cursor: 'pointer', fontSize: 13 }}>
+                      <strong>{e.name}</strong> · {e.code}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </label>
+
+        <div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>2. Select asset(s) to issue</div>
+          <AssetPicker branchId={branchId} selected={selected} onChange={setSelected} />
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <label style={labelStyle}>Due date (optional)<input type="date" style={inputStyle} min={new Date().toISOString().slice(0, 10)} value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
+          <label style={labelStyle}>Condition out
+            <select style={inputStyle} value={condition} onChange={(e) => setCondition(e.target.value as 'excellent' | 'good' | 'fair' | 'poor')}>
+              <option value="excellent">Excellent</option><option value="good">Good</option><option value="fair">Fair</option><option value="poor">Poor</option>
+            </select>
+          </label>
+        </div>
+        <label style={labelStyle}>Purpose / Project (optional)<input style={inputStyle} placeholder="e.g., Field deployment, Desk allocation" value={purpose} onChange={(e) => setPurpose(e.target.value)} /></label>
+      </div>
+    </ModalWindow>
   );
 }
 

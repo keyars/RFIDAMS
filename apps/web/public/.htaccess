@@ -1,0 +1,17 @@
+Options -Indexes
+DirectorySlash Off
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Do not rewrite API calls
+  RewriteRule ^api(/|$) - [L]
+
+  # Serve existing static files directly
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^ - [L]
+
+  # Route all SPA paths (including /assets) to index.html
+  RewriteRule ^ index.html [L]
+</IfModule>

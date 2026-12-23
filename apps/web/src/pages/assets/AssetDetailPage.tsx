@@ -21,6 +21,7 @@ import {
 } from './assetsApi';
 import { AssetLabelCard } from './AssetLabelCard';
 import { AssetMaintenanceTab } from './AssetMaintenanceTab';
+import { AssetCustodyTab } from './AssetCustodyTab';
 import { MoreMenu } from './MoreMenu';
 import { AddCopiesModal } from './AddCopiesModal';
 import { NewDisposalModal } from '../operations/NewDisposalModal';
@@ -214,7 +215,7 @@ function AssetTimelineList({ events }: { events: AssetTimelineEvent[] }) {
   );
 }
 
-type DetailTab = 'overview' | 'financial' | 'tags' | 'timeline' | 'maintenance';
+type DetailTab = 'overview' | 'financial' | 'tags' | 'custody' | 'timeline' | 'maintenance';
 
 export function AssetDetailPage() {
   const { id, tab } = useParams<{ id: string; tab?: string }>();
@@ -226,7 +227,7 @@ export function AssetDetailPage() {
   const canPrintTags = hasPermission('tag.print');
   const canReadOps = hasPermission('operation.read');
   const requestedTab: DetailTab =
-    tab === 'financial' || tab === 'tags' || tab === 'timeline' || tab === 'maintenance' ? tab : 'overview';
+    tab === 'financial' || tab === 'tags' || tab === 'custody' || tab === 'timeline' || tab === 'maintenance' ? tab : 'overview';
 
   const [asset, setAsset] = useState<AssetDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -490,6 +491,7 @@ export function AssetDetailPage() {
               { id: 'overview', label: 'Overview' },
               ...(asset.canViewFinancial ? [{ id: 'financial', label: 'Financial' }] : []),
               { id: 'tags', label: 'RFID Tag', count: String(asset.tags.length) },
+              ...(hasPermission('operation.read') ? [{ id: 'custody', label: 'Custody & Usage' }] : []),
               { id: 'timeline', label: 'Timeline', count: String(asset.timeline.length) },
               ...(hasPermission('operation.read') ? [{ id: 'maintenance', label: 'Maintenance' }] : []),
             ]}
@@ -707,6 +709,17 @@ export function AssetDetailPage() {
                 </table>
               )}
             </section>
+          )}
+
+          {activeTab === 'custody' && canReadOps && (
+            <AssetCustodyTab
+              key={asset.id}
+              assetId={asset.id}
+              assetCode={asset.assetCode}
+              assetName={asset.name}
+              canManage={hasPermission('checkout.manage')}
+              onChanged={() => setServiceTick((t) => t + 1)}
+            />
           )}
 
           {activeTab === 'maintenance' && canReadOps && <AssetMaintenanceTab key={asset.id} asset={asset} tick={serviceTick} onOpen={setService} />}

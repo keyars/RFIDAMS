@@ -3,7 +3,11 @@ import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { AuditHttpError } from '../lib/audit-engine.js';
-import { clearanceItems, closeWithoutScan, extendCheckout, loadEmployee, remindCheckout, remindClearance, signOffClearance } from '../lib/checkouts.js';
+import {
+  clearanceItems, closeWithoutScan, extendCheckout, getAssetCustodyAndUsage, getUsageAnalytics,
+  loadEmployee, logAssetUsage, remindCheckout, remindClearance, signOffClearance,
+  updateAssetTrackingMode, webCheckOut, webReturnCheckout,
+} from '../lib/checkouts.js';
 import { elevated } from '../lib/missing-engine.js';
 import { getOperationsSettings } from '../lib/operations-engine.js';
 import { actorOf, idParam, likeTerm, parse, tenant, branchesInView } from '../lib/operations-http.js';
@@ -195,5 +199,60 @@ export async function registerCheckoutRoutes(app: FastifyInstance) {
   act('/api/operations/clearances/:employeeId/sign-off', none, 'employeeId', async (c, auth, id, _b, ip) => {
     await employeeInScope(c, auth, id);
     await signOffClearance(c, actorOf(auth, ip), id);
+  });
+
+  // ---- Hybrid / Tagless Web & Non-Scanner Check-Out, Return, Quick Usage & Custody History ----
+  const webCheckoutBody = z.object({
+    employeeId: z.string().uuid('Choose an employee.'),
+    assetIds: z.array(z.string().uuid()).min(1, 'Choose at least one asset.').max(50),
+    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+    condition: z.enum(['excellent', 'good', 'fair', 'poor']).optional().nullable(),
+    purpose: z.string().trim().max(240).optional().nullable(),
+    note: z.string().trim().max(500).optional().nullable(),
+    channel: z.enum(['web', 'mobile_non_scanner']).optional(),
+  });
+  app.post('/api/operations/checkouts', { preHandler: manage }, async (request) => {
+    const auth = request.auth!;
+    const body = parse(webCheckoutBody, request.body);
+    return withTenantContext(tenant(auth), (c) => webCheckOut(c, actorOf(auth, request.ip), body));
+  });
+
+  act('/api/operations/checkouts/:id/return', z.object({
+    condition: z.enum(['excellent', 'good', 'fair', 'poor']).optional().nullable(),
+    note: z.string().trim().max(500).optional().nullable(),
+  }), 'id', (c, auth, id, b, ip) => webReturnCheckout(c, actorOf(auth, ip), id, b));
+
+  app.get('/api/operations/assets/:assetId/custody', { preHandler: read }, async (request) => {
+    const auth = request.auth!;
+    const assetId = idParam(request.params, 'assetId');
+    return withTenantContext(tenant(auth), (c) => getAssetCustodyAndUsage(c, assetId));
+  });
+
+  app.post('/api/operations/assets/:assetId/usage', { preHandler: manage }, async (request) => {
+    const auth = request.auth!;
+    const assetId = idParam(request.params, 'assetId');
+    const body = parse(z.object({
+      employeeId: z.string().uuid().optional().nullable(),
+      durationMinutes: z.coerce.number().int().min(1, 'Duration must be at least 1 minute.').max(43200),
+      meterReading: z.coerce.number().min(0).optional().nullable(),
+      meterUnit: z.string().trim().max(24).optional().nullable(),
+      purpose: z.string().trim().max(240).optional().nullable(),
+      conditionAfter: z.enum(['excellent', 'good', 'fair', 'poor']).optional().nullable(),
+      notes: z.string().trim().max(500).optional().nullable(),
+    }), request.body);
+    return withTenantContext(tenant(auth), (c) => logAssetUsage(c, actorOf(auth, request.ip), { assetId, ...body }));
+  });
+
+  app.patch('/api/operations/assets/:assetId/tracking-mode', { preHandler: manage }, async (request) => {
+    const auth = request.auth!;
+    const assetId = idParam(request.params, 'assetId');
+    const body = parse(z.object({ trackingMode: z.enum(['rfid', 'qr_barcode', 'tagless']) }), request.body);
+    return withTenantContext(tenant(auth), (c) => updateAssetTrackingMode(c, actorOf(auth, request.ip), assetId, body.trackingMode));
+  });
+
+  app.get('/api/operations/usage-analytics', { preHandler: read }, async (request) => {
+    const auth = request.auth!;
+    const q = parse(z.object({ branchId: z.string().uuid().optional() }), request.query);
+    return withTenantContext(tenant(auth), (c) => getUsageAnalytics(c, branchesInView(auth, q.branchId)));
   });
 }
