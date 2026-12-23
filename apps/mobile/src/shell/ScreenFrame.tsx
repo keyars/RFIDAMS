@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -12,6 +12,7 @@ import { BackHeader } from './BackHeader';
 import { BannerView } from './BannerView';
 import { BottomNav } from './BottomNav';
 import { ScannerStatusBar } from './ScannerStatusBar';
+import { CameraQrScannerModal } from '../ui/CameraQrScannerModal';
 import { byId, type Frame } from '../navigation/routes';
 
 type Props = { routeId: string; frame: Frame; title: string; sub?: string; children: ReactNode };
@@ -26,6 +27,7 @@ export function ScreenFrame({ routeId, frame, title, sub, children }: Props) {
   const syncFailed = useShell((s) => s.syncFailed);
   const offlineLimit = useShell((s) => s.offlineLimit);
   const update = useShell((s) => s.update);
+  const [qrOpen, setQrOpen] = useState(false);
   const go = (id: string) => {
     const targetFrame = byId.get(id)?.frame;
     if (targetFrame === 'tab') {
@@ -68,12 +70,24 @@ export function ScreenFrame({ routeId, frame, title, sub, children }: Props) {
         : <BackHeader title={title} sub={sub} onBack={() => (nav.canGoBack() ? nav.goBack() : go('D-01'))} />}
       {frame === 'tab' ? (
         <>
-          <ScannerStatusBar status={status} integrated={reader.integrated} onPanel={() => go('SD-02')} onAction={onBarAction} />
+          {reader.integrated ? <ScannerStatusBar status={status} integrated={reader.integrated} onPanel={() => go('SD-02')} onAction={onBarAction} /> : null}
           {banner ? <BannerView banner={banner} onAction={onBanner} /> : null}
         </>
       ) : null}
       <View style={{ flex: 1 }}>{children}</View>
-      {frame === 'tab' ? <BottomNav activeId={routeId} scannerReady={status.connected} onPick={go} /> : null}
+      {frame === 'tab' ? <BottomNav activeId={routeId} scannerReady={status.connected} onPick={go} onQrScan={() => setQrOpen(true)} /> : null}
+      {!reader.integrated ? (
+        <CameraQrScannerModal
+          visible={qrOpen}
+          title="Scan Asset QR / Barcode"
+          subtitle="Point your camera at an asset QR or barcode label"
+          onClose={() => setQrOpen(false)}
+          onScan={(code) => {
+            setQrOpen(false);
+            nav.navigate('I-06', { initialQuery: code });
+          }}
+        />
+      ) : null}
     </View>
   );
 }

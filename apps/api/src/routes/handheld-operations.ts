@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { AuditHttpError } from '../lib/audit-engine.js';
-import { checkIn, checkOut, clearanceItems, findEmployee } from '../lib/checkouts.js';
+import { checkIn, checkOut, clearanceItems, findEmployee, getAssetCustodyAndUsage, logAssetUsage, updateAssetTrackingMode, webCheckOut, webReturnCheckout } from '../lib/checkouts.js';
 import { assertNoAuditFreeze, assertNotLocked, logOps, moveAsset, requireLookup } from '../lib/operations-engine.js';
 import { actorOf, idParam, parse, tenant } from '../lib/operations-http.js';
 import { elevated, recordSightings } from '../lib/missing-engine.js';
@@ -310,6 +310,94 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
       }
       if (moved > 0) await logOps(client, actor, 'asset.moved', `Moved ${moved} asset(s) to ${loc.name}`, { type: 'location', id: body.toLocationId, branchId: device.branch_id, deviceId: device.id });
       return { moved, unknown: found.unknown };
+    });
+  });
+
+  // ---- Non-Scanner / Hybrid Mobile Custody, Quick Usage & Employee Search ----
+  const readOps = [requireHandheld, requirePermission('asset.read')];
+
+  app.get('/api/handheld/employees', { preHandler: readOps }, async (request) => {
+    const auth = request.auth!;
+    const { q } = parse(z.object({ q: z.string().trim().min(1).max(80) }), request.query);
+    return withTenantContext(tenant(auth), async (client) => {
+      await requireDevice(client, auth, request);
+      const term = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
+      const rows = (
+        await client.query<{ id: string; employee_code: string; full_name: string }>(
+          `SELECT id, employee_code, full_name FROM app.employees
+            WHERE is_active = true AND (employee_code ILIKE $1 OR full_name ILIKE $1)
+            ORDER BY full_name LIMIT 20`,
+          [term],
+        )
+      ).rows;
+      return { employees: rows.map((r) => ({ id: r.id, code: r.employee_code, name: r.full_name })) };
+    });
+  });
+
+  app.get('/api/handheld/assets/:assetId/custody', { preHandler: readOps }, async (request) => {
+    const auth = request.auth!;
+    const assetId = idParam(request.params, 'assetId');
+    return withTenantContext(tenant(auth), async (client) => {
+      await requireDevice(client, auth, request);
+      return getAssetCustodyAndUsage(client, assetId);
+    });
+  });
+
+  app.post('/api/handheld/custody/checkout', { preHandler: custody }, async (request, reply) => {
+    const auth = request.auth!;
+    const body = parse(z.object({
+      employeeId: z.string().uuid('Choose an employee.'),
+      assetIds: z.array(z.string().uuid()).min(1).max(50),
+      dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+      condition: z.enum(['excellent', 'good', 'fair', 'poor']).optional().nullable(),
+      purpose: z.string().trim().max(240).optional().nullable(),
+      note: z.string().trim().max(500).optional().nullable(),
+    }), request.body);
+    const out = await withTenantContext(tenant(auth), async (client) => {
+      await requireDevice(client, auth, request);
+      return webCheckOut(client, actorOf(auth, request.ip), { ...body, channel: 'mobile_non_scanner' });
+    });
+    return reply.status(201).send(out);
+  });
+
+  app.post('/api/handheld/custody/:id/return', { preHandler: custody }, async (request) => {
+    const auth = request.auth!;
+    const id = idParam(request.params, 'id');
+    const body = parse(z.object({
+      condition: z.enum(['excellent', 'good', 'fair', 'poor']).optional().nullable(),
+      note: z.string().trim().max(500).optional().nullable(),
+    }), request.body);
+    return withTenantContext(tenant(auth), async (client) => {
+      await requireDevice(client, auth, request);
+      return webReturnCheckout(client, actorOf(auth, request.ip), id, body);
+    });
+  });
+
+  app.post('/api/handheld/assets/:assetId/usage', { preHandler: custody }, async (request) => {
+    const auth = request.auth!;
+    const assetId = idParam(request.params, 'assetId');
+    const body = parse(z.object({
+      employeeId: z.string().uuid().optional().nullable(),
+      durationMinutes: z.coerce.number().int().min(1).max(43200),
+      meterReading: z.coerce.number().min(0).optional().nullable(),
+      meterUnit: z.string().trim().max(24).optional().nullable(),
+      purpose: z.string().trim().max(240).optional().nullable(),
+      conditionAfter: z.enum(['excellent', 'good', 'fair', 'poor']).optional().nullable(),
+      notes: z.string().trim().max(500).optional().nullable(),
+    }), request.body);
+    return withTenantContext(tenant(auth), async (client) => {
+      await requireDevice(client, auth, request);
+      return logAssetUsage(client, actorOf(auth, request.ip), { assetId, ...body });
+    });
+  });
+
+  app.patch('/api/handheld/assets/:assetId/tracking-mode', { preHandler: custody }, async (request) => {
+    const auth = request.auth!;
+    const assetId = idParam(request.params, 'assetId');
+    const body = parse(z.object({ trackingMode: z.enum(['rfid', 'qr_barcode', 'tagless']) }), request.body);
+    return withTenantContext(tenant(auth), async (client) => {
+      await requireDevice(client, auth, request);
+      return updateAssetTrackingMode(client, actorOf(auth, request.ip), assetId, body.trackingMode);
     });
   });
 }

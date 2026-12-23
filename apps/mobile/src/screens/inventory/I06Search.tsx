@@ -5,7 +5,8 @@ import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { EmptyState } from '../../ui/EmptyState';
 import { Icon } from '../../ui/Icon';
-import { requireScanner } from '../../reader';
+import { CameraQrScannerModal } from '../../ui/CameraQrScannerModal';
+import { reader, requireScanner } from '../../reader';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ApiError, enc, handheldCall } from '../../api/client';
 import { openDb } from '../../data/db/open';
@@ -26,10 +27,11 @@ type Row = { id: string; code: string; name: string; where: string; note: string
 export function I06Search() {
   const { c } = useTheme();
   const nav = useNavigation<any>();
-  const params = (useRoute().params ?? {}) as { scan?: boolean };
+  const params = (useRoute().params ?? {}) as { scan?: boolean; initialQuery?: string };
   const clock = useClock();
   const online = useShell((s) => s.online);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(params.initialQuery ?? '');
+  const [qrOpen, setQrOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
   const [searching, setSearching] = useState(false);
@@ -40,7 +42,15 @@ export function I06Search() {
   const q = fold(text);
 
   useEffect(() => { void openDb().then(recentSearches).then(setRecent).catch(() => setRecent([])); }, []);
-  useEffect(() => { if (params.scan) requireScanner(); }, [params.scan]);
+  useEffect(() => {
+    if (params.initialQuery) setText(params.initialQuery);
+  }, [params.initialQuery]);
+  useEffect(() => {
+    if (params.scan) {
+      if (reader.integrated) requireScanner();
+      else setQrOpen(true);
+    }
+  }, [params.scan]);
 
   useEffect(() => {
     if (!clock) return;
@@ -92,7 +102,14 @@ export function I06Search() {
           />
           {text ? <Pressable accessibilityRole="button" accessibilityLabel="Clear" onPress={() => { setText(''); input.current?.focus(); }} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.line, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={16} /></Pressable> : null}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Scan to search" onPress={() => { requireScanner(); }} style={{ minWidth: 76, borderRadius: 16, backgroundColor: '#FACC15', alignItems: 'center', justifyContent: 'center' }}><AppText size={16} weight={800} color="#0B1B3F">Scan</AppText></Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={reader.integrated ? 'Scan to search' : 'Scan QR code to search'}
+          onPress={() => { if (reader.integrated) requireScanner(); else setQrOpen(true); }}
+          style={{ minWidth: 76, borderRadius: 16, backgroundColor: reader.integrated ? '#FACC15' : c.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 }}
+        >
+          <AppText size={16} weight={800} color={reader.integrated ? '#0B1B3F' : '#FFFFFF'}>{reader.integrated ? 'Scan' : 'QR'}</AppText>
+        </Pressable>
       </View>
 
       <FlatList
@@ -128,6 +145,17 @@ export function I06Search() {
           </Pressable>
         )}
         ListFooterComponent={q ? <View style={{ marginTop: 6 }}><InfoStrip><AppText size={13} color={c.primary}>{capped ? 'Showing the first 100. Type more to narrow it down. ' : ''}Only assets on this handheld are searched while offline. Online, results also come from other locations.</AppText></InfoStrip></View> : null}
+      />
+      <CameraQrScannerModal
+        visible={qrOpen}
+        title="Scan Asset QR / Barcode"
+        subtitle="Point camera at an asset QR or barcode label to search"
+        onClose={() => setQrOpen(false)}
+        onScan={(code) => {
+          setQrOpen(false);
+          const trimmed = code.trim();
+          if (trimmed) setText(trimmed);
+        }}
       />
     </ScreenFrame>
   );

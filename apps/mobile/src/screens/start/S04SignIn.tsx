@@ -4,10 +4,11 @@ import { useNavigation } from '@react-navigation/native';
 import { ApiError } from '../../api/client';
 import { signIn } from '../../api/handheld';
 import { useDevice } from '../../device/deviceStore';
-import { requireScanner } from '../../reader';
+import { reader, requireScanner } from '../../reader';
 import { PIN_LENGTH } from '../../launch/route';
 import { AppText } from '../../ui/AppText';
 import { Button } from '../../ui/Button';
+import { CameraQrScannerModal } from '../../ui/CameraQrScannerModal';
 import { Field } from '../../ui/Field';
 import { PinPad } from '../../ui/PinPad';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -29,6 +30,7 @@ export function S04SignIn() {
   const [typed, setTyped] = useState(dev.login ?? '');
   const [pin, setPin] = useState(dev.pin ?? '');
   const [busy, setBusy] = useState(false);
+  const [badgeCamOpen, setBadgeCamOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const who = typing ? typed.trim() : loginId;
@@ -74,7 +76,7 @@ export function S04SignIn() {
         <Pressable accessibilityRole="button" onPress={() => { setTyping(true); setPin(''); }} style={{ minWidth: 76, minHeight: 76, borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: typing ? c.primary : c.warning, alignItems: 'center', justifyContent: 'center', padding: 6 }}>
           <AppText size={13} weight={700} color={c.warningText} style={{ textAlign: 'center' }}>Someone{'\n'}else</AppText>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => { requireScanner(); }} style={{ minWidth: 76, minHeight: 76, borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: c.warning, backgroundColor: c.warningTint, alignItems: 'center', justifyContent: 'center', padding: 6 }}>
+        <Pressable accessibilityRole="button" onPress={() => { if (!reader.integrated) setBadgeCamOpen(true); else requireScanner(); }} style={{ minWidth: 76, minHeight: 76, borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: c.warning, backgroundColor: c.warningTint, alignItems: 'center', justifyContent: 'center', padding: 6 }}>
           <AppText size={13} weight={700} color={c.warningText} style={{ textAlign: 'center' }}>Scan{'\n'}badge</AppText>
         </Pressable>
       </View>
@@ -87,6 +89,19 @@ export function S04SignIn() {
         <AppText size={15} weight={700} color={c.primary} style={{ textAlign: 'center' }}>First time here? Set your PIN</AppText>
       </Pressable>
       <CoreNinePartnerBadge variant="light" style={{ marginTop: 10 }} />
+      <CameraQrScannerModal
+        visible={badgeCamOpen}
+        title="Scan Employee Badge"
+        subtitle="Point your camera at your staff badge QR or barcode"
+        onClose={() => setBadgeCamOpen(false)}
+        onScan={(val) => {
+          setBadgeCamOpen(false);
+          setTyping(true);
+          setTyped(val.trim());
+          setPin('');
+          setError(null);
+        }}
+      />
     </StartFrame>
   );
 }

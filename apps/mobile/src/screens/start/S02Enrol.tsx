@@ -7,10 +7,11 @@ import { ApiError, cleanServer } from '../../api/client';
 import { enrol } from '../../api/handheld';
 import { useDevice } from '../../device/deviceStore';
 import { deviceFacts } from '../../device/identity';
-import { reader, requireScanner } from '../../reader';
+import { reader } from '../../reader';
 import { devDefaults } from '../../device/devDefaults';
 import { AppText } from '../../ui/AppText';
 import { Button } from '../../ui/Button';
+import { CameraQrScannerModal } from '../../ui/CameraQrScannerModal';
 import { Card } from '../../ui/Card';
 import { Field } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
@@ -29,6 +30,7 @@ export function S02Enrol() {
   const [serial, setSerial] = useState('');
   const [busy, setBusy] = useState(false);
   const [scanningQr, setScanningQr] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const offsRef = useRef<Array<() => void>>([]);
   useEffect(() => { void deviceFacts().then((f) => setSerial(f.serialNumber)); }, []);
@@ -72,8 +74,13 @@ export function S02Enrol() {
   }, []);
 
   const scanQr = useCallback(async () => {
-    if (!requireScanner() || scanningQr) return;
+    if (scanningQr) return;
     setError(null);
+    // On iPhone and non-scanner Android phones, open the built-in Camera QR scanner
+    if (!reader.integrated) {
+      setCameraOpen(true);
+      return;
+    }
     setScanningQr(true);
     try {
       await reader.reconnect();
@@ -115,7 +122,9 @@ export function S02Enrol() {
       <AppText size={15} color={c.muted}>Ask your admin for a one-time code from Devices › Enrolment in the web admin.</AppText>
       <View style={{ minHeight: 120, borderRadius: 16, backgroundColor: '#002E31', alignItems: 'center', justifyContent: 'center', padding: 16, gap: 10 }}>
         <Icon name="scan" size={36} color="#FACC15" />
-        <AppText size={14} color="#FFFFFF" style={{ textAlign: 'center' }}>Point at the QR code and press the trigger</AppText>
+        <AppText size={14} color="#FFFFFF" style={{ textAlign: 'center' }}>
+          {reader.integrated ? 'Point at the QR code and press the trigger' : 'Tap Scan QR code to scan using your camera'}
+        </AppText>
         <Button label={scanningQr ? 'Scanning QR…' : 'Scan QR code'} kind="secondary" tall={false} onPress={() => void (scanningQr ? stopQr() : scanQr())} />
       </View>
       <AppText size={14} color={c.muted} style={{ textAlign: 'center' }}>or type the details</AppText>
@@ -129,6 +138,18 @@ export function S02Enrol() {
       <View style={{ flex: 1 }} />
       <Button label="Continue" busy={busy} disabled={!server.trim() || !code.trim() || !serial} onPress={submit} />
       <CoreNinePartnerBadge variant="light" style={{ marginTop: 12 }} />
+      <CameraQrScannerModal
+        visible={cameraOpen}
+        title="Scan Enrolment QR"
+        subtitle="Point your camera at the QR code on ASSET LITE Web"
+        onClose={() => setCameraOpen(false)}
+        onScan={(raw) => {
+          setCameraOpen(false);
+          if (!applyQrPayload(raw)) {
+            setError('Could not read enrolment details from that QR code.');
+          }
+        }}
+      />
     </StartFrame>
   );
 }

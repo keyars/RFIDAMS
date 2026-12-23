@@ -18,7 +18,7 @@ export function cleanServer(input: string): string {
 }
 
 /** One signed call to /api/handheld/<path>. Errors come back as ApiError with the server's message. */
-export async function handheldCall<T>(method: 'GET' | 'POST' | 'PUT', path: string, o: Options): Promise<T> {
+export async function handheldCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, o: Options): Promise<T> {
   const full = `/api/handheld/${path}`;
   const body = o.body === undefined ? '' : JSON.stringify(o.body);
   const headers: Record<string, string> = { ...(await signedHeaders(method, full, body, o.deviceId)) };

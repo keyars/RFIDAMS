@@ -19,6 +19,7 @@ import { assetBadge } from '../../inventory/badges';
 import { eventLabel, placeNames, prettyKey, readAsset, readCachedDetail, saveDetail, showValue, toNumber, type AssetData, type Detail } from '../../inventory/asset';
 import { useClock, useLocal } from '../../inventory/hooks';
 import { addRecentAsset } from '../../inventory/queries';
+import { MobileCustodyPanel } from './MobileCustodyPanel';
 
 type TabId = 'overview' | 'tag' | 'custody' | 'history' | 'audits' | 'files';
 const TABS: Array<{ id: TabId; label: string }> = [{ id: 'overview', label: 'Overview' }, { id: 'tag', label: 'Tag' }, { id: 'custody', label: 'Custody' }, { id: 'history', label: 'History' }, { id: 'audits', label: 'Audits' }, { id: 'files', label: 'Files' }];
@@ -168,7 +169,7 @@ export function I08Asset() {
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: c.cardBorder }}>
-          {TABS.map((t) => (
+          {TABS.filter((t) => (t.id === 'audits' ? perms.includes('audit.execute_handheld') || perms.includes('audit.read') : true)).map((t) => (
             <Pressable key={t.id} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }} onPress={() => setTab(t.id)} style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: tab === t.id ? c.primary : 'transparent' }}>
               <AppText size={15} weight={700} color={tab === t.id ? c.primary : c.muted}>{t.label}</AppText>
             </Pressable>
@@ -189,14 +190,12 @@ export function I08Asset() {
         ) : null}
 
         {tab === 'custody' ? (
-          <View style={{ gap: 10 }}>
-            <Table data={[['Custodian', L?.custodian ? `${L.custodian.name}${L.custodian.code ? ` (${L.custodian.code})` : ''}` : 'Pool (no custodian)'], ['Checked out', checkedOut ? 'Yes' : 'No']]} />
-            {detail ? (detail.custody.length === 0 ? <EmptyState title="No check-outs yet" /> : detail.custody.map((k) => card(
-              <>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><AppText size={15} weight={800}>{k.employee}</AppText><AppText size={13} weight={800} color={k.checked_in_at ? c.muted : '#8A4B00'}>{k.checked_in_at ? 'Returned' : 'Out'}</AppText></View>
-                <AppText size={13} color={c.muted}>{k.checkout_code} · out {when(k.checked_out_at)}{k.due_at ? ` · due ${when(k.due_at)}` : ''}{k.checked_in_at ? ` · back ${when(k.checked_in_at)}` : ''}</AppText>
-              </>, k.id))) : needOnline('Check-out history')}
-          </View>
+          <MobileCustodyPanel
+            assetId={asset.id}
+            assetCode={asset.asset_code}
+            canManage={perms.includes('checkout.manage')}
+            onChanged={() => void refresh()}
+          />
         ) : null}
 
         {tab === 'history' ? (
