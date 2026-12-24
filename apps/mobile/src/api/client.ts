@@ -18,7 +18,7 @@ export function cleanServer(input: string): string {
 }
 
 /** One signed call to /api/handheld/<path>. Errors come back as ApiError with the server's message. */
-export async function handheldCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, o: Options): Promise<T> {
+export async function handheldCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, o: Options, _retried = false): Promise<T> {
   const full = `/api/handheld/${path}`;
   const body = o.body === undefined ? '' : JSON.stringify(o.body);
   const headers: Record<string, string> = { ...(await signedHeaders(method, full, body, o.deviceId)) };
@@ -39,6 +39,9 @@ export async function handheldCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', 
   try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
   if (!res.ok) {
     const errMsg = json?.error ?? `The server answered ${res.status}.`;
+    if (method === 'GET' && !_retried && res.status === 401 && /already received/i.test(String(errMsg))) {
+      return handheldCall<T>(method, path, o, true);
+    }
     if (res.status === 403 && (json?.code === 'device_disabled' || /disabled|wiped/i.test(String(errMsg)))) {
       void useDevice.getState().update({ status: /wiped/i.test(String(errMsg)) ? 'wiped' : 'disabled', disabledReason: errMsg }).catch(() => {});
     }
@@ -48,7 +51,7 @@ export async function handheldCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH', 
 }
 
 /** A signed download of a file (photo or document), returned as base64 so it can be shown without writing to disk. */
-export async function handheldFile(path: string, o: Omit<Options, 'body'>): Promise<{ mime: string; base64: string }> {
+export async function handheldFile(path: string, o: Omit<Options, 'body'>, _retried = false): Promise<{ mime: string; base64: string }> {
   const full = `/api/handheld/${path}`;
   const headers: Record<string, string> = { ...(await signedHeaders('GET', full, '', o.deviceId)) };
   if (o.token) headers.authorization = `Handheld ${o.token}`;
@@ -59,6 +62,10 @@ export async function handheldFile(path: string, o: Omit<Options, 'body'>): Prom
     if (!res.ok) {
       let msg = `The server answered ${res.status}.`;
       try { msg = (await res.json())?.error ?? msg; } catch { /* not JSON */ }
+      if (!_retried && res.status === 401 && /already received/i.test(String(msg))) {
+        clearTimeout(timer);
+        return handheldFile(path, o, true);
+      }
       throw new ApiError(res.status, msg);
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
