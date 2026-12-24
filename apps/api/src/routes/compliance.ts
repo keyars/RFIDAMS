@@ -828,8 +828,8 @@ export async function registerComplianceRoutes(app: FastifyInstance) {
     const data = await withTenantContext(tenant(auth), async (client) => {
       const today = await todayIso(client);
       const comp = (
-        await client.query<{ name: string; base_currency: string }>(
-          `SELECT name, COALESCE(base_currency, 'USD') AS base_currency FROM app.companies WHERE id = $1`,
+        await client.query<{ name: string; base_currency: string; industry_type: string | null; industry_config: Record<string, unknown> | null }>(
+          `SELECT name, COALESCE(base_currency, 'USD') AS base_currency, industry_type, industry_config FROM app.companies WHERE id = $1`,
           [auth.companyId],
         )
       ).rows[0];
@@ -969,6 +969,8 @@ export async function registerComplianceRoutes(app: FastifyInstance) {
       return {
         today,
         companyName: comp?.name ?? auth.companyName,
+        industryType: comp?.industry_type ?? 'general',
+        industryConfig: comp?.industry_config ?? {},
         currency: asset.currency ?? comp?.base_currency ?? 'USD',
         asset,
         contracts: contracts.rows,
@@ -981,6 +983,25 @@ export async function registerComplianceRoutes(app: FastifyInstance) {
 
     const a = data.asset;
     const today = data.today;
+    const cfg = (data.industryConfig ?? {}) as {
+      colour?: string;
+      terminology?: {
+        pdfTitle?: string;
+        idLabel?: string;
+        readinessLabel?: string;
+        complianceTabLabel?: string;
+        standardRef?: string;
+        signoffLeft?: string;
+        signoffRight?: string;
+        riskLabels?: Record<string, string>;
+        readinessLabels?: Record<string, string>;
+      };
+    };
+    const term = cfg.terminology ?? {};
+    const accent = typeof cfg.colour === 'string' && /^#[0-9A-Fa-f]{6}$/.test(cfg.colour) ? cfg.colour : '#006A71';
+    const riskMap = { ...RISK_LABELS, ...(term.riskLabels ?? {}) };
+    const sanitMap = { ...SANITIZATION_LABELS, ...(term.readinessLabels ?? {}) };
+    const pdfTitle = term.pdfTitle || 'Equipment History & Compliance Card';
     const { status: calStatus, daysToDue } = calibrationStatusOf(isoDateOrNull(a.next_calibration_due), today);
     const doc = new PDFDocument({ size: 'A4', margin: 36, bufferPages: true });
     const left = 36;
@@ -997,40 +1018,40 @@ export async function registerComplianceRoutes(app: FastifyInstance) {
       doc.moveDown(0.5);
       const y = doc.y;
       doc.rect(left, y, width, 20).fill('#EEF5F5');
-      doc.fillColor('#004E54').font('Helvetica-Bold').fontSize(9.5).text(title.toUpperCase(), left + 8, y + 5, { width: width - 16 });
+      doc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(9.5).text(title.toUpperCase(), left + 8, y + 5, { width: width - 16 });
       doc.y = y + 25;
     };
 
     // Header banner
-    doc.rect(0, 0, doc.page.width, 68).fill('#006A71');
+    doc.rect(0, 0, doc.page.width, 68).fill(accent);
     doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(15).text(data.companyName, left, 16, { width: width - 150 });
-    doc.font('Helvetica').fontSize(9.5).fillColor('#D1FAE5').text('ASSET LITE · Equipment History Card (NABH / JCI Compliance)', left, 38, { width: width - 150 });
+    doc.font('Helvetica').fontSize(9.5).fillColor('#F8FAFC').text(`ASSET LITE · ${pdfTitle}`, left, 38, { width: width - 150 });
     doc.font('Helvetica-Bold').fontSize(10).fillColor('#FFFFFF').text(a.asset_code, left + width - 140, 18, { width: 140, align: 'right' });
-    doc.font('Helvetica').fontSize(8).fillColor('#CCFBF1').text(`Generated: ${fmtDate(today)}`, left + width - 140, 38, { width: 140, align: 'right' });
+    doc.font('Helvetica').fontSize(8).fillColor('#E2E8F0').text(`Generated: ${fmtDate(today)}`, left + width - 140, 38, { width: 140, align: 'right' });
 
     doc.y = 82;
 
     // Calibration Status Banner
     let bannerBg = '#DCFCE7';
     let bannerFg = '#166534';
-    let bannerTitle = 'CALIBRATION VALID — CLEARED FOR CLINICAL USE';
-    let bannerSub = a.next_calibration_due ? `Next due: ${fmtDate(a.next_calibration_due)} (${daysToDue ?? 0} days remaining)` : 'No overdue calibration recorded.';
+    let bannerTitle = 'VERIFICATION VALID — CLEARED FOR USE';
+    let bannerSub = a.next_calibration_due ? `Next due: ${fmtDate(a.next_calibration_due)} (${daysToDue ?? 0} days remaining)` : 'No overdue calibration or inspection recorded.';
 
     if (calStatus === 'overdue') {
       bannerBg = '#FEE2E2';
       bannerFg = '#991B1B';
-      bannerTitle = 'OVERDUE — DO NOT USE (CALIBRATION LOCKOUT ACTIVE)';
-      bannerSub = `Calibration expired on ${fmtDate(a.next_calibration_due)} (${Math.abs(daysToDue ?? 0)} days overdue). Remove from service until re-calibrated.`;
+      bannerTitle = 'OVERDUE — DO NOT USE (LOCKOUT ACTIVE)';
+      bannerSub = `Inspection / calibration expired on ${fmtDate(a.next_calibration_due)} (${Math.abs(daysToDue ?? 0)} days overdue). Remove from service until re-certified.`;
     } else if (calStatus === 'due_soon') {
       bannerBg = '#FEF3C7';
       bannerFg = '#92400E';
-      bannerTitle = 'CALIBRATION DUE SOON';
-      bannerSub = `Scheduled calibration due on ${fmtDate(a.next_calibration_due)} (${daysToDue ?? 0} days remaining).`;
+      bannerTitle = 'CALIBRATION / CHECK DUE SOON';
+      bannerSub = `Scheduled check due on ${fmtDate(a.next_calibration_due)} (${daysToDue ?? 0} days remaining).`;
     } else if (calStatus === 'not_required') {
       bannerBg = '#F1F5F9';
       bannerFg = '#334155';
-      bannerTitle = 'CALIBRATION SCHEDULE NOT SET';
-      bannerSub = 'Set a calibration interval or next due date on the Coverage & Calibration tab.';
+      bannerTitle = 'INSPECTION SCHEDULE NOT SET';
+      bannerSub = `Set an interval or next due date on the ${term.complianceTabLabel || 'Coverage & Compliance'} tab.`;
     }
 
     doc.roundedRect(left, doc.y, width, 40, 4).fill(bannerBg);
@@ -1039,16 +1060,16 @@ export async function registerComplianceRoutes(app: FastifyInstance) {
     doc.y += 50;
 
     // Section 1: Equipment Identification
-    drawSectionHeading('1. Equipment Identification & Classification');
+    drawSectionHeading('1. Asset Identification & Classification');
     const idPairs: Array<[string, string, string, string]> = [
       ['Asset Code', a.asset_code, 'Asset Name', a.name],
-      ['Serial Number', a.serial_number ?? '—', 'UDI / Device ID', a.udi_code ?? '—'],
+      ['Serial Number', a.serial_number ?? '—', term.idLabel || 'UDI / Tag ID', a.udi_code ?? '—'],
       ['Category', a.category_name ?? '—', 'Make / Model', [a.manufacturer_name, a.model_name].filter(Boolean).join(' · ') || '—'],
-      ['Branch / Site', a.branch_name ?? '—', 'Location / Ward', a.location_name ?? '—'],
-      ['Risk Tier', labelFor(RISK_LABELS, a.risk_tier), 'Ownership Mode', labelFor(OWNERSHIP_LABELS, a.ownership_mode)],
-      ['Sanitization State', labelFor(SANITIZATION_LABELS, a.sanitization_status), 'Status / Condition', `${labelFor({}, a.status)} / ${labelFor({}, a.condition)}`],
+      ['Branch / Site', a.branch_name ?? '—', 'Location', a.location_name ?? '—'],
+      ['Risk Tier', labelFor(riskMap, a.risk_tier), 'Ownership Mode', labelFor(OWNERSHIP_LABELS, a.ownership_mode)],
+      [term.readinessLabel || 'Readiness State', labelFor(sanitMap, a.sanitization_status), 'Status / Condition', `${labelFor({}, a.status)} / ${labelFor({}, a.condition)}`],
       ['Purchase Date', fmtDate(a.purchase_date), 'Acquisition Cost', fmtMoney(a.cost, data.currency)],
-      ['Last Calibrated', fmtDate(a.last_calibrated_at), 'Next Calibration Due', fmtDate(a.next_calibration_due)],
+      ['Last Verified / Cal.', fmtDate(a.last_calibrated_at), 'Next Due Date', fmtDate(a.next_calibration_due)],
     ];
 
     const colW = width / 2;
@@ -1183,11 +1204,11 @@ export async function registerComplianceRoutes(app: FastifyInstance) {
     const sy = doc.y + 8;
     const sigW = (width - 40) / 2;
     doc.moveTo(left, sy + 28).lineTo(left + sigW, sy + 28).strokeColor('#94A3B8').lineWidth(0.8).stroke();
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0F172A').text('Biomedical Engineer Signature', left, sy + 33, { width: sigW });
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0F172A').text(term.signoffLeft || 'Engineer / Custodian Signature', left, sy + 33, { width: sigW });
     doc.font('Helvetica').fontSize(7.5).fillColor('#64748B').text('Name / Employee ID / Date', left, sy + 44, { width: sigW });
 
     doc.moveTo(left + sigW + 40, sy + 28).lineTo(left + width, sy + 28).strokeColor('#94A3B8').lineWidth(0.8).stroke();
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0F172A').text('Quality / NABH Officer Signature', left + sigW + 40, sy + 33, { width: sigW });
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#0F172A').text(term.signoffRight || 'Quality / Compliance Officer Signature', left + sigW + 40, sy + 33, { width: sigW });
     doc.font('Helvetica').fontSize(7.5).fillColor('#64748B').text('Name / Designation / Date', left + sigW + 40, sy + 44, { width: sigW });
 
     const buffer = await pdfToBuffer(doc);

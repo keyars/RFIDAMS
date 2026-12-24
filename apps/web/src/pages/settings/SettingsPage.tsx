@@ -13,11 +13,13 @@ import { NotificationsSection } from './NotificationsSection';
 import { PublicLinksSection } from './PublicLinksSection';
 import { NumberingSection } from './NumberingSection';
 import { SecuritySection } from './SecuritySection';
+import { IndustryModulesSection } from './IndustryModulesSection';
 import { Loading } from './settingsUi';
 
-type Slug = 'company' | 'numbering' | 'audit-rules' | 'security' | 'notifications' | 'integrations' | 'public-links' | 'data-and-backups';
+type Slug = 'company' | 'modules' | 'numbering' | 'audit-rules' | 'security' | 'notifications' | 'integrations' | 'public-links' | 'data-and-backups';
 const SECTIONS: Array<{ slug: Slug; name: string; d: string }> = [
   { slug: 'company', name: 'Company', d: 'Name, time zone, branding' },
+  { slug: 'modules', name: 'Industry & Modules', d: 'Preset and feature flags' },
   { slug: 'numbering', name: 'Numbering', d: 'Asset IDs and document numbers' },
   { slug: 'audit-rules', name: 'Audit rules', d: 'Frequency and approval' },
   { slug: 'security', name: 'Security', d: 'Passwords, two-step, PIN, sessions' },
@@ -82,6 +84,7 @@ export function SettingsPage() {
           {!a ? <Loading error={all.error} retry={() => void all.reload()} /> : (
             <>
               {active.slug === 'company' && <CompanySection all={a} tick={tick} onSaved={saved} onDirty={onDirty} />}
+              {active.slug === 'modules' && <IndustryModulesSection canManage={canManage} onSaved={saved} />}
               {active.slug === 'numbering' && <NumberingSection canManage={canManage} tick={tick} onSaved={saved} />}
               {active.slug === 'audit-rules' && <AuditRulesSection all={a} tick={tick} onSaved={saved} onDirty={onDirty} />}
               {active.slug === 'security' && <SecuritySection all={a} tick={tick} onSaved={saved} onDirty={onDirty} />}

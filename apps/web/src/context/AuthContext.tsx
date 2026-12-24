@@ -4,6 +4,7 @@ import {
   type PermissionKey,
   type RoleId,
 } from '../config/permissions';
+import type { IndustryConfigShape } from '../config/industryPresets';
 import {
   getLastRefreshTimestamp,
   notifySessionExpired,
@@ -16,12 +17,7 @@ export interface AuthUser {
   companyId: string;
   companyName: string;
   industryType?: string;
-  industryConfig?: {
-    industryLabel?: string;
-    shortLabel?: string;
-    colour?: string;
-    tagline?: string;
-  };
+  industryConfig?: IndustryConfigShape;
   name: string;
   email: string;
   initials: string;
@@ -74,12 +70,7 @@ interface ApiUserPayload {
   companyId: string;
   companyName: string;
   industryType?: string;
-  industryConfig?: {
-    industryLabel?: string;
-    shortLabel?: string;
-    colour?: string;
-    tagline?: string;
-  };
+  industryConfig?: IndustryConfigShape;
   fullName: string;
   email: string;
   roleName: string;

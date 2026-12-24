@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { getIndustryTerminology } from '../../config/industryPresets';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
@@ -221,7 +222,8 @@ type DetailTab = 'overview' | 'financial' | 'tags' | 'custody' | 'compliance' | 
 export function AssetDetailPage() {
   const { id, tab } = useParams<{ id: string; tab?: string }>();
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
+  const term = getIndustryTerminology(user?.industryType, user?.industryConfig);
 
   const canCreate = hasPermission('asset.create');
   const canUpdate = hasPermission('asset.update');
@@ -501,7 +503,7 @@ export function AssetDetailPage() {
               ...(asset.canViewFinancial ? [{ id: 'financial', label: 'Financial' }] : []),
               { id: 'tags', label: 'RFID Tag', count: String(asset.tags.length) },
               ...(hasPermission('operation.read') ? [{ id: 'custody', label: 'Custody & Usage' }] : []),
-              { id: 'compliance', label: 'Coverage & Calibration' },
+              { id: 'compliance', label: term.complianceTabLabel },
               { id: 'timeline', label: 'Timeline', count: String(asset.timeline.length) },
               ...(hasPermission('operation.read') ? [{ id: 'maintenance', label: 'Maintenance' }] : []),
             ]}

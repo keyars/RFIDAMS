@@ -1,5 +1,4 @@
 import React from 'react';
-import { AdeebBrandLockup, CoreNinePartner } from '../../components/brand/AdeebBrand';
 
 interface AuthSplitLayoutProps {
   rightAriaLabel: string;
@@ -45,17 +44,44 @@ export function AuthSplitLayout({
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <AdeebBrandLockup variant="dark" size="md" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                background: 'linear-gradient(135deg, #00A3AD 0%, #006A71 100%)',
+                color: '#FFFFFF',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontFamily: 'var(--font-heading)',
+                fontWeight: 800,
+                fontSize: 16,
+              }}
+            >
+              AL
+            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
+              <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: 21, color: '#FFFFFF', letterSpacing: '0.02em' }}>
+                ASSET LITE
+              </span>
+              <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--c-sidebar-label)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+                Universal Asset Management System
+              </span>
+            </div>
+          </div>
           <span
             style={{
               fontSize: 12,
               fontWeight: 600,
-              letterSpacing: '0.06em',
+              letterSpacing: '0.05em',
               textTransform: 'uppercase',
               color: 'var(--c-sidebar-label)',
             }}
           >
-            RFID Asset Management · Admin Control Panel
+            Multi-Industry · Manual, QR &amp; RFID Ready
           </span>
         </div>
 
@@ -231,9 +257,11 @@ export function AuthSplitLayout({
             gap: 10,
           }}
         >
-          <CoreNinePartner variant="light" layout="inline" height={22} />
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-text-2)' }}>
+            ASSET LITE · A Product of O Clock Software Pvt Ltd
+          </span>
           <span style={{ fontSize: 11, color: 'var(--c-text-faint)', textAlign: 'center' }}>
-            © {new Date().getFullYear()} Adeeb Group (Member of Sultan Bin Rashed Group). All rights reserved.
+            © {new Date().getFullYear()} O Clock Software Pvt Ltd. All rights reserved.
           </span>
         </footer>
       </main>

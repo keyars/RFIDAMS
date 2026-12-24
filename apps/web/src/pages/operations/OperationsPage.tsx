@@ -5,6 +5,7 @@ import { CardSkeleton, TableSkeleton } from '../../components/feedback/Skeleton'
 import { AppShell } from '../../components/shell/AppShell';
 import { PageHeader } from '../../components/shell/PageHeader';
 import { useAuth } from '../../context/AuthContext';
+import { getIndustryTerminology } from '../../config/industryPresets';
 import { useBranchFilter } from '../../context/BranchContext';
 import { Notice, primaryBtn, secondaryBtn } from '../audits/auditsUi';
 import { checkoutParams, CheckoutsView, type CheckoutFilters } from './CheckoutsView';
@@ -29,7 +30,9 @@ export function OperationsPage() {
   const params = useParams<{ tab?: string; id?: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
+  const term = getIndustryTerminology(user?.industryType, user?.industryConfig);
+  const tabTitle = (t: Tab) => (t === 'compliance' ? term.complianceTabLabel : TITLES[t]);
   const transferId = location.pathname.startsWith('/operations/transfers/') ? params.id : undefined;
   const tab: Tab = (['check-outs', 'maintenance', 'compliance', 'disposals'] as const).find((t) => t === params.tab) ?? 'transfers';
 
@@ -88,7 +91,7 @@ export function OperationsPage() {
     download(`/api/operations/export?${query}`, `${tab}.csv`).catch((e: Error) => setNotice({ tone: 'error', text: e.message }));
   };
 
-  const title = transferId ? 'Transfer' : TITLES[tab];
+  const title = transferId ? 'Transfer' : tabTitle(tab);
   const counts = summary.data?.counts;
   const tabs: Array<{ key: Tab; n: number | undefined }> = [
     { key: 'transfers', n: counts?.transfers },
@@ -133,7 +136,7 @@ export function OperationsPage() {
               onClick={() => navigate(`/operations/${t.key}`)}
               style={{ height: 40, padding: '0 14px', border: 0, borderBottom: `2px solid ${on ? ORANGE : 'transparent'}`, background: 'transparent', font: '600 14px Inter, sans-serif', color: on ? ORANGE_TEXT : '#4A5A78', display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}
             >
-              {TITLES[t.key]}
+              {tabTitle(t.key)}
               {t.n !== undefined && <span style={{ padding: '2px 7px', borderRadius: 999, background: on ? ORANGE_TINT : '#EEF1F6', color: on ? ORANGE_TEXT : '#4A5A78', fontSize: 11 }}>{num(t.n)}</span>}
             </button>
           );

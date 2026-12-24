@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { MODULES, SIDEBAR_GROUPS, type ModuleKey } from '../../config/modules';
 import { useBranch } from '../../context/BranchContext';
 import { useAuth } from '../../context/AuthContext';
-import { AdeebBrandLockup, CoreNinePartner } from '../brand/AdeebBrand';
+import { getOrgMonogram } from '../../config/industryPresets';
 import { ModuleIcon } from '../icons/Icons';
 import styles from './AppShell.module.css';
 
@@ -43,8 +43,12 @@ export function Sidebar({
   onToggleCollapse,
 }: SidebarProps) {
   const { pathname } = useLocation();
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const { selectedBranch } = useBranch();
+  const orgName = user?.companyName || 'ASSET LITE';
+  const orgAccent = user?.industryConfig?.colour || '#00A3AD';
+  const orgMonogram = getOrgMonogram(orgName);
+  const orgSubtitle = user?.industryConfig?.shortLabel ? `ASSET LITE · ${user.industryConfig.shortLabel}` : 'ASSET LITE';
 
   // Pages that already load live stats pass them in; the others get them here and auto-refresh every 30s
   const [fetched, setFetched] = useState<LiveShellStats | null>(null);
@@ -87,9 +91,60 @@ export function Sidebar({
         <Link
           to="/"
           className={styles.brand}
-          title="Adeeb Group · RFID Asset Management"
+          title={`${orgName} · ASSET LITE`}
+          style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', minWidth: 0 }}
         >
-          <AdeebBrandLockup variant="dark" compact={collapsed} />
+          <span
+            aria-hidden="true"
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 10,
+              background: orgAccent,
+              color: '#FFFFFF',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontFamily: 'var(--font-heading)',
+              fontWeight: 800,
+              fontSize: 13,
+              letterSpacing: '0.02em',
+              flexShrink: 0,
+            }}
+          >
+            {orgMonogram}
+          </span>
+          {!collapsed && (
+            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.2 }}>
+              <span
+                style={{
+                  color: '#FFFFFF',
+                  fontFamily: 'var(--font-heading)',
+                  fontWeight: 700,
+                  fontSize: 13.5,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {orgName}
+              </span>
+              <span
+                style={{
+                  color: 'var(--c-sidebar-label)',
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {orgSubtitle}
+              </span>
+            </span>
+          )}
         </Link>
         {onToggleCollapse && (
           <button
@@ -226,8 +281,10 @@ export function Sidebar({
           )}
         </div>
 
-        <div className={styles.partnerCard}>
-          <CoreNinePartner variant="dark" compact={collapsed} height={24} />
+        <div className={styles.partnerCard} style={{ padding: collapsed ? '6px 4px' : '8px 10px', textAlign: 'center' }}>
+          <span style={{ fontSize: collapsed ? 9.5 : 10.5, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--c-sidebar-label)' }}>
+            {collapsed ? 'AL' : 'ASSET LITE · O Clock Software'}
+          </span>
         </div>
       </div>
     </nav>

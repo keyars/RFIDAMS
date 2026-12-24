@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import type { ModuleKey } from '../../config/modules';
-import { CoreNinePartner } from '../brand/AdeebBrand';
+import { useAuth } from '../../context/AuthContext';
 import { Sidebar, type LiveShellStats } from './Sidebar';
 import { TopBar } from './TopBar';
 import styles from './AppShell.module.css';
@@ -29,6 +29,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState<boolean>(readInitialCollapsed);
+  const { user } = useAuth();
 
   const toggleCollapse = useCallback(() => {
     setCollapsed((prev) => {
@@ -61,9 +62,11 @@ export function AppShell({
         </main>
         <footer className={styles.appFooter}>
           <span className={styles.appFooterCopy}>
-            © {new Date().getFullYear()} Adeeb Group (Member of Sultan Bin Rashed Group). All rights reserved.
+            © {new Date().getFullYear()} {user?.companyName || 'ASSET LITE'}.
           </span>
-          <CoreNinePartner variant="light" layout="inline" height={20} />
+          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text-muted)' }}>
+            ASSET LITE · A Product of O Clock Software Pvt Ltd
+          </span>
         </footer>
       </div>
     </div>

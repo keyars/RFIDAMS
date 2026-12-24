@@ -533,5 +533,51 @@ export async function registerSettingsRoutes(app: FastifyInstance) {
     }),
   );
 
+  // ---- Industry Preset & Modular Feature Flags (Phase H3 foundation) ----
+  app.get('/api/settings/industry', read, async (request) =>
+    run(request, async (client, auth) => {
+      const r = (
+        await client.query<{ industry_type: string; industry_config: Record<string, unknown> | null }>(
+          `SELECT industry_type, industry_config FROM app.companies WHERE id = $1`,
+          [auth.companyId],
+        )
+      ).rows[0];
+      return {
+        industryType: r?.industry_type ?? 'general',
+        industryConfig: r?.industry_config ?? {},
+      };
+    }),
+  );
+
+  app.patch('/api/settings/industry', manage, async (request) => {
+    const schema = z.object({
+      modules: z.record(z.boolean()).optional(),
+    });
+    const body = parse(schema, request.body);
+    return run(request, async (client, auth) => {
+      const cur = (
+        await client.query<{ industry_type: string; industry_config: Record<string, unknown> | null }>(
+          `SELECT industry_type, industry_config FROM app.companies WHERE id = $1 FOR UPDATE`,
+          [auth.companyId],
+        )
+      ).rows[0];
+      const existing = cur?.industry_config ?? {};
+      const nextModules = {
+        ...((existing.modules as Record<string, boolean> | undefined) ?? {}),
+        ...(body.modules ?? {}),
+      };
+      const nextCfg = { ...existing, modules: nextModules };
+      await client.query(
+        `UPDATE app.companies SET industry_config = $2::jsonb WHERE id = $1`,
+        [auth.companyId, JSON.stringify(nextCfg)],
+      );
+      await recordChange(client, who(auth, request), 'industry-modules', existing.modules ?? {}, nextModules, 1);
+      return {
+        industryType: cur?.industry_type ?? 'general',
+        industryConfig: nextCfg,
+      };
+    });
+  });
+
   void clearPolicyCache;
 }

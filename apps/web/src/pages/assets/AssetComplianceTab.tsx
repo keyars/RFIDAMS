@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
+import { useAuth } from '../../context/AuthContext';
+import { getIndustryTerminology } from '../../config/industryPresets';
 import { Button } from '../../components/primitives/Button';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { CardSkeleton } from '../../components/feedback/Skeleton';
@@ -152,6 +154,8 @@ export function AssetComplianceTab({
   canManage: boolean;
   onChanged?: () => void;
 }) {
+  const { user } = useAuth();
+  const term = getIndustryTerminology(user?.industryType, user?.industryConfig);
   const [data, setData] = useState<AssetComplianceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -198,7 +202,7 @@ export function AssetComplianceTab({
   const [calCert, setCalCert] = useState('');
   const [calBy, setCalBy] = useState('');
   const [calLab, setCalLab] = useState('');
-  const [calStd, setCalStd] = useState('NABH / ISO 17025');
+  const [calStd, setCalStd] = useState(term.standardRef);
   const [calNotes, setCalNotes] = useState('');
 
   const load = useCallback(async () => {
@@ -369,7 +373,7 @@ export function AssetComplianceTab({
           certificateNumber: calCert.trim(),
           calibratedBy: calBy.trim(),
           labName: calLab.trim() || null,
-          standardRef: calStd.trim() || 'NABH / ISO 17025',
+          standardRef: calStd.trim() || term.standardRef,
           notes: calNotes.trim() || null,
         }),
       });
@@ -420,8 +424,20 @@ export function AssetComplianceTab({
   }
 
   const a = data.asset;
-  const riskMeta = RISK_LABEL[a.riskTier] ?? RISK_LABEL.general;
-  const sanitMeta = SANIT_LABEL[a.sanitizationStatus] ?? SANIT_LABEL.ready;
+  const riskColors: Record<string, { bg: string; fg: string }> = {
+    life_support: { bg: '#FEE2E2', fg: '#991B1B' },
+    critical: { bg: '#FEF3C7', fg: '#92400E' },
+    general: { bg: '#EEF2F6', fg: '#334155' },
+  };
+  const sanitColors: Record<string, { bg: string; fg: string }> = {
+    ready: { bg: '#DCFCE7', fg: '#166534' },
+    in_use: { bg: '#DBEAFE', fg: '#1E40AF' },
+    needs_sanitization: { bg: '#FEF3C7', fg: '#92400E' },
+    in_sterilization: { bg: '#E0E7FF', fg: '#3730A3' },
+    quarantined: { bg: '#FEE2E2', fg: '#991B1B' },
+  };
+  const riskMeta = { ...(riskColors[a.riskTier] ?? riskColors.general), label: term.riskLabels[a.riskTier] ?? RISK_LABEL[a.riskTier]?.label ?? a.riskTier };
+  const sanitMeta = { ...(sanitColors[a.sanitizationStatus] ?? sanitColors.ready), label: term.readinessLabels[a.sanitizationStatus] ?? SANIT_LABEL[a.sanitizationStatus]?.label ?? a.sanitizationStatus };
 
   const calBanner =
     a.calibrationStatus === 'overdue'
@@ -473,10 +489,10 @@ export function AssetComplianceTab({
         </div>
       </div>
 
-      {/* Clinical & Industry Profile */}
+      {/* Industry Profile */}
       <section style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>Clinical &amp; Compliance Profile</h2>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>{term.profileTitle}</h2>
           {canManage && (
             <Button variant="secondary" onClick={openClinicalModal}>Edit profile</Button>
           )}
@@ -489,7 +505,7 @@ export function AssetComplianceTab({
             </span>
           </div>
           <div>
-            <div style={{ color: 'var(--c-text-muted)', fontSize: 12 }}>Sanitization / Readiness</div>
+            <div style={{ color: 'var(--c-text-muted)', fontSize: 12 }}>{term.readinessLabel}</div>
             <span style={{ display: 'inline-block', marginTop: 4, padding: '3px 9px', borderRadius: 999, background: sanitMeta.bg, color: sanitMeta.fg, fontWeight: 700, fontSize: 12 }}>
               {sanitMeta.label}
             </span>
@@ -499,7 +515,7 @@ export function AssetComplianceTab({
             <div style={{ fontWeight: 600, marginTop: 4 }}>{OWNERSHIP_LABEL[a.ownershipMode] ?? a.ownershipMode}</div>
           </div>
           <div>
-            <div style={{ color: 'var(--c-text-muted)', fontSize: 12 }}>UDI / Device ID</div>
+            <div style={{ color: 'var(--c-text-muted)', fontSize: 12 }}>{term.idLabel}</div>
             <div style={{ fontWeight: 600, marginTop: 4, fontFamily: 'monospace' }}>{a.udiCode || '—'}</div>
           </div>
           <div>
@@ -617,7 +633,7 @@ export function AssetComplianceTab({
                         <div style={{ fontWeight: 600 }}>{c.calibratedBy}</div>
                         <div style={{ fontSize: 11.5, color: 'var(--c-text-muted)' }}>{c.labName || '—'}</div>
                       </td>
-                      <td style={{ padding: '9px 10px' }}>{c.standardRef || 'NABH / ISO 17025'}</td>
+                      <td style={{ padding: '9px 10px' }}>{c.standardRef || term.standardRef}</td>
                       <td style={{ padding: '9px 10px' }}>
                         <span style={{ padding: '2px 8px', borderRadius: 999, background: resBadge.bg, color: resBadge.fg, fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase' }}>{c.result}</span>
                       </td>
@@ -635,7 +651,7 @@ export function AssetComplianceTab({
         open={clinicalOpen}
         onClose={() => { if (!saving) setClinicalOpen(false); }}
         module="assets"
-        title="Edit Clinical & Compliance Profile"
+        title={`Edit ${term.profileTitle}`}
         subtitle={`Asset ${assetCode}`}
         width={520}
         footer={
@@ -649,9 +665,9 @@ export function AssetComplianceTab({
           <label style={labelStyle}>
             Risk Tier
             <select style={inputStyle} value={riskTier} onChange={(e) => setRiskTier(e.target.value as typeof riskTier)}>
-              <option value="life_support">Life-Support (Class III)</option>
-              <option value="critical">Critical (Class II)</option>
-              <option value="general">General (Class I)</option>
+              <option value="life_support">{term.riskLabels.life_support}</option>
+              <option value="critical">{term.riskLabels.critical}</option>
+              <option value="general">{term.riskLabels.general}</option>
             </select>
           </label>
           <label style={labelStyle}>
@@ -664,17 +680,17 @@ export function AssetComplianceTab({
             </select>
           </label>
           <label style={labelStyle}>
-            UDI / Device ID
-            <input style={inputStyle} value={udiCode} onChange={(e) => setUdiCode(e.target.value)} placeholder="e.g. 0104026704008100" />
+            {term.idLabel}
+            <input style={inputStyle} value={udiCode} onChange={(e) => setUdiCode(e.target.value)} placeholder="e.g. TAG-2026-001" />
           </label>
           <label style={labelStyle}>
-            Sanitization / Readiness
+            {term.readinessLabel}
             <select style={inputStyle} value={sanitStatus} onChange={(e) => setSanitStatus(e.target.value as typeof sanitStatus)}>
-              <option value="ready">Ready / Clean</option>
-              <option value="in_use">In Use</option>
-              <option value="needs_sanitization">Needs Sanitization</option>
-              <option value="in_sterilization">In Sterilization</option>
-              <option value="quarantined">Quarantined</option>
+              <option value="ready">{term.readinessLabels.ready}</option>
+              <option value="in_use">{term.readinessLabels.in_use}</option>
+              <option value="needs_sanitization">{term.readinessLabels.needs_sanitization}</option>
+              <option value="in_sterilization">{term.readinessLabels.in_sterilization}</option>
+              <option value="quarantined">{term.readinessLabels.quarantined}</option>
             </select>
           </label>
           <label style={labelStyle}>
@@ -780,7 +796,7 @@ export function AssetComplianceTab({
           </label>
           <label style={labelStyle}>
             Certificate Number *
-            <input style={inputStyle} value={calCert} onChange={(e) => setCalCert(e.target.value)} placeholder="NABH-CAL-2026-999" />
+            <input style={inputStyle} value={calCert} onChange={(e) => setCalCert(e.target.value)} placeholder={term.certPlaceholder} />
           </label>
           <label style={labelStyle}>
             Result
@@ -800,7 +816,7 @@ export function AssetComplianceTab({
           </label>
           <label style={{ ...labelStyle, gridColumn: '1 / -1' }}>
             Standard Reference
-            <input style={inputStyle} value={calStd} onChange={(e) => setCalStd(e.target.value)} placeholder="NABH / ISO 17025" />
+            <input style={inputStyle} value={calStd} onChange={(e) => setCalStd(e.target.value)} placeholder={term.standardRef} />
           </label>
           <label style={{ ...labelStyle, gridColumn: '1 / -1' }}>
             Notes

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch, SessionExpiredError } from '../../lib/apiClient';
+import { useAuth } from '../../context/AuthContext';
+import { getIndustryTerminology } from '../../config/industryPresets';
 import { CardSkeleton, TableSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
 import { downloadHistoryCardPdf } from '../assets/AssetComplianceTab';
@@ -88,6 +90,8 @@ function pillBtn(active: boolean): React.CSSProperties {
 }
 
 export function ComplianceView({ branchId, tick }: { branchId: string; tick: number }) {
+  const { user } = useAuth();
+  const term = getIndustryTerminology(user?.industryType, user?.industryConfig);
   const [data, setData] = useState<ComplianceSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -206,7 +210,7 @@ export function ComplianceView({ branchId, tick }: { branchId: string; tick: num
                         <div style={{ fontSize: 12, color: 'var(--c-text-2)' }}>{c.assetName}</div>
                       </td>
                       <td style={{ padding: '9px 10px' }}>{c.locationName}</td>
-                      <td style={{ padding: '9px 10px', textTransform: 'capitalize' }}>{c.riskTier.replace('_', '-')}</td>
+                      <td style={{ padding: '9px 10px' }}>{term.riskLabels[c.riskTier as keyof typeof term.riskLabels] ?? c.riskTier.replace('_', '-')}</td>
                       <td style={{ padding: '9px 10px', whiteSpace: 'nowrap' }}>{fmtDate(c.nextCalibrationDue)}</td>
                       <td style={{ padding: '9px 10px', whiteSpace: 'nowrap' }}>
                         <span style={{ padding: '2px 8px', borderRadius: 999, background: badge.bg, color: badge.fg, fontSize: 11.5, fontWeight: 700 }}>{badge.label}</span>
