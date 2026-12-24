@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
@@ -19,6 +19,7 @@ export function I04Categories() {
   const { c } = useTheme();
   const nav = useNavigation<any>();
   const [open, setOpen] = useState<string | null>(null);
+  const [pulling, setPulling] = useState(false);
   const server = useCached<{ categories: Array<{ assets: number }> }>('inventory:categories', 'inventory/categories');
   const { data, error, loading, reload } = useLocal(async (db): Promise<Cat[]> => {
     const cats = await db.all<{ id: string; name: string | null; data: string }>('SELECT id, name, data FROM categories ORDER BY sort_order, name COLLATE NOCASE');
@@ -42,6 +43,7 @@ export function I04Categories() {
     <ScreenFrame routeId="I-04" frame="inner" title="Categories" sub="On this handheld · tagged % shown">
       <FlatList
         data={data ?? []} keyExtractor={(k) => k.id} contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}
+        refreshControl={<RefreshControl refreshing={pulling} tintColor={c.primary} onRefresh={async () => { setPulling(true); try { await Promise.all([server.refresh(), reload()]); } finally { setPulling(false); } }} />}
         ListHeaderComponent={branchTotal > localTotal ? <View style={{ marginBottom: 4 }}><InfoStrip><AppText size={13} color={c.primary}>Showing the {int(localTotal)} assets on this handheld. The branch has {int(branchTotal)} in total. Download more places in Locations.</AppText></InfoStrip></View> : null}
         ListEmptyComponent={error ? <View style={{ gap: 12 }}><EmptyState title="Could not read the categories" hint={error} /><Button label="Try again" onPress={() => void reload()} /></View> : <EmptyState title={loading ? 'Loading…' : 'No categories yet'} hint={loading ? undefined : 'Categories appear after the first download.'} />}
         renderItem={({ item: k }) => {

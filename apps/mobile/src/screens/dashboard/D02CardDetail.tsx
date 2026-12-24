@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
@@ -42,7 +42,19 @@ export function D02CardDetail() {
   const [filters, setFilters] = useState<{ loc: string | null; age: number | null; cat: string | null }>({ loc: null, age: null, cat: null });
   const [sort, setSort] = useState<'seen' | 'value' | 'location'>('seen');
   const [sheet, setSheet] = useState<null | 'loc' | 'age' | 'cat'>(null);
+  const [pulling, setPulling] = useState(false);
+  const [tick, setTick] = useState(0);
   const bands = s?.rules.missingAgeBandsDays ?? [7, 30, 90];
+
+  const onPullRefresh = async () => {
+    setPulling(true);
+    try {
+      await server.refresh().catch(() => {});
+      setTick((t) => t + 1);
+    } finally {
+      setPulling(false);
+    }
+  };
 
   useEffect(() => {
     if (!s) return;
@@ -65,7 +77,7 @@ export function D02CardDetail() {
         setTiles([{ big: int(list.length), small: TITLES[card]!.toLowerCase() }, { big: int(list.filter((t) => t.done).length), small: 'done' }, { big: int(list.filter((t) => !t.done).length), small: 'to go' }]);
       }
     })();
-  }, [card, period, s, today]);
+  }, [card, period, s, today, tick]);
 
   useEffect(() => {
     if (!server.data || !s) return;
@@ -109,6 +121,7 @@ export function D02CardDetail() {
       <ScreenFrame routeId="D-02" frame="inner" title={`Missing · ${int(shown.length)} ${shown.length === 1 ? 'asset' : 'assets'}`} sub={`${s.branch?.name ?? ''} · from the Missing card`}>
         <FlatList
           data={shown} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 16, gap: 10 }}
+          refreshControl={<RefreshControl refreshing={pulling} tintColor={c.primary} onRefresh={() => void onPullRefresh()} />}
           ListHeaderComponent={(
             <View style={{ gap: 12, marginBottom: 2 }}>
               <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -194,6 +207,7 @@ export function D02CardDetail() {
     <ScreenFrame routeId="D-02" frame="inner" title={title} sub={`${s.branch?.name ?? ''} · from the ${TITLES[card] ?? card} card`}>
       <FlatList
         data={rows ?? []} keyExtractor={(r) => r.id} contentContainerStyle={{ padding: 16, gap: 10 }}
+        refreshControl={<RefreshControl refreshing={pulling} tintColor={c.primary} onRefresh={() => void onPullRefresh()} />}
         ListHeaderComponent={tiles.length ? (
           <View style={{ flexDirection: 'row', gap: 8, marginBottom: 2 }}>
             {tiles.map((t) => <View key={t.small} style={{ flex: 1, padding: 12, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, gap: 2 }}><AppText head weight={800} size={20}>{t.big}</AppText><AppText size={13} color={c.muted}>{t.small}</AppText></View>)}

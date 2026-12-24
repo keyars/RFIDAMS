@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
@@ -37,6 +37,7 @@ export function I03Location() {
   const offlineBusy = useOfflineBusy((x) => (id ? !!x.busy[id] : false));
   const clock = useClock();
   const [tab, setTab] = useState<TabId>('assets');
+  const [pulling, setPulling] = useState(false);
   const locs = useLocal(readLocations, []);
   const stats = useCached<{ rows: ServerStat[] }>('inventory:locations', 'inventory/locations');
   const tree = useMemo(() => (locs.data ? buildTree(locs.data, stats.data?.rows ?? null, s?.today ?? '') : []), [locs.data, stats.data, s?.today]);
@@ -97,7 +98,23 @@ export function I03Location() {
 
   return (
     <ScreenFrame routeId="I-03" frame="inner" title={node?.name ?? 'Location'} sub={[...trail.map((t) => t.name), node?.code].filter(Boolean).join(' › ')}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ScrollView
+        contentContainerStyle={{ padding: 16, gap: 12 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            tintColor={c.primary}
+            onRefresh={async () => {
+              setPulling(true);
+              try {
+                await Promise.all([stats.refresh(), remoteAssets.refresh(), audits.refresh(), local.reload()]);
+              } finally {
+                setPulling(false);
+              }
+            }}
+          />
+        }
+      >
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Tile value={int(total)} label="assets" />
           <Tile value={d?.task ? pct(d.task.progress) : '—'} label="today’s audit" color="#126B34" />

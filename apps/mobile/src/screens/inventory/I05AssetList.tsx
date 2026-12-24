@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
@@ -14,6 +14,9 @@ import { int } from '../../dashboard/format';
 import { useClock, useLocal } from '../../inventory/hooks';
 import { NO_FILTERS, activeFilterCount, countAssets, distinctValues, groupCounts, pageAssets, type Filters, type Group, type ListRow, type Scope, type Sort, type TagFilter } from '../../inventory/queries';
 import { serverNow, useSync } from '../../sync/syncStore';
+import { syncBranch } from '../../sync/engine';
+import { useDevice } from '../../device/deviceStore';
+import { useShell } from '../../state/shellStore';
 import { AssetRowView, HEADER_HEIGHT, ROW_HEIGHT } from './parts';
 
 const PAGE = 40;
@@ -46,6 +49,8 @@ export function I05AssetList() {
   const [heads, setHeads] = useState<Map<string, number>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pulling, setPulling] = useState(false);
+  const online = useShell((x) => x.online);
   const run = useRef(0);
   const more = useRef(false);
   const statusLabel = useLabels('asset_status');
@@ -139,6 +144,22 @@ export function I05AssetList() {
 
       <FlatList
         data={items} keyExtractor={(i) => i.key} extraData={ctx?.today}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            tintColor={c.primary}
+            onRefresh={async () => {
+              setPulling(true);
+              try {
+                const b = useDevice.getState().workingBranch?.id;
+                if (online && b) await syncBranch(b, { withAssets: true, force: true }).catch(() => {});
+                await load(true);
+              } finally {
+                setPulling(false);
+              }
+            }}
+          />
+        }
         getItemLayout={getItemLayout}
         initialNumToRender={12} maxToRenderPerBatch={16} windowSize={7} removeClippedSubviews
         onEndReached={() => { if (rows.length < (total ?? 0)) void load(false); }} onEndReachedThreshold={0.6}

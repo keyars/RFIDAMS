@@ -1,6 +1,6 @@
-import { ActivityIndicator, Alert, FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { Icon } from '../../ui/Icon';
@@ -42,6 +42,7 @@ export function I02Locations() {
   const busy = useOfflineBusy((x) => x.busy);
   const locs = useLocal(readLocations, []);
   const stats = useCached<{ rows: ServerStat[] }>('inventory:locations', 'inventory/locations');
+  const [pulling, setPulling] = useState(false);
   const today = s?.today ?? '';
   const fmt = s?.company.dateFormat ?? 'DD MMM YYYY';
   const tz = s?.company.timeZone ?? 'UTC';
@@ -67,6 +68,7 @@ export function I02Locations() {
     <ScreenFrame routeId="I-02" frame="inner" title={here ? here.name : 'Locations'} sub={here ? trail.map((t) => t.name).join(' › ') || (branch?.name ?? undefined) : 'Tap to open · tap ↓ to keep offline'}>
       <FlatList
         data={level} keyExtractor={(n) => n.id} contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}
+        refreshControl={<RefreshControl refreshing={pulling} tintColor={c.primary} onRefresh={async () => { setPulling(true); try { await Promise.all([stats.refresh(), locs.reload()]); } finally { setPulling(false); } }} />}
         ListHeaderComponent={(
           <View style={{ gap: 12, marginBottom: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

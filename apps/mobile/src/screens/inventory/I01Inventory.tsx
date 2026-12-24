@@ -12,6 +12,8 @@ import { int } from '../../dashboard/format';
 import { clearRecentAssets, recentAssets } from '../../inventory/queries';
 import { useClock, useLocal } from '../../inventory/hooks';
 import { useSync, serverNow } from '../../sync/syncStore';
+import { syncBranch } from '../../sync/engine';
+import { useDevice } from '../../device/deviceStore';
 import { useShell } from '../../state/shellStore';
 import { AssetRowView, IconSquare, InfoStrip } from './parts';
 import { useState } from 'react';
@@ -74,7 +76,7 @@ export function I01Inventory() {
     <ScreenFrame routeId="I-01" frame="tab" title="Inventory">
       <ScrollView
         contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await reload(); setRefreshing(false); }} />}
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={c.primary} onRefresh={async () => { setRefreshing(true); try { const b = useDevice.getState().workingBranch?.id; if (online && b) await syncBranch(b, { withAssets: true, force: true }).catch(() => {}); await reload(); } finally { setRefreshing(false); } }} />}
       >
         <Pressable accessibilityRole="search" accessibilityLabel="Search assets" onPress={() => open('I-06')} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingLeft: 14, paddingRight: 6, borderRadius: 16, backgroundColor: c.card, borderColor: c.inputBorder, borderWidth: 2 }}>
           <Icon name="search" size={20} color={c.muted} />
