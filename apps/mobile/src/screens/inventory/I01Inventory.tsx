@@ -89,6 +89,7 @@ export function I01Inventory() {
         {entry('pin', '#E3F4F1', '#0D9488', 'By location', levelText, () => open('I-02'))}
         {entry('layers', '#FBF1D8', '#B7791F', 'By category', data ? `${int(data.categories)} ${data.categories === 1 ? 'category' : 'categories'} · ${int(data.subs)} sub-categories` : '—', () => open('I-04'))}
         {entry('box', '#E3F1FA', '#0284C7', 'All assets', data ? `${int(data.assets)} on this handheld${online ? ' · search reaches the rest when online' : ''}` : '—', () => open('I-05', { scope: { kind: 'all' }, title: 'All assets' }))}
+        {entry('checkSquare', '#ECFDF5', '#065F46', 'Manual & QR Audit', 'Verify locations by Camera QR or grouped 1-tap checklist', () => open('MA-01'))}
 
         <InfoStrip right={<Pressable accessibilityRole="button" onPress={() => open('I-02')} hitSlop={8}><AppText size={15} weight={800} color={c.primary}>Add</AppText></Pressable>}>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Icon name="download" size={18} color={c.primary} /><AppText size={13} weight={600} color={c.primary} style={{ flexShrink: 1 }}>{strip}</AppText></View>

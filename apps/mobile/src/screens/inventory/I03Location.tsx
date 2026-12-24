@@ -120,6 +120,14 @@ export function I03Location() {
           <Tile value={d?.task ? pct(d.task.progress) : '—'} label="today’s audit" color="#126B34" />
           <Tile value={int(d?.missing ?? 0)} label="missing" color={d && d.missing > 0 ? '#A61B1B' : undefined} />
         </View>
+        {total > 0 ? (
+          <Button
+            label="Verify Location (Manual / QR)"
+            color="#0F766E"
+            tall={false}
+            onPress={() => nav.navigate('MA-01', { locationId: id, locationName: node?.name ?? 'Location' })}
+          />
+        ) : null}
         {canAudit && d?.task ? <Button label={d.task.status === 'in_progress' ? `Continue audit here · ${pct(d.task.progress)}` : 'Start audit here'} color="#16A34A" disabled={!scannerOn} onPress={() => { if (requireScanner()) nav.navigate('SC-01', { taskId: d.task!.id }); }} /> : null}
         {d && d.untagged > 0 && scannerOn ? (
           <Button
