@@ -208,6 +208,28 @@ export function I08Asset() {
           </View>
         </View>
 
+        {asset.sanitization_status === 'quarantined' && (
+          <View
+            accessibilityRole="alert"
+            style={{
+              padding: 13,
+              borderRadius: 14,
+              backgroundColor: '#FEF2F2',
+              borderWidth: 1.5,
+              borderColor: '#B91C1C',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <Icon name="warn" size={22} color="#B91C1C" />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText size={13} weight={800} color="#B91C1C">QUARANTINED — DO NOT USE</AppText>
+              <AppText size={12} color="#991B1B">Held for safety recall, maintenance, or compliance review.</AppText>
+            </View>
+          </View>
+        )}
+
         {daysToCal !== null && daysToCal < 0 && (
           <View
             accessibilityRole="alert"

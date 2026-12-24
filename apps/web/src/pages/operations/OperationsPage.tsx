@@ -15,6 +15,7 @@ import { disposalParams, DisposalsView, type DisposalFilters } from './Disposals
 import { maintenanceParams, MaintenanceView, type MaintenanceFilters } from './MaintenanceView';
 import { ComplianceView } from './ComplianceView';
 import { UtilizationView } from './UtilizationView';
+import { RecallsView } from './RecallsView';
 import { NewDisposalModal } from './NewDisposalModal';
 import { NewTransferModal } from './NewTransferModal';
 import { api, download, num, type OpsOptions, type OpsSummary } from './operationsApi';
@@ -24,8 +25,8 @@ import { ScheduleModal } from './ScheduleModal';
 import { TransferDetailView } from './TransferDetailView';
 import { transferParams, TransfersView, type TransferFilters } from './TransfersView';
 
-type Tab = 'transfers' | 'check-outs' | 'maintenance' | 'compliance' | 'utilization' | 'disposals';
-const TITLES: Record<Tab, string> = { transfers: 'Transfers', 'check-outs': 'Check-outs', maintenance: 'Maintenance', compliance: 'Coverage & Calibration', utilization: 'Utilization & SLA', disposals: 'Disposals' };
+type Tab = 'transfers' | 'check-outs' | 'maintenance' | 'compliance' | 'utilization' | 'recalls' | 'disposals';
+const TITLES: Record<Tab, string> = { transfers: 'Transfers', 'check-outs': 'Check-outs', maintenance: 'Maintenance', compliance: 'Coverage & Calibration', utilization: 'Utilization & SLA', recalls: 'Recalls', disposals: 'Disposals' };
 
 export function OperationsPage() {
   const params = useParams<{ tab?: string; id?: string }>();
@@ -35,7 +36,7 @@ export function OperationsPage() {
   const term = getIndustryTerminology(user?.industryType, user?.industryConfig);
   const tabTitle = (t: Tab) => (t === 'compliance' ? term.complianceTabLabel : TITLES[t]);
   const transferId = location.pathname.startsWith('/operations/transfers/') ? params.id : undefined;
-  const tab: Tab = (['check-outs', 'maintenance', 'compliance', 'utilization', 'disposals'] as const).find((t) => t === params.tab) ?? 'transfers';
+  const tab: Tab = (['check-outs', 'maintenance', 'compliance', 'utilization', 'recalls', 'disposals'] as const).find((t) => t === params.tab) ?? 'transfers';
 
   const [tick, setTick] = useState(0);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
@@ -100,6 +101,7 @@ export function OperationsPage() {
     { key: 'maintenance', n: counts?.maintenance },
     { key: 'compliance', n: undefined },
     { key: 'utilization', n: undefined },
+    { key: 'recalls', n: undefined },
     { key: 'disposals', n: counts?.disposals },
   ];
   const error = summary.error ?? options.error;
@@ -115,7 +117,7 @@ export function OperationsPage() {
         actions={
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             {hasPermission('settings.manage') && <button type="button" style={secondaryBtn} onClick={() => setModal({ kind: 'rules' })}>Operations rules</button>}
-            {tab !== 'compliance' && tab !== 'utilization' && <button type="button" style={secondaryBtn} onClick={exportCsv}>Export</button>}
+            {tab !== 'compliance' && tab !== 'utilization' && tab !== 'recalls' && <button type="button" style={secondaryBtn} onClick={exportCsv}>Export</button>}
             {tab === 'transfers' && hasPermission('transfer.request') && options.data && (
               <button type="button" style={primaryBtn} onClick={() => setModal({ kind: 'transfer' })}>+ New transfer</button>
             )}
@@ -183,6 +185,8 @@ export function OperationsPage() {
         <ComplianceView key={branchId} branchId={branchId} tick={tick} />
       ) : tab === 'utilization' ? (
         <UtilizationView key={branchId} branchId={branchId} tick={tick} />
+      ) : tab === 'recalls' ? (
+        <RecallsView tick={tick} />
       ) : (
         <DisposalsView key={branchId} options={options.data} filters={disposalFilters} onFilters={setDisposalFilters} tick={tick} onOpen={(id) => setModal({ kind: 'disposal', id })} />
       )}

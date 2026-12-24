@@ -6,6 +6,7 @@ import { Button } from '../../components/primitives/Button';
 import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { CardSkeleton } from '../../components/feedback/Skeleton';
 import { ErrorBanner } from '../../components/feedback/ErrorBanner';
+import { AssetKitCard } from './AssetKitCard';
 
 interface ComplianceContract {
   id: string;
@@ -650,6 +651,8 @@ export function AssetComplianceTab({
       </section>
 
       {/* Calibration Certificate History */}
+      <AssetKitCard assetId={assetId} canManage={canManage} />
+
       <section style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: 16 }}>
           Calibration Certificate Log ({data.calibrations.length})
