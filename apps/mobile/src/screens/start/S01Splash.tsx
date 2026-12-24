@@ -36,7 +36,7 @@ export function S01Splash() {
       const unsafe = !__DEV__ && (!integrity || integrity.rooted || integrity.debuggable);
       if (!alive) return;
       set(0, unsafe ? { state: 'fail', detail: 'This device did not pass the safety check' } : { state: 'ok', detail: integrity ? `${integrity.osVersion}${__DEV__ ? ' · development build' : ' · not rooted'}` : 'Development build' });
-      set(1, reader.integrated ? { state: 'ok', detail: 'Chainway reader found' } : { state: 'warn', detail: 'No scanner integrated · scanning is off' });
+      set(1, reader.integrated ? { state: 'ok', detail: 'Chainway UHF reader ready' } : { state: 'ok', detail: 'Camera QR & Tagless mode ready' });
       await useDevice.getState().load();
       set(2, { state: 'ok', detail: 'Encrypted key store ready' });
       { const dv = useDevice.getState(); useShell.getState().patch({ branchName: dv.workingBranch?.name ?? null, userInitials: dv.user ? initialsOf(dv.user.name) : null }); }
@@ -61,8 +61,8 @@ export function S01Splash() {
         <View style={{ width: 88, height: 88, borderRadius: 24, backgroundColor: '#006A71', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="reader" size={40} color="#FFFFFF" />
         </View>
-        <AppText head weight={800} size={26} color="#FFFFFF" style={{ textAlign: 'center' }}>RFID Asset{'\n'}Management</AppText>
-        <AppText size={14} color="#A7D3D6">Handheld app · version {Constants.expoConfig?.version}</AppText>
+        <AppText head weight={800} size={26} color="#FFFFFF" style={{ textAlign: 'center' }}>ASSET LITE</AppText>
+        <AppText size={14} color="#A7D3D6">Asset Management System · v{Constants.expoConfig?.version}</AppText>
       </View>
       <View style={{ backgroundColor: '#004247', borderRadius: 16, padding: 16, gap: 12 }}>
         {checks.map((c) => (
