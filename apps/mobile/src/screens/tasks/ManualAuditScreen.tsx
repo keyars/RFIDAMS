@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, TextInput, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
@@ -12,11 +12,17 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { enc, handheldCall } from '../../api/client';
 import { useDevice } from '../../device/deviceStore';
 import { useShell } from '../../state/shellStore';
-import { useLocal } from '../../inventory/hooks';
-import { readLocations } from '../../inventory/tree';
 
 type Outcome = 'present' | 'in_use' | 'damaged' | 'missing';
 type Mark = { outcome: Outcome; source: 'checklist' | 'qr_scan' };
+
+interface AuditLocation {
+  id: string;
+  code: string;
+  name: string;
+  assetCount: number;
+  lastVerifiedAt: string | null;
+}
 
 interface ChecklistItem {
   id: string;
@@ -41,7 +47,7 @@ const OUTCOMES: Array<{ id: Outcome; label: string; color: string; bg: string }>
 ];
 
 function fmtShortDate(iso: string | null): string {
-  if (!iso) return 'Never';
+  if (!iso) return 'Never verified';
   try {
     return new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
   } catch {
@@ -51,7 +57,8 @@ function fmtShortDate(iso: string | null): string {
 
 /**
  * MA-01: Manual & Camera-QR Checklist Audit for Non-Scanner devices (iPhone & standard Android).
- * Allows officers to verify assets either by scanning QR/Barcode with the phone camera OR tapping Present/In Use/Damaged/Missing manually.
+ * Step 1: Pick a specific Location that actually has assets (never audits the whole branch at once).
+ * Step 2: Verify assets in that location via Camera QR/Barcode OR 1-tap manual ticks (Present / In Use / Damaged / Missing).
  */
 export function ManualAuditScreen() {
   const { c } = useTheme();
@@ -59,14 +66,20 @@ export function ManualAuditScreen() {
   const params = (useRoute().params ?? {}) as { locationId?: string; locationName?: string };
   const online = useShell((s) => s.online);
   const branch = useDevice((s) => s.workingBranch);
-  const locs = useLocal(readLocations, []);
 
   const [locationId, setLocationId] = useState<string | null>(params.locationId ?? null);
-  const [locationName, setLocationName] = useState<string>(params.locationName ?? 'All locations');
-  const [locPicker, setLocPicker] = useState(false);
+  const [locationName, setLocationName] = useState<string>(params.locationName ?? '');
+
+  // Step 1: Locations with assets
+  const [locations, setLocations] = useState<AuditLocation[]>([]);
+  const [locQuery, setLocQuery] = useState('');
+  const [locLoading, setLocLoading] = useState(!params.locationId);
+  const [locPulling, setLocPulling] = useState(false);
+
+  // Step 2: Checklist items inside selected location
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<ChecklistItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!params.locationId);
   const [pulling, setPulling] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
@@ -74,7 +87,34 @@ export function ManualAuditScreen() {
   const [banner, setBanner] = useState<{ tone: 'good' | 'warn'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async (isPull = false) => {
+  const loadLocations = useCallback(async (isPull = false) => {
+    const d = useDevice.getState();
+    if (!online || !d.server || !d.deviceId || !d.token || !d.workingBranch) {
+      setLocLoading(false);
+      setLocPulling(false);
+      if (!online) setErr('Connect to the internet to load locations for Manual / QR Audit.');
+      return;
+    }
+    if (isPull) setLocPulling(true);
+    else setLocLoading(true);
+    setErr(null);
+    try {
+      const res = await handheldCall<{ locations: AuditLocation[] }>(
+        'GET',
+        `checklist/locations?branch=${enc(d.workingBranch.id)}`,
+        { server: d.server, deviceId: d.deviceId, token: d.token },
+      );
+      setLocations(res.locations ?? []);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not load locations.');
+    } finally {
+      setLocLoading(false);
+      setLocPulling(false);
+    }
+  }, [online]);
+
+  const loadAssets = useCallback(async (isPull = false) => {
+    if (!locationId) return;
     const d = useDevice.getState();
     if (!online || !d.server || !d.deviceId || !d.token || !d.workingBranch) {
       setLoading(false);
@@ -88,8 +128,8 @@ export function ManualAuditScreen() {
     try {
       const qs = [
         `branch=${enc(d.workingBranch.id)}`,
+        `locationId=${enc(locationId)}`,
         `limit=150`,
-        locationId ? `locationId=${enc(locationId)}` : '',
         q.trim() ? `q=${enc(q.trim())}` : '',
       ].filter(Boolean).join('&');
       const res = await handheldCall<{ rows: ChecklistItem[] }>('GET', `checklist?${qs}`, {
@@ -97,9 +137,9 @@ export function ManualAuditScreen() {
         deviceId: d.deviceId,
         token: d.token,
       });
-      setRows(res.rows);
+      setRows(res.rows ?? []);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Could not load audit checklist.');
+      setErr(e instanceof Error ? e.message : 'Could not load assets for this location.');
     } finally {
       setLoading(false);
       setPulling(false);
@@ -107,11 +147,27 @@ export function ManualAuditScreen() {
   }, [online, locationId, q]);
 
   useEffect(() => {
-    const t = setTimeout(() => { void load(false); }, 180);
-    return () => clearTimeout(t);
-  }, [load]);
+    if (!locationId) void loadLocations(false);
+  }, [locationId, loadLocations]);
 
-  useFocusEffect(useCallback(() => { void load(false); }, [load]));
+  useEffect(() => {
+    if (!locationId) return;
+    const t = setTimeout(() => { void loadAssets(false); }, 180);
+    return () => clearTimeout(t);
+  }, [locationId, loadAssets]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (locationId) void loadAssets(false);
+      else void loadLocations(false);
+    }, [locationId, loadAssets, loadLocations]),
+  );
+
+  const filteredLocations = useMemo(() => {
+    const term = locQuery.trim().toLowerCase();
+    if (!term) return locations;
+    return locations.filter((l) => l.name.toLowerCase().includes(term) || l.code.toLowerCase().includes(term));
+  }, [locations, locQuery]);
 
   const markedCount = Object.keys(marks).length;
   const counts = useMemo(() => {
@@ -137,8 +193,7 @@ export function ManualAuditScreen() {
       setMarks((prev) => ({ ...prev, [match.id]: { outcome: 'present', source: 'qr_scan' } }));
       setBanner({ tone: 'good', text: `Verified via QR: ${match.assetCode} · ${match.name}` });
     } else {
-      setBanner({ tone: 'warn', text: `Scanned “${raw.trim()}” — not in current list. Searching…` });
-      setQ(raw.trim());
+      setBanner({ tone: 'warn', text: `Scanned “${raw.trim()}” — not found in ${locationName}.` });
     }
   };
 
@@ -171,7 +226,7 @@ export function ManualAuditScreen() {
       );
       setMarks({});
       setBanner({ tone: 'good', text: `Saved & synced ${res.verified} verified asset${res.verified === 1 ? '' : 's'} to cloud!` });
-      await load(false);
+      await loadAssets(false);
     } catch (e) {
       Alert.alert('Could not save audit', e instanceof Error ? e.message : 'Try again.');
     } finally {
@@ -179,24 +234,105 @@ export function ManualAuditScreen() {
     }
   };
 
+  // ---- STEP 1: Pick a Location that has Assets ----
+  if (!locationId) {
+    return (
+      <ScreenFrame routeId="MA-01" frame="inner" title="Manual & QR Audit" sub={branch ? `${branch.name} · Select a location` : 'Select a location'}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
+            <Icon name="search" size={16} color={c.muted} />
+            <TextInput
+              value={locQuery}
+              onChangeText={setLocQuery}
+              placeholder="Search location by name or code…"
+              placeholderTextColor={c.faint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={{ flex: 1, fontSize: 15, color: c.text, paddingVertical: 8 }}
+            />
+            {locQuery ? <Pressable onPress={() => setLocQuery('')}><Icon name="close" size={16} color={c.muted} /></Pressable> : null}
+          </View>
+          <AppText size={13} color={c.muted}>
+            Showing only locations with assets ({filteredLocations.length})
+          </AppText>
+          {err ? <AppText size={13} weight={700} color={c.dangerText}>{err}</AppText> : null}
+        </View>
+
+        <FlatList
+          data={filteredLocations}
+          keyExtractor={(l) => l.id}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, gap: 10, flexGrow: 1 }}
+          refreshControl={<RefreshControl refreshing={locPulling} tintColor={c.primary} onRefresh={() => void loadLocations(true)} />}
+          ListEmptyComponent={
+            locLoading ? (
+              <View style={{ padding: 32, alignItems: 'center' }}><ActivityIndicator color={c.primary} /></View>
+            ) : (
+              <EmptyState title="No locations with assets" hint="Pull down to refresh or check your branch selection." />
+            )
+          }
+          renderItem={({ item: l }) => (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setLocationId(l.id);
+                setLocationName(l.name);
+                setMarks({});
+                setBanner(null);
+                setQ('');
+              }}
+              style={({ pressed }) => ({
+                padding: 15,
+                borderRadius: 16,
+                backgroundColor: c.card,
+                borderWidth: 1,
+                borderColor: c.cardBorder,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                opacity: pressed ? 0.78 : 1,
+                transform: [{ scale: pressed ? 0.99 : 1 }],
+              })}
+            >
+              <View style={{ width: 42, height: 42, borderRadius: 12, backgroundColor: c.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="pin" size={20} color={c.primary} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <AppText head size={16} weight={800} numberOfLines={1}>{l.name}</AppText>
+                <AppText size={12} color={c.muted}>
+                  {l.code} · {l.lastVerifiedAt ? `Last verified ${fmtShortDate(l.lastVerifiedAt)}` : 'Not verified yet'}
+                </AppText>
+              </View>
+              <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                <AppText head size={17} weight={800} color={c.primary}>{l.assetCount}</AppText>
+                <AppText size={11} color={c.muted}>{l.assetCount === 1 ? 'asset' : 'assets'}</AppText>
+              </View>
+              <Icon name="chevronRight" size={16} color={c.faint} />
+            </Pressable>
+          )}
+        />
+      </ScreenFrame>
+    );
+  }
+
+  // ---- STEP 2: Audit the Selected Location ----
   return (
-    <ScreenFrame routeId="MA-01" frame="inner" title="Manual & QR Audit" sub={branch ? `${branch.name} · ${locationName}` : locationName}>
+    <ScreenFrame routeId="MA-01" frame="inner" title={locationName || 'Location Audit'} sub="Manual & Camera-QR Checklist">
       <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 10 }}>
-        {/* Location Filter + Camera QR Verify Action */}
+        {/* Change Location + Camera QR Verify Action */}
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => setLocPicker(true)}
+            onPress={() => { setLocationId(null); setLocationName(''); setMarks({}); setBanner(null); }}
             style={{ flex: 1, minHeight: 46, borderRadius: 14, borderWidth: 1.5, borderColor: c.inputBorder, backgroundColor: c.card, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}
           >
-            <AppText size={14} weight={700} numberOfLines={1} style={{ flex: 1 }}>{locationName}</AppText>
-            <Icon name="chevronDown" size={16} color={c.muted} />
+            <AppText size={14} weight={700} color={c.primary} numberOfLines={1}>Change location</AppText>
+            <Icon name="chevronDown" size={16} color={c.primary} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={() => setQrOpen(true)}
             style={({ pressed }) => ({
-              minHeight: 46, paddingHorizontal: 14, borderRadius: 14, backgroundColor: c.primary,
+              minHeight: 46, paddingHorizontal: 16, borderRadius: 14, backgroundColor: c.primary,
               flexDirection: 'row', alignItems: 'center', gap: 6,
               opacity: pressed ? 0.8 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
             })}
@@ -243,12 +379,12 @@ export function ManualAuditScreen() {
         data={rows}
         keyExtractor={(r) => r.id}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, gap: 10, flexGrow: 1 }}
-        refreshControl={<RefreshControl refreshing={pulling} tintColor={c.primary} onRefresh={() => void load(true)} />}
+        refreshControl={<RefreshControl refreshing={pulling} tintColor={c.primary} onRefresh={() => void loadAssets(true)} />}
         ListEmptyComponent={
           loading ? (
             <View style={{ padding: 32, alignItems: 'center' }}><ActivityIndicator color={c.primary} /></View>
           ) : (
-            <EmptyState title="No assets found" hint="Try another location filter or pull down to refresh." />
+            <EmptyState title="No assets in this location" hint="Pull down to refresh or choose another location." />
           )
         }
         renderItem={({ item: r }) => {
@@ -263,12 +399,9 @@ export function ManualAuditScreen() {
                   </AppText>
                 </View>
                 <AppText size={15} weight={800} numberOfLines={1}>{r.name}</AppText>
-                <AppText size={12} color={c.muted} numberOfLines={1}>
-                  {r.locationName}{r.custodianName ? ` · ${r.custodianName}` : ''}
-                </AppText>
+                {r.custodianName ? <AppText size={12} color={c.muted} numberOfLines={1}>Custodian: {r.custodianName}</AppText> : null}
               </Pressable>
 
-              {/* 4 Manual 1-Tap Tick Pills */}
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {OUTCOMES.map((o) => {
                   const active = mark?.outcome === o.id;
@@ -317,35 +450,10 @@ export function ManualAuditScreen() {
         />
       </PinnedFooter>
 
-      {/* Location Picker Modal */}
-      <Modal visible={locPicker} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setLocPicker(false)}>
-        <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 18, gap: 10 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <AppText head size={20} weight={800}>Choose Location</AppText>
-            <Pressable onPress={() => setLocPicker(false)}><AppText size={15} weight={800} color={c.primary}>Close</AppText></Pressable>
-          </View>
-          <Pressable
-            onPress={() => { setLocationId(null); setLocationName('All locations'); setLocPicker(false); }}
-            style={{ padding: 14, borderRadius: 14, backgroundColor: !locationId ? c.primaryTint : c.card, borderWidth: 1, borderColor: !locationId ? c.primary : c.cardBorder }}
-          >
-            <AppText size={15} weight={800} color={!locationId ? c.primary : c.text}>All locations in branch</AppText>
-          </Pressable>
-          {(locs.data ?? []).map((l) => (
-            <Pressable
-              key={l.id}
-              onPress={() => { setLocationId(l.id); setLocationName(l.name ?? 'Location'); setLocPicker(false); }}
-              style={{ padding: 14, borderRadius: 14, backgroundColor: locationId === l.id ? c.primaryTint : c.card, borderWidth: 1, borderColor: locationId === l.id ? c.primary : c.cardBorder }}
-            >
-              <AppText size={15} weight={700} color={locationId === l.id ? c.primary : c.text}>{l.name ?? 'Location'}</AppText>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </Modal>
-
       <CameraQrScannerModal
         visible={qrOpen}
         title="Scan Asset QR / Barcode"
-        subtitle="Point camera at the asset label to auto-verify as Present"
+        subtitle={`Scan an asset label in ${locationName} to verify as Present`}
         onClose={() => setQrOpen(false)}
         onScan={onQrScanned}
       />

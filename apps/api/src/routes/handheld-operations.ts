@@ -403,26 +403,52 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
   });
 
   // ---- Non-Scanner Manual & Camera-QR Checklist Audit ----
+  app.get('/api/handheld/checklist/locations', { preHandler: readOps }, async (request) => {
+    const auth = request.auth!;
+    return withTenantContext(tenant(auth), async (client) => {
+      const device = await requireDevice(client, auth, request);
+      const branchId = pickBranch(auth, device.branch_id, request.query);
+      const rows = (
+        await client.query<{
+          id: string; code: string; name: string; asset_count: number; last_verified_at: Date | null;
+        }>(
+          `SELECT l.id, l.code, l.name,
+                  count(a.id)::int AS asset_count,
+                  max(tv.verified_at) AS last_verified_at
+             FROM app.locations l
+             JOIN app.assets a ON a.location_id = l.id AND a.is_active = true AND a.status <> 'disposed'
+             LEFT JOIN app.tagless_verifications tv ON tv.asset_id = a.id
+            WHERE l.branch_id = $1 AND l.is_active = true
+            GROUP BY l.id, l.code, l.name
+           HAVING count(a.id) > 0
+            ORDER BY count(a.id) DESC, l.name ASC`,
+          [branchId],
+        )
+      ).rows;
+      return {
+        locations: rows.map((r) => ({
+          id: r.id,
+          code: r.code,
+          name: r.name,
+          assetCount: r.asset_count,
+          lastVerifiedAt: r.last_verified_at,
+        })),
+      };
+    });
+  });
+
   app.get('/api/handheld/checklist', { preHandler: readOps }, async (request) => {
     const auth = request.auth!;
     const q = parse(z.object({
-      locationId: z.string().uuid().optional(),
+      locationId: z.string().uuid('Choose a location to audit.'),
       q: z.string().trim().max(80).optional(),
-      limit: z.coerce.number().int().min(1).max(200).optional().default(100),
+      limit: z.coerce.number().int().min(1).max(200).optional().default(150),
     }), request.query);
     return withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
       const branchId = pickBranch(auth, device.branch_id, request.query);
-      const params: unknown[] = [branchId];
-      const where = [`a.branch_id = $1`, `a.is_active = true`, `a.status <> 'disposed'`];
-      if (q.locationId) {
-        const loc = (await client.query<{ path: string }>(`SELECT path::text AS path FROM app.locations WHERE id = $1 AND branch_id = $2`, [q.locationId, branchId])).rows[0];
-        if (loc) {
-          where.push(`(a.location_id = $${params.push(q.locationId)} OR l.path <@ $${params.push(loc.path)}::ltree)`);
-        } else {
-          where.push(`a.location_id = $${params.push(q.locationId)}`);
-        }
-      }
+      const params: unknown[] = [branchId, q.locationId];
+      const where = [`a.branch_id = $1`, `a.location_id = $2`, `a.is_active = true`, `a.status <> 'disposed'`];
       if (q.q) {
         const p = `$${params.push(`%${q.q.replace(/[\\%_]/g, '\\$&')}%`)}`;
         where.push(`(a.asset_code ILIKE ${p} OR a.name ILIKE ${p} OR a.barcode_value ILIKE ${p} OR a.qr_value ILIKE ${p})`);
