@@ -239,14 +239,24 @@ export function I08Asset() {
           <View style={{ gap: 8 }}>
             {detail ? (detail.history.length === 0 ? <EmptyState title="No history yet" /> : detail.history.map((h) => {
               const p = h.payload ?? {};
+              const matchedIssue = h.event_type === 'issue_reported' && detail.issues
+                ? detail.issues.find((iss) =>
+                    (p.issueCode && iss.issue_code === String(p.issueCode)) ||
+                    Math.abs(new Date(iss.created_at).getTime() - new Date(h.occurred_at).getTime()) < 120_000,
+                  ) ?? null
+                : null;
+              const photoCount = matchedIssue?.photo_file_ids?.length ?? (typeof p.photos === 'number' ? p.photos : 0);
               const summaryParts = [
+                matchedIssue ? matchedIssue.issue_code : (p.issueCode ? String(p.issueCode) : null),
+                matchedIssue ? eventLabel(matchedIssue.type) : (p.type ? eventLabel(String(p.type)) : null),
                 p.checkoutCode ? String(p.checkoutCode) : null,
                 p.employeeName ? String(p.employeeName) : (p.employee ? String(p.employee) : null),
                 p.due ? `due ${d(String(p.due))}` : null,
                 p.durationMinutes ? `${p.durationMinutes} min` : null,
                 p.purpose ? String(p.purpose) : null,
                 p.condition ? `cond: ${String(p.condition)}` : null,
-                p.note ? String(p.note) : null,
+                matchedIssue?.note ? matchedIssue.note : (p.note ? String(p.note) : null),
+                photoCount > 0 ? `${photoCount} photo${photoCount === 1 ? '' : 's'}` : null,
               ].filter(Boolean);
               return (
                 <Pressable
@@ -291,7 +301,7 @@ export function I08Asset() {
         <View style={{ height: 8 }} />
       </ScrollView>
 
-      {/* Rich History / Checkout Event Detail Modal */}
+      {/* Rich History / Checkout / Issue Event Detail Modal */}
       <Modal visible={!!selectedHistory} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSelectedHistory(null)}>
         {selectedHistory ? (() => {
           const p = selectedHistory.payload ?? {};
@@ -303,10 +313,25 @@ export function I08Asset() {
                 Math.abs(new Date(ch.checked_out_at).getTime() - new Date(selectedHistory.occurred_at).getTime()) < 120_000,
               ) ?? null
             : null;
+          const matchedIssue = selectedHistory.event_type === 'issue_reported' && detail?.issues
+            ? detail.issues.find((iss) =>
+                (p.issueCode && iss.issue_code === String(p.issueCode)) ||
+                Math.abs(new Date(iss.created_at).getTime() - new Date(selectedHistory.occurred_at).getTime()) < 120_000,
+              ) ?? null
+            : null;
+          const skipKeys = new Set(matchedIssue ? ['issueCode', 'type', 'note', 'photos'] : []);
           const detailRows: Array<[string, string]> = [
             ['Event', eventLabel(selectedHistory.event_type)],
             ['Date & Time', when(selectedHistory.occurred_at)],
-            ['Performed By', selectedHistory.actor ?? 'System'],
+            ['Performed By', matchedIssue?.reported_by ?? selectedHistory.actor ?? 'System'],
+            ...(matchedIssue ? ([
+              ['Issue Code', matchedIssue.issue_code],
+              ['Issue Type', eventLabel(matchedIssue.type)],
+              ['Status', eventLabel(matchedIssue.status)],
+              ...(matchedIssue.location_name ? [['Location', matchedIssue.location_name]] : []),
+              ['Description / Note', matchedIssue.note || '—'],
+              ['Photos Attached', String(matchedIssue.photo_file_ids?.length ?? 0)],
+            ] as Array<[string, string]>) : []),
             ...(matchedCheckout ? ([
               ['Checkout Code', matchedCheckout.checkout_code],
               ['Custodian', matchedCheckout.employee_code ? `${matchedCheckout.employee} (${matchedCheckout.employee_code})` : matchedCheckout.employee],
@@ -316,7 +341,7 @@ export function I08Asset() {
               ['Returned', matchedCheckout.checked_in_at ? when(matchedCheckout.checked_in_at) : 'Still checked out'],
             ] as Array<[string, string]>) : []),
             ...Object.entries(p)
-              .filter(([, v]) => v !== null && v !== undefined && v !== '')
+              .filter(([k, v]) => !skipKeys.has(k) && v !== null && v !== undefined && v !== '')
               .map(([k, v]) => [prettyKey(k), showValue(v)] as [string, string]),
           ];
           return (
@@ -331,6 +356,9 @@ export function I08Asset() {
                 </Pressable>
               </View>
               <Table data={detailRows} />
+              {matchedIssue?.photo_file_ids && matchedIssue.photo_file_ids.length > 0 ? (
+                <IssuePhotos assetId={asset.id} fileIds={matchedIssue.photo_file_ids} />
+              ) : null}
               <Button label="Done" onPress={() => setSelectedHistory(null)} />
             </ScrollView>
           );
@@ -372,6 +400,83 @@ function Files({ detail, assetId, fallback, fmtDate }: { detail: Detail | null; 
         <Pressable accessibilityLabel="Close photo" onPress={() => setShown(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', alignItems: 'center', justifyContent: 'center' }}>
           {shown ? <Image source={{ uri: shown.uri }} style={{ width: '100%', height: '80%' }} resizeMode="contain" /> : null}
           <AppText size={14} color="#FFFFFF" style={{ marginTop: 12 }}>Tap to close</AppText>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
+function IssuePhotos({ assetId, fileIds }: { assetId: string; fileIds: string[] }) {
+  const { c } = useTheme();
+  const online = useShell((s) => s.online);
+  const [uris, setUris] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [zoom, setZoom] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    const dv = useDevice.getState();
+    if (!online || !dv.server || !dv.deviceId || !dv.token) {
+      setLoading(false);
+      return;
+    }
+    Promise.all(
+      fileIds.map(async (fid) => {
+        try {
+          const f = await handheldFile(`assets/${assetId}/files/${fid}?branch=${dv.workingBranch?.id ?? ''}`, {
+            server: dv.server!,
+            deviceId: dv.deviceId!,
+            token: dv.token!,
+          });
+          return [fid, `data:${f.mime};base64,${f.base64}`] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((res) => {
+      if (!alive) return;
+      const map: Record<string, string> = {};
+      for (const item of res) if (item) map[item[0]] = item[1];
+      setUris(map);
+      setLoading(false);
+    });
+    return () => { alive = false; };
+  }, [assetId, fileIds.join(','), online]);
+
+  const list = fileIds.map((id) => ({ id, uri: uris[id] })).filter((x) => !!x.uri);
+
+  return (
+    <View style={{ gap: 8 }}>
+      <AppText size={13} weight={800} color={c.muted}>ATTACHED PHOTOS ({fileIds.length})</AppText>
+      {loading ? (
+        <View style={{ padding: 16, alignItems: 'center', borderRadius: 14, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
+          <ActivityIndicator color={c.primary} />
+          <AppText size={12} color={c.muted} style={{ marginTop: 6 }}>Loading attached photos…</AppText>
+        </View>
+      ) : list.length === 0 ? (
+        <View style={{ padding: 14, borderRadius: 14, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
+          <AppText size={13} color={c.muted}>{online ? 'Photos could not be loaded.' : 'Connect to the internet to view attached photos.'}</AppText>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {list.map((p, idx) => (
+            <Pressable
+              key={p.id}
+              accessibilityRole="button"
+              accessibilityLabel={`View attached photo ${idx + 1}`}
+              onPress={() => setZoom(p.uri!)}
+              style={{ width: 104, height: 104, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: c.cardBorder, backgroundColor: c.card }}
+            >
+              <Image source={{ uri: p.uri! }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <Modal visible={!!zoom} transparent animationType="fade" onRequestClose={() => setZoom(null)}>
+        <Pressable accessibilityLabel="Close photo" onPress={() => setZoom(null)} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', alignItems: 'center', justifyContent: 'center' }}>
+          {zoom ? <Image source={{ uri: zoom }} style={{ width: '100%', height: '82%' }} resizeMode="contain" /> : null}
+          <AppText size={14} color="#FFFFFF" style={{ marginTop: 12 }}>Tap anywhere to close</AppText>
         </Pressable>
       </Modal>
     </View>

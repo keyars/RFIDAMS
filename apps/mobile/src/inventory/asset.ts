@@ -18,6 +18,7 @@ export type Detail = {
   photos: Array<{ id: string; file_id: string; caption: string | null; is_primary: boolean; mime_type: string; available: boolean }>;
   documents: Array<{ id: string; file_id: string; kind: string; caption: string | null; valid_until: string | null; mime_type: string; original_name: string; available: boolean }>;
   custody: Array<{ id: string; checkout_code: string; status: string; checked_out_at: string; due_at: string | null; checked_in_at: string | null; employee: string; employee_code: string | null }>;
+  issues?: Array<{ id: string; issue_code: string; type: string; status: string; note: string | null; photo_file_ids: string[] | null; created_at: string; reported_by: string | null; location_name: string | null }>;
 };
 
 /** A number the server sent as text ("1250.00"), or null when it is not a number. One place, so a total can never become NaN. */

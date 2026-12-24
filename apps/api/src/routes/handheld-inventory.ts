@@ -236,7 +236,7 @@ export async function registerHandheldInventoryRoutes(app: FastifyInstance) {
         const money = auth.permissions.includes('asset.view_financial');
         const asset = (await client.query(`SELECT ${assetColumns(money)}, (SELECT l.name FROM app.locations l WHERE l.id = x.location_id) AS location_name FROM app.assets x WHERE x.id = $1 AND x.is_active`, [id])).rows[0];
         if (!asset) throw new HttpError(404, 'This asset is not available to you.');
-        const [history, audits, tags, photos, documents, custody] = await Promise.all([
+        const [history, audits, tags, photos, documents, custody, issues] = await Promise.all([
           client.query(
             `SELECT h.id, h.event_type::text AS event_type, h.payload, h.occurred_at, u.full_name AS actor
                FROM app.asset_history h LEFT JOIN app.users u ON u.id = h.actor_user_id
@@ -271,6 +271,16 @@ export async function registerHandheldInventoryRoutes(app: FastifyInstance) {
                FROM app.checkouts c JOIN app.employees e ON e.id = c.employee_id WHERE c.asset_id = $1 ORDER BY c.checked_out_at DESC LIMIT 20`,
             [id],
           ),
+          client.query(
+            `SELECT i.id, i.issue_code, i.type::text AS type, i.status::text AS status, i.note,
+                    i.photo_file_ids, i.created_at, u.full_name AS reported_by, l.name AS location_name
+               FROM app.asset_issues i
+               LEFT JOIN app.users u ON u.id = i.reported_by
+               LEFT JOIN app.locations l ON l.id = i.location_id
+              WHERE i.asset_id = $1
+              ORDER BY i.created_at DESC LIMIT 30`,
+            [id],
+          ),
         ]);
         const hasMore = history.rows.length > 50;
         return {
@@ -279,7 +289,7 @@ export async function registerHandheldInventoryRoutes(app: FastifyInstance) {
           asset,
           history: history.rows.slice(0, 50),
           historyHasMore: hasMore,
-          audits: audits.rows, tags: tags.rows, photos: photos.rows, documents: documents.rows, custody: custody.rows,
+          audits: audits.rows, tags: tags.rows, photos: photos.rows, documents: documents.rows, custody: custody.rows, issues: issues.rows,
         };
       });
     } catch (err) {
@@ -295,9 +305,16 @@ export async function registerHandheldInventoryRoutes(app: FastifyInstance) {
         const ok = (
           await client.query(
             `SELECT 1 FROM app.files f
-              WHERE f.id = $2 AND f.scanned_status = 'clean'
-                AND (EXISTS (SELECT 1 FROM app.asset_photos p WHERE p.asset_id = $1 AND p.file_id = f.id)
-                     OR EXISTS (SELECT 1 FROM app.asset_documents d WHERE d.asset_id = $1 AND d.file_id = f.id))`,
+              WHERE f.id = $2
+                AND (
+                  (f.scanned_status = 'clean' AND (
+                    EXISTS (SELECT 1 FROM app.asset_photos p WHERE p.asset_id = $1 AND p.file_id = f.id)
+                    OR EXISTS (SELECT 1 FROM app.asset_documents d WHERE d.asset_id = $1 AND d.file_id = f.id)
+                  ))
+                  OR (f.scanned_status IN ('clean', 'pending') AND EXISTS (
+                    SELECT 1 FROM app.asset_issues i WHERE i.asset_id = $1 AND f.id = ANY(i.photo_file_ids)
+                  ))
+                )`,
             [params.id, params.fileId],
           )
         ).rowCount;
