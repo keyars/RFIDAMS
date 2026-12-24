@@ -73,9 +73,9 @@ export function MV01Move() {
     if (movable.length === 0) { setMsg('Every asset is already there.'); return; }
     setBusy(true); setMsg(null);
     try {
-      await submitMove(await openDb(), { assetIds: movable.map((a) => a.id), toLocationId: dest.id, placeName: dest.name, reasonCode: reason });
+      const res = await submitMove(await openDb(), { assetIds: movable.map((a) => a.id), toLocationId: dest.id, placeName: dest.name, reasonCode: reason });
       const why = reasons.data?.find((r) => r.code === reason)?.label;
-      setDone(`${movable.length} asset${movable.length === 1 ? '' : 's'} now belong${movable.length === 1 ? 's' : ''} to ${dest.name}${why ? ` (${why.toLowerCase()})` : ''}. Saved here; syncs at the next upload.`);
+      setDone(`${movable.length} asset${movable.length === 1 ? '' : 's'} now belong${movable.length === 1 ? 's' : ''} to ${dest.name}${why ? ` (${why.toLowerCase()})` : ''}. ${res.synced ? 'Synced to cloud.' : 'Saved offline; will sync automatically when reconnected.'}`);
     } catch (e) { setMsg(e instanceof Error ? e.message : 'Could not save the move.'); } finally { setBusy(false); }
   };
   const leave = () => (assetId ? nav.navigate('I-08', { id: assetId }) : nav.navigate('Main', { screen: 'D-01' }));

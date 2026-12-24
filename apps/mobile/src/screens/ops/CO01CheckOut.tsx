@@ -68,7 +68,7 @@ export function CO01CheckOut() {
     if (bad && !bad.ok) { setMsg(bad.why); return; }
     setBusy(true); setMsg(null);
     try {
-      await submitCheckOut(await openDb(), {
+      const res = await submitCheckOut(await openDb(), {
         assetIds: assets.map((a) => a.id),
         employeeId: person.id,
         employeeCode: person.code,
@@ -76,7 +76,7 @@ export function CO01CheckOut() {
         dueDate,
         signature: signed ? signatureBase64(strokes, pad.w, pad.h) : undefined,
       });
-      setDone(`${assets.length} asset${assets.length === 1 ? '' : 's'} checked out to ${person.name}, due back ${formatDate(dueDate, fmt)}. Saved here; syncs at the next upload.`);
+      setDone(`${assets.length} asset${assets.length === 1 ? '' : 's'} checked out to ${person.name}, due back ${formatDate(dueDate, fmt)}. ${res.synced ? 'Synced to cloud.' : 'Saved offline; will sync automatically when reconnected.'}`);
     } catch (e) { setMsg(e instanceof Error ? e.message : 'Could not save the check-out.'); } finally { setBusy(false); }
   };
   const leave = () => (assetId ? nav.navigate('I-08', { id: assetId }) : nav.navigate('Main', { screen: 'D-01' }));

@@ -11,7 +11,7 @@ import { Icon } from '../../ui/Icon';
 import { PinnedFooter } from '../../ui/PinnedFooter';
 import { useTheme } from '../../theme/ThemeProvider';
 import { openDb } from '../../data/db/open';
-import { enqueue, flushOutbox } from '../../outbox/outbox';
+import { enqueue, syncItemNow } from '../../outbox/outbox';
 import { readAsset } from '../../inventory/asset';
 import { useLocal } from '../../inventory/hooks';
 import { useSync } from '../../sync/syncStore';
@@ -63,9 +63,17 @@ export function I09ReportIssue() {
     setSaving(true); setError(null);
     try {
       const db = await openDb();
-      await enqueue(db, { kind: 'issue_report', entityId: a.id, payload: { assetId: a.id, assetCode: a.asset_code, type, note: note.trim() || null, photos: photos.map((p, i) => ({ name: `issue-${i + 1}.jpg`, base64: p.base64 })) } });
-      void flushOutbox();
-      Alert.alert('Report saved', 'It is sent as soon as there is a connection.');
+      const outboxId = await enqueue(db, { kind: 'issue_report', entityId: a.id, payload: { assetId: a.id, assetCode: a.asset_code, type, note: note.trim() || null, photos: photos.map((p, i) => ({ name: `issue-${i + 1}.jpg`, base64: p.base64 })) } });
+      const res = await syncItemNow(db, outboxId);
+      if (res.failed) {
+        setError(res.error ?? 'Could not submit the report to the server.');
+        setSaving(false);
+        return;
+      }
+      Alert.alert(
+        res.synced ? 'Report submitted' : 'Saved offline',
+        res.synced ? 'Your issue report has been saved and synced to the cloud.' : 'No internet connection right now. Saved locally and will sync automatically when reconnected.',
+      );
       nav.goBack();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save the report. Try again.'); setSaving(false); }
   };
@@ -115,7 +123,7 @@ export function I09ReportIssue() {
           style={{ minHeight: 120, padding: 14, borderRadius: 14, borderWidth: 2, borderColor: needNote && !note.trim() ? '#DC2626' : c.inputBorder, backgroundColor: c.card, fontSize: 16, color: c.text }}
         />
         <AppText size={12} color={c.muted} style={{ textAlign: 'right' }}>{note.length} / {maxNote}</AppText>
-        <InfoStrip><AppText size={13} color={c.primary}>Works offline. The report is saved here and sent at the next sync.</AppText></InfoStrip>
+        <InfoStrip><AppText size={13} color={c.primary}>Saves immediately to the cloud when online. If offline, saves locally and syncs automatically once reconnected.</AppText></InfoStrip>
         {error ? <AppText size={14} weight={700} color={c.dangerText}>{error}</AppText> : null}
       </ScrollView>
       <PinnedFooter><Button label="Submit report" kind="danger" disabled={!ready} busy={saving} onPress={() => void submit()} /></PinnedFooter>

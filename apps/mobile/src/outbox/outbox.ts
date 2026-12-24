@@ -2,6 +2,7 @@ import { ApiError, handheldCall } from '../api/client';
 import { openDb } from '../data/db/open';
 import type { Db } from '../data/db/types';
 import { useDevice } from '../device/deviceStore';
+import { useShell } from '../state/shellStore';
 import { create } from 'zustand';
 import { newId } from '../util/id';
 import { restore, type Snapshot } from '../ops/store';
@@ -70,6 +71,29 @@ export async function cancelOutboxItem(db: Db, id: string): Promise<boolean> {
   await db.run("DELETE FROM outbox WHERE id = ? AND status = 'waiting'", [id]);
   await refreshCounts(db);
   return true;
+}
+
+/**
+ * Immediately flushes the outbox to the cloud when online and reports whether `id`
+ * was synced, rejected by the server, or kept queued offline for automatic retry.
+ */
+export async function syncItemNow(
+  db: Db,
+  id: string,
+): Promise<{ synced: boolean; failed: boolean; error: string | null }> {
+  if (!useShell.getState().online) {
+    return { synced: false, failed: false, error: null };
+  }
+  await flushOutbox();
+  let row = (await db.all<{ status: string; last_error: string | null }>('SELECT status, last_error FROM outbox WHERE id = ?', [id]))[0];
+  // If another flush was already in flight when this item was enqueued, run one more pass immediately.
+  if (row && row.status === 'waiting') {
+    await flushOutbox();
+    row = (await db.all<{ status: string; last_error: string | null }>('SELECT status, last_error FROM outbox WHERE id = ?', [id]))[0];
+  }
+  if (!row) return { synced: true, failed: false, error: null };
+  if (row.status === 'failed') return { synced: false, failed: true, error: row.last_error };
+  return { synced: false, failed: false, error: null };
 }
 
 /** Errors that are transient network/server/auth issues where pausing the queue makes sense. */

@@ -76,9 +76,9 @@ export function CO02CheckIn() {
     if (busy || ids.length === 0 || !person) return;
     setBusy(true); setMsg(null);
     try {
-      await submitCheckIn(await openDb(), { assetIds: ids, damagedIds: damaged, toLocationId: placeId, personName: person.name });
+      const res = await submitCheckIn(await openDb(), { assetIds: ids, damagedIds: damaged, toLocationId: placeId, personName: person.name });
       const wh = data.data?.place ?? data.data?.where.get(ids[0]!) ?? null;
-      setDone(`${ids.length} returned by ${person.name}${wh ? ` to ${wh}` : ''}.${damaged.length ? ` ${damaged.length} marked damaged, an issue was raised.` : ''}${left > 0 ? ` ${left} still out.` : ''} Saved here; syncs at the next upload.`);
+      setDone(`${ids.length} returned by ${person.name}${wh ? ` to ${wh}` : ''}.${damaged.length ? ` ${damaged.length} marked damaged, an issue was raised.` : ''}${left > 0 ? ` ${left} still out.` : ''} ${res.synced ? 'Synced to cloud.' : 'Saved offline; will sync automatically when reconnected.'}`);
     } catch (e) { setMsg(e instanceof Error ? e.message : 'Could not save the check-in.'); } finally { setBusy(false); }
   };
   const leave = () => (assetId ? nav.navigate('I-08', { id: assetId }) : nav.navigate('Main', { screen: 'D-01' }));
