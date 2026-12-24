@@ -140,8 +140,12 @@ export function EnrolModal({
             </label>
             <label style={labelStyle}>
               Settings profile
-              <select style={inputStyle} value={form.profileId} disabled={Boolean(made)} onChange={(e) => set({ profileId: e.target.value })}>
-                {summary.profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <select style={inputStyle} value={form.profileId} disabled={Boolean(made) || summary.profiles.length === 0} onChange={(e) => set({ profileId: e.target.value })}>
+                {summary.profiles.length === 0 ? (
+                  <option value="">No settings profiles yet — create one first</option>
+                ) : (
+                  summary.profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)
+                )}
               </select>
             </label>
           </div>

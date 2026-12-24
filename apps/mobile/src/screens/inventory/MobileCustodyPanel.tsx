@@ -102,15 +102,17 @@ export function MobileCustodyPanel({ assetId, assetCode, canManage, onChanged }:
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   useEffect(() => {
-    if (empQ.trim().length < 2) { setEmps([]); return; }
+    if (modal !== 'issue' && modal !== 'usage') return;
     const auth = ctx();
     if (!auth) return;
     let alive = true;
-    void handheldCall<{ employees: Emp[] }>('GET', `employees?q=${encodeURIComponent(empQ.trim())}`, auth)
+    const term = empQ.trim();
+    const url = term ? `employees?q=${encodeURIComponent(term)}` : 'employees';
+    void handheldCall<{ employees: Emp[] }>('GET', url, auth)
       .then((r) => { if (alive) setEmps(r.employees); })
       .catch(() => { if (alive) setEmps([]); });
     return () => { alive = false; };
-  }, [empQ]);
+  }, [empQ, modal]);
 
   const setMode = async (trackingMode: 'rfid' | 'qr_barcode' | 'tagless') => {
     const auth = ctx();
@@ -309,17 +311,17 @@ export function MobileCustodyPanel({ assetId, assetCode, canManage, onChanged }:
               <AppText size={13} weight={700}>{modal === 'issue' ? 'Select Employee *' : 'Used By (optional)'}</AppText>
               {emp ? (
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 10, borderRadius: 10, backgroundColor: c.primaryTint, borderWidth: 1, borderColor: c.primary }}>
-                  <AppText size={14} weight={700}>{emp.name} ({emp.code})</AppText>
+                  <AppText size={14} weight={700}>{emp.code} - {emp.name}</AppText>
                   <Pressable onPress={() => setEmp(null)}><AppText size={13} weight={700} color={c.primary}>Change</AppText></Pressable>
                 </View>
               ) : (
                 <>
-                  <TextInput value={empQ} onChangeText={setEmpQ} placeholder="Type employee name or code…" placeholderTextColor={c.muted}
+                  <TextInput value={empQ} onChangeText={setEmpQ} placeholder="Search or pick by code or name…" placeholderTextColor={c.muted}
                     style={{ backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, borderRadius: 10, padding: 12, fontSize: 15, color: c.text }} />
                   {emps.map((e) => (
-                    <Pressable key={e.id} onPress={() => { setEmp(e); setEmpQ(''); setEmps([]); }}
+                    <Pressable key={e.id} onPress={() => { setEmp(e); setEmpQ(''); }}
                       style={{ padding: 10, backgroundColor: c.card, borderRadius: 8, borderWidth: 1, borderColor: c.cardBorder }}>
-                      <AppText size={14} weight={700}>{e.name} <AppText size={12} color={c.muted}>· {e.code}</AppText></AppText>
+                      <AppText size={14} weight={700}><AppText size={14} weight={800} color={c.primary}>{e.code}</AppText> - {e.name}</AppText>
                     </Pressable>
                   ))}
                 </>

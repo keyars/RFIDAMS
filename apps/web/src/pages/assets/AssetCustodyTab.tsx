@@ -479,35 +479,43 @@ function StatCard({ label, value, sub, accent }: { label: string; value: string;
 function EmployeePicker({ value, onChange }: { value: EmpOption | null; onChange: (e: EmpOption | null) => void }) {
   const [q, setQ] = useState('');
   const [opts, setOpts] = useState<EmpOption[]>([]);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (q.trim().length < 2) { setOpts([]); return; }
     let alive = true;
-    api<{ employees: EmpOption[] }>(`/api/operations/employees?q=${encodeURIComponent(q.trim())}`)
+    setLoading(true);
+    const term = q.trim();
+    const url = term ? `/api/operations/employees?q=${encodeURIComponent(term)}` : '/api/operations/employees';
+    api<{ employees: EmpOption[] }>(url)
       .then((r) => { if (alive) setOpts(r.employees); })
-      .catch(() => { if (alive) setOpts([]); });
+      .catch(() => { if (alive) setOpts([]); })
+      .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [q]);
 
   if (value) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', border: '1px solid #0F5C5C', borderRadius: 8, background: '#E6F4F1', fontSize: 13 }}>
-        <span><strong>{value.name}</strong> ({value.code})</span>
+        <span><strong>{value.code}</strong> - {value.name}</span>
         <button type="button" style={smallBtn} onClick={() => onChange(null)}>Change</button>
       </div>
     );
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <input style={inputStyle} placeholder="Type employee name or code (2+ chars)…" value={q} onChange={(e) => setQ(e.target.value)} />
-      {opts.length > 0 && (
-        <div style={{ border: '1px solid #D5E2E2', borderRadius: 8, maxHeight: 150, overflowY: 'auto', background: '#FFF' }}>
+      <input style={inputStyle} placeholder="Search or pick by employee code or name…" value={q} onChange={(e) => setQ(e.target.value)} />
+      {opts.length > 0 ? (
+        <div style={{ border: '1px solid #D5E2E2', borderRadius: 8, maxHeight: 170, overflowY: 'auto', background: '#FFF' }}>
           {opts.map((e) => (
-            <button key={e.id} type="button" onClick={() => { onChange(e); setQ(''); setOpts([]); }}
+            <button key={e.id} type="button" onClick={() => { onChange(e); setQ(''); }}
               style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', border: 0, borderBottom: '1px solid #F0F4F4', background: 'transparent', cursor: 'pointer', fontSize: 13 }}>
-              <strong>{e.name}</strong> <span style={{ color: '#5A7678' }}>· {e.code}</span>
+              <strong style={{ color: '#0F5C5C' }}>{e.code}</strong> - {e.name}
             </button>
           ))}
+        </div>
+      ) : (
+        <div style={{ fontSize: 12, color: '#5A7678' }}>
+          {loading ? 'Loading employees…' : 'No matching employees found.'}
         </div>
       )}
     </div>

@@ -319,16 +319,16 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
 
   app.get('/api/handheld/employees', { preHandler: readOps }, async (request) => {
     const auth = request.auth!;
-    const { q } = parse(z.object({ q: z.string().trim().min(1).max(80) }), request.query);
+    const { q } = parse(z.object({ q: z.string().trim().max(80).optional().default('') }), request.query ?? {});
     return withTenantContext(tenant(auth), async (client) => {
       await requireDevice(client, auth, request);
-      const term = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
+      const term = q ? `%${q.replace(/[%_\\]/g, '\\$&')}%` : '%';
       const rows = (
         await client.query<{ id: string; employee_code: string; full_name: string }>(
           `SELECT id, employee_code, full_name FROM app.employees
-            WHERE is_active = true AND (employee_code ILIKE $1 OR full_name ILIKE $1)
-            ORDER BY full_name LIMIT 20`,
-          [term],
+            WHERE is_active = true AND ($1 = '' OR employee_code ILIKE $2 OR full_name ILIKE $2)
+            ORDER BY employee_code LIMIT 30`,
+          [q, term],
         )
       ).rows;
       return { employees: rows.map((r) => ({ id: r.id, code: r.employee_code, name: r.full_name })) };

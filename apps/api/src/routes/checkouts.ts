@@ -139,14 +139,16 @@ export async function registerCheckoutRoutes(app: FastifyInstance) {
 
   app.get('/api/operations/employees', { preHandler: read }, async (request) => {
     const auth = request.auth!;
-    const { q } = parse(z.object({ q: z.string().trim().min(2, 'Type at least two characters.').max(80) }), request.query);
+    const { q } = parse(z.object({ q: z.string().trim().max(80).optional().default('') }), request.query ?? {});
     return withTenantContext(tenant(auth), async (client) => ({
       employees: (
         await client.query(
           `SELECT id, employee_code AS code, full_name AS name FROM app.employees
-            WHERE (employee_code ILIKE $1 OR full_name ILIKE $1) AND ($2::uuid[] IS NULL OR branch_id = ANY($2))
-            ORDER BY employee_code LIMIT 20`,
-          [likeTerm(q), auth.scopeAll ? null : auth.branchIds],
+            WHERE is_active = true
+              AND ($1 = '' OR employee_code ILIKE $2 OR full_name ILIKE $2)
+              AND ($3::uuid[] IS NULL OR branch_id = ANY($3))
+            ORDER BY employee_code LIMIT 30`,
+          [q, q ? likeTerm(q) : '%', auth.scopeAll ? null : auth.branchIds],
         )
       ).rows,
     }));
