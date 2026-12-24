@@ -238,9 +238,14 @@ export function LoginPage() {
         <DevDemoUsersBar
           step={step}
           activeEmail={email}
+          selectedOrg={selectedOrg}
           onFillCredentials={(demoEmail, demoPw) => {
             setEmail(demoEmail);
             setPassword(demoPw);
+            const matchedRole = selectedOrg?.roles?.find(
+              (r) => r.email.toLowerCase() === demoEmail.toLowerCase(),
+            );
+            if (matchedRole) setSelectedRoleName(matchedRole.roleName);
             setShowError(false);
             setErrorMessage(null);
             setLockedOut(false);

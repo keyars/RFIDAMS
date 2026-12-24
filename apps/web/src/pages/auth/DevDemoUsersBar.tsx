@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface DemoAccount {
   label: string;
@@ -98,9 +98,24 @@ async function computeWebTotp(secretBase32: string): Promise<string> {
   return String(bin % 1_000_000).padStart(6, '0');
 }
 
+function shortName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length > 1 && /^(dr|mr|ms|mrs|eng|prof)\.?$/i.test(parts[0])) {
+    return `${parts[0]} ${parts[1]}`;
+  }
+  return parts[0] || fullName;
+}
+
+export interface DevDemoOrgSummary {
+  code: string;
+  name: string;
+  roles?: Array<{ roleName: string; email: string; loginId: string; fullName: string }>;
+}
+
 interface DevDemoUsersBarProps {
   step: 'login' | '2fa' | 'forgot';
   activeEmail: string;
+  selectedOrg?: DevDemoOrgSummary | null;
   onFillCredentials: (email: string, password: string) => void;
   onFillTotp: (code: string) => void;
   onFillRecovery: (code: string) => void;
@@ -113,18 +128,45 @@ interface DevDemoUsersBarProps {
 export function DevDemoUsersBar({
   step,
   activeEmail,
+  selectedOrg,
   onFillCredentials,
   onFillTotp,
   onFillRecovery,
 }: DevDemoUsersBarProps) {
   const [filledLabel, setFilledLabel] = useState<string | null>(null);
 
+  useEffect(() => {
+    setFilledLabel(null);
+  }, [selectedOrg?.code]);
+
   if (!(import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_LOGINS === 'true') || step === 'forgot') {
     return null;
   }
 
+  let accounts: DemoAccount[];
+  if (selectedOrg && selectedOrg.code !== 'ACME-UAE' && selectedOrg.roles?.length) {
+    accounts = selectedOrg.roles.map((r) => ({
+      label: r.fullName,
+      role: r.roleName,
+      email: r.email,
+      password: DEV_DEMO_PASSWORD,
+    }));
+  } else {
+    const existingEmails = new Set(DEMO_ACCOUNTS.map((a) => a.email.toLowerCase()));
+    const extraRoles: DemoAccount[] = (selectedOrg?.roles ?? [])
+      .filter((r) => !existingEmails.has(r.email.toLowerCase()))
+      .map((r) => ({
+        label: r.fullName,
+        role: r.roleName,
+        email: r.email,
+        password: DEV_DEMO_PASSWORD,
+      }));
+    accounts = [...DEMO_ACCOUNTS, ...extraRoles];
+  }
+
   const matchedAccount =
-    DEMO_ACCOUNTS.find((a) => a.email.toLowerCase() === activeEmail.trim().toLowerCase()) ??
+    accounts.find((a) => a.email.toLowerCase() === activeEmail.trim().toLowerCase()) ??
+    accounts[0] ??
     DEMO_ACCOUNTS[0];
 
   if (step === '2fa') {
@@ -209,14 +251,14 @@ export function DevDemoUsersBar({
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-          Dev · Demo user autofill
+          {selectedOrg ? `Dev · ${selectedOrg.name} autofill` : 'Dev · Demo user autofill'}
         </span>
         <span style={{ fontSize: 11, color: 'var(--c-text-faint)' }}>
           {filledLabel ?? 'Click to fill credentials'}
         </span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {DEMO_ACCOUNTS.map((acc) => (
+        {accounts.map((acc) => (
           <button
             key={acc.email}
             type="button"
@@ -230,18 +272,18 @@ export function DevDemoUsersBar({
               border: '1px solid var(--c-border-input)',
               borderRadius: 'var(--r-sm)',
               background:
-                activeEmail.toLowerCase() === acc.email
+                activeEmail.trim().toLowerCase() === acc.email.toLowerCase()
                   ? 'var(--c-primary-tint)'
                   : 'var(--c-surface)',
               color:
-                activeEmail.toLowerCase() === acc.email
+                activeEmail.trim().toLowerCase() === acc.email.toLowerCase()
                   ? 'var(--c-primary-hover)'
                   : 'var(--c-text-2)',
               font: '600 11px var(--font-body)',
               cursor: 'pointer',
             }}
           >
-            {acc.label.split(' ')[0]} · {acc.role}
+            {shortName(acc.label)} · {acc.role}
           </button>
         ))}
       </div>
