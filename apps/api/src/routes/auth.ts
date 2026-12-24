@@ -195,6 +195,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
         industry_config: Record<string, unknown> | null;
         admin_email: string;
         asset_count: number;
+        roles: Array<{ roleName: string; email: string; loginId: string; fullName: string }> | null;
       }>(`SELECT * FROM app.public_list_demo_orgs()`);
       return res.rows;
     });
@@ -213,6 +214,7 @@ export async function registerAuthRoutes(app: FastifyInstance) {
           tagline: String(cfg.tagline ?? ''),
           adminEmail: r.admin_email,
           assetCount: Number(r.asset_count ?? 0),
+          roles: Array.isArray(r.roles) ? r.roles : [],
         };
       }),
     });

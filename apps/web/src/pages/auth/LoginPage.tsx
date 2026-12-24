@@ -8,6 +8,13 @@ import { CodeInput } from '../../components/auth/TwoFactorParts';
 
 type LoginStep = 'login' | '2fa' | 'forgot';
 
+interface DemoOrgRole {
+  roleName: string;
+  email: string;
+  loginId: string;
+  fullName: string;
+}
+
 interface DemoOrg {
   id: string;
   code: string;
@@ -19,6 +26,7 @@ interface DemoOrg {
   tagline: string;
   adminEmail: string;
   assetCount: number;
+  roles?: DemoOrgRole[];
 }
 
 function sanitizeNextPath(raw: string | null): string {
@@ -43,6 +51,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [demoOrgs, setDemoOrgs] = useState<DemoOrg[]>([]);
   const [selectedOrgCode, setSelectedOrgCode] = useState<string>('');
+  const [selectedRoleName, setSelectedRoleName] = useState<string>('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [showError, setShowError] = useState(searchParams.get('error') === '1');
@@ -82,11 +91,21 @@ export function LoginPage() {
   function handleSelectOrg(code: string) {
     setSelectedOrgCode(code);
     const found = demoOrgs.find((o) => o.code === code);
-    if (found?.adminEmail) {
-      setEmail(found.adminEmail);
+    const defaultRole = found?.roles?.find((r) => r.roleName === 'Company Admin') ?? found?.roles?.[0];
+    setSelectedRoleName(defaultRole?.roleName ?? '');
+    const nextEmail = defaultRole?.email || found?.adminEmail;
+    if (nextEmail) {
+      setEmail(nextEmail);
       setShowError(false);
       setErrorMessage(null);
     }
+  }
+
+  function handleSelectRole(role: DemoOrgRole) {
+    setSelectedRoleName(role.roleName);
+    setEmail(role.email);
+    setShowError(false);
+    setErrorMessage(null);
   }
 
   // If already authenticated with a live session and no explicit preview param, redirect straight into app
@@ -340,13 +359,45 @@ export function LoginPage() {
                     lineHeight: 1.4,
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
+                  <div style={{ minWidth: 0, width: '100%' }}>
                     <div style={{ fontWeight: 700, color: selectedOrg.colour }}>
-                      {selectedOrg.industryLabel} · {selectedOrg.assetCount} sample assets
+                      {selectedOrg.industryLabel} · {selectedOrg.assetCount.toLocaleString('en-US')} assets
                     </div>
                     <div style={{ color: 'var(--c-text-2)', marginTop: 2 }}>
                       {selectedOrg.tagline}
                     </div>
+                    {selectedOrg.roles && selectedOrg.roles.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 8 }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          Prefill login email by role
+                        </span>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {selectedOrg.roles.map((r) => {
+                            const active = selectedRoleName === r.roleName;
+                            return (
+                              <button
+                                key={r.roleName}
+                                type="button"
+                                onClick={() => handleSelectRole(r)}
+                                title={r.email}
+                                style={{
+                                  padding: '4px 10px',
+                                  borderRadius: 999,
+                                  border: active ? `1.5px solid ${selectedOrg.colour}` : '1px solid var(--c-border)',
+                                  background: active ? selectedOrg.colour : '#FFFFFF',
+                                  color: active ? '#FFFFFF' : 'var(--c-text)',
+                                  fontSize: 11.5,
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {r.roleName}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
