@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AuthSplitLayout } from './AuthSplitLayout';
@@ -49,6 +49,7 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [demoOrgs, setDemoOrgs] = useState<DemoOrg[]>([]);
   const [selectedOrgCode, setSelectedOrgCode] = useState<string>('');
   const [selectedRoleName, setSelectedRoleName] = useState<string>('');
@@ -98,6 +99,7 @@ export function LoginPage() {
       setEmail(nextEmail);
       setShowError(false);
       setErrorMessage(null);
+      requestAnimationFrame(() => passwordRef.current?.focus());
     }
   }
 
@@ -106,6 +108,7 @@ export function LoginPage() {
     setEmail(role.email);
     setShowError(false);
     setErrorMessage(null);
+    requestAnimationFrame(() => passwordRef.current?.focus());
   }
 
   // If already authenticated with a live session and no explicit preview param, redirect straight into app
@@ -258,7 +261,15 @@ export function LoginPage() {
       }
     >
       {step === 'login' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+        <form
+          method="post"
+          autoComplete="on"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleContinue();
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 22 }}
+        >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <h2
               style={{
@@ -415,6 +426,8 @@ export function LoginPage() {
           >
             Work email
             <input
+              id="login-email"
+              name="username"
               type="email"
               autoComplete="username"
               value={email}
@@ -469,7 +482,9 @@ export function LoginPage() {
               }}
             >
               <input
+                ref={passwordRef}
                 id="pw"
+                name="password"
                 type={showPw ? 'text' : 'password'}
                 autoComplete="current-password"
                 value={password}
@@ -536,9 +551,8 @@ export function LoginPage() {
           </label>
 
           <button
-            type="button"
+            type="submit"
             disabled={lockedOut || submitting}
-            onClick={() => void handleContinue()}
             style={{
               height: 48,
               border: 0,
@@ -579,7 +593,7 @@ export function LoginPage() {
               First sign-in? Preview setup
             </Link>
           </div>
-        </div>
+        </form>
       )}
 
       {step === '2fa' && (
