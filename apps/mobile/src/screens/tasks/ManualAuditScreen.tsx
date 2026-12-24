@@ -39,6 +39,12 @@ interface ChecklistItem {
   lastSource: string | null;
 }
 
+interface AssetGroup {
+  key: string;
+  name: string;
+  items: ChecklistItem[];
+}
+
 const OUTCOMES: Array<{ id: Outcome; label: string; color: string; bg: string }> = [
   { id: 'present', label: 'Present', color: '#065F46', bg: '#ECFDF5' },
   { id: 'in_use', label: 'In Use', color: '#1D4ED8', bg: '#EFF6FF' },
@@ -57,8 +63,9 @@ function fmtShortDate(iso: string | null): string {
 
 /**
  * MA-01: Manual & Camera-QR Checklist Audit for Non-Scanner devices (iPhone & standard Android).
- * Step 1: Pick a specific Location that actually has assets (never audits the whole branch at once).
- * Step 2: Verify assets in that location via Camera QR/Barcode OR 1-tap manual ticks (Present / In Use / Damaged / Missing).
+ * Step 1: Pick a specific Location that actually has assets.
+ * Step 2: Identical assets (2+ with same name) are grouped with 1-tap "All Present / In Use / Damaged / Missing"
+ *         plus an Expand toggle to override any individual item (e.g. mark 1 as Damaged or Missing).
  */
 export function ManualAuditScreen() {
   const { c } = useTheme();
@@ -79,6 +86,7 @@ export function ManualAuditScreen() {
   // Step 2: Checklist items inside selected location
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<ChecklistItem[]>([]);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(!!params.locationId);
   const [pulling, setPulling] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -129,7 +137,7 @@ export function ManualAuditScreen() {
       const qs = [
         `branch=${enc(d.workingBranch.id)}`,
         `locationId=${enc(locationId)}`,
-        `limit=150`,
+        `limit=500`,
         q.trim() ? `q=${enc(q.trim())}` : '',
       ].filter(Boolean).join('&');
       const res = await handheldCall<{ rows: ChecklistItem[] }>('GET', `checklist?${qs}`, {
@@ -169,6 +177,22 @@ export function ManualAuditScreen() {
     return locations.filter((l) => l.name.toLowerCase().includes(term) || l.code.toLowerCase().includes(term));
   }, [locations, locQuery]);
 
+  // Group assets with identical names (case-insensitive) so bulk assets (e.g. 100 identical chairs) can be marked in 1 tap
+  const groups = useMemo<AssetGroup[]>(() => {
+    const map = new Map<string, AssetGroup>();
+    for (const r of rows) {
+      const norm = r.name.trim().toLowerCase() || r.id;
+      let g = map.get(norm);
+      if (!g) {
+        g = { key: norm, name: r.name.trim() || r.assetCode, items: [] };
+        map.set(norm, g);
+      }
+      g.items.push(r);
+    }
+    // Show multi-item groups first (largest first), then single items
+    return [...map.values()].sort((a, b) => (b.items.length !== a.items.length ? b.items.length - a.items.length : a.name.localeCompare(b.name)));
+  }, [rows]);
+
   const markedCount = Object.keys(marks).length;
   const counts = useMemo(() => {
     const vals = Object.values(marks);
@@ -179,6 +203,29 @@ export function ManualAuditScreen() {
       missing: vals.filter((m) => m.outcome === 'missing').length,
     };
   }, [marks]);
+
+  const toggleSingle = (assetId: string, outcome: Outcome) => {
+    setMarks((prev) => {
+      if (prev[assetId]?.outcome === outcome) {
+        const copy = { ...prev };
+        delete copy[assetId];
+        return copy;
+      }
+      return { ...prev, [assetId]: { outcome, source: 'checklist' } };
+    });
+  };
+
+  const toggleGroup = (items: ChecklistItem[], outcome: Outcome) => {
+    setMarks((prev) => {
+      const allSame = items.every((item) => prev[item.id]?.outcome === outcome);
+      const next = { ...prev };
+      for (const item of items) {
+        if (allSame) delete next[item.id];
+        else next[item.id] = { outcome, source: 'checklist' };
+      }
+      return next;
+    });
+  };
 
   const onQrScanned = (raw: string) => {
     setQrOpen(false);
@@ -277,6 +324,7 @@ export function ManualAuditScreen() {
                 setLocationId(l.id);
                 setLocationName(l.name);
                 setMarks({});
+                setExpanded({});
                 setBanner(null);
                 setQ('');
               }}
@@ -314,7 +362,7 @@ export function ManualAuditScreen() {
     );
   }
 
-  // ---- STEP 2: Audit the Selected Location ----
+  // ---- STEP 2: Grouped Manual & QR Audit for the Selected Location ----
   return (
     <ScreenFrame routeId="MA-01" frame="inner" title={locationName || 'Location Audit'} sub="Manual & Camera-QR Checklist">
       <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 10 }}>
@@ -322,7 +370,7 @@ export function ManualAuditScreen() {
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => { setLocationId(null); setLocationName(''); setMarks({}); setBanner(null); }}
+            onPress={() => { setLocationId(null); setLocationName(''); setMarks({}); setExpanded({}); setBanner(null); }}
             style={{ flex: 1, minHeight: 46, borderRadius: 14, borderWidth: 1.5, borderColor: c.inputBorder, backgroundColor: c.card, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}
           >
             <AppText size={14} weight={700} color={c.primary} numberOfLines={1}>Change location</AppText>
@@ -376,8 +424,8 @@ export function ManualAuditScreen() {
       </View>
 
       <FlatList
-        data={rows}
-        keyExtractor={(r) => r.id}
+        data={groups}
+        keyExtractor={(g) => g.key}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100, gap: 10, flexGrow: 1 }}
         refreshControl={<RefreshControl refreshing={pulling} tintColor={c.primary} onRefresh={() => void loadAssets(true)} />}
         ListEmptyComponent={
@@ -387,55 +435,146 @@ export function ManualAuditScreen() {
             <EmptyState title="No assets in this location" hint="Pull down to refresh or choose another location." />
           )
         }
-        renderItem={({ item: r }) => {
-          const mark = marks[r.id];
-          return (
-            <View style={{ padding: 12, borderRadius: 16, backgroundColor: c.card, borderWidth: mark ? 2 : 1, borderColor: mark ? c.primary : c.cardBorder, gap: 8 }}>
-              <Pressable accessibilityRole="button" onPress={() => nav.navigate('I-08', { id: r.id, remote: true })} style={{ gap: 2 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <AppText size={13} weight={800} color={c.primary}>{r.assetCode}</AppText>
-                  <AppText size={11} weight={700} color={mark?.source === 'qr_scan' ? c.successText : c.muted}>
-                    {mark?.source === 'qr_scan' ? 'QR Verified ✓' : r.lastVerifiedAt ? `Last: ${fmtShortDate(r.lastVerifiedAt)} (${r.lastOutcome ?? 'ok'})` : 'Not verified'}
-                  </AppText>
+        renderItem={({ item: g }) => {
+          // Single unique asset: render direct card
+          if (g.items.length === 1) {
+            const r = g.items[0]!;
+            const mark = marks[r.id];
+            return (
+              <View style={{ padding: 12, borderRadius: 16, backgroundColor: c.card, borderWidth: mark ? 2 : 1, borderColor: mark ? c.primary : c.cardBorder, gap: 8 }}>
+                <Pressable accessibilityRole="button" onPress={() => nav.navigate('I-08', { id: r.id, remote: true })} style={{ gap: 2 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <AppText size={13} weight={800} color={c.primary}>{r.assetCode}</AppText>
+                    <AppText size={11} weight={700} color={mark?.source === 'qr_scan' ? c.successText : c.muted}>
+                      {mark?.source === 'qr_scan' ? 'QR Verified ✓' : r.lastVerifiedAt ? `Last: ${fmtShortDate(r.lastVerifiedAt)} (${r.lastOutcome ?? 'ok'})` : 'Not verified'}
+                    </AppText>
+                  </View>
+                  <AppText size={15} weight={800} numberOfLines={1}>{r.name}</AppText>
+                  {r.custodianName ? <AppText size={12} color={c.muted} numberOfLines={1}>Custodian: {r.custodianName}</AppText> : null}
+                </Pressable>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {OUTCOMES.map((o) => {
+                    const active = mark?.outcome === o.id;
+                    return (
+                      <Pressable
+                        key={o.id}
+                        accessibilityRole="button"
+                        onPress={() => toggleSingle(r.id, o.id)}
+                        style={({ pressed }) => ({
+                          flex: 1, minHeight: 36, borderRadius: 10, borderWidth: active ? 1.5 : 1,
+                          borderColor: active ? o.color : c.cardBorder, backgroundColor: active ? o.bg : c.bg,
+                          alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1,
+                        })}
+                      >
+                        <AppText size={12} weight={800} color={active ? o.color : c.textSecondary}>{o.label}</AppText>
+                      </Pressable>
+                    );
+                  })}
                 </View>
-                <AppText size={15} weight={800} numberOfLines={1}>{r.name}</AppText>
-                {r.custodianName ? <AppText size={12} color={c.muted} numberOfLines={1}>Custodian: {r.custodianName}</AppText> : null}
-              </Pressable>
-
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                {OUTCOMES.map((o) => {
-                  const active = mark?.outcome === o.id;
-                  return (
-                    <Pressable
-                      key={o.id}
-                      accessibilityRole="button"
-                      onPress={() =>
-                        setMarks((prev) => {
-                          if (prev[r.id]?.outcome === o.id) {
-                            const copy = { ...prev };
-                            delete copy[r.id];
-                            return copy;
-                          }
-                          return { ...prev, [r.id]: { outcome: o.id, source: 'checklist' } };
-                        })
-                      }
-                      style={({ pressed }) => ({
-                        flex: 1,
-                        minHeight: 36,
-                        borderRadius: 10,
-                        borderWidth: active ? 1.5 : 1,
-                        borderColor: active ? o.color : c.cardBorder,
-                        backgroundColor: active ? o.bg : c.bg,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        opacity: pressed ? 0.75 : 1,
-                      })}
-                    >
-                      <AppText size={12} weight={800} color={active ? o.color : c.textSecondary}>{o.label}</AppText>
-                    </Pressable>
-                  );
-                })}
               </View>
+            );
+          }
+
+          // Multi-asset Group Card (2+ identical assets): 1-tap bulk set + Expand to override individual items
+          const isOpen = !!expanded[g.key];
+          const groupMarks = g.items.map((x) => marks[x.id]?.outcome).filter(Boolean) as Outcome[];
+          const tickedInGroup = groupMarks.length;
+          const allTicked = tickedInGroup === g.items.length;
+          const firstCode = g.items[0]!.assetCode;
+          const lastCode = g.items[g.items.length - 1]!.assetCode;
+          const breakdown = OUTCOMES.map((o) => {
+            const n = groupMarks.filter((m) => m === o.id).length;
+            return n > 0 ? `${n} ${o.label}` : null;
+          }).filter(Boolean).join(' · ');
+
+          return (
+            <View style={{ borderRadius: 16, backgroundColor: c.card, borderWidth: tickedInGroup > 0 ? 2 : 1, borderColor: allTicked ? c.primary : tickedInGroup > 0 ? '#0284C7' : c.cardBorder, overflow: 'hidden' }}>
+              <View style={{ padding: 13, gap: 9 }}>
+                {/* Group Header + Expand Toggle */}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setExpanded((prev) => ({ ...prev, [g.key]: !prev[g.key] }))}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <AppText head size={16} weight={800} numberOfLines={1} style={{ flexShrink: 1 }}>{g.name}</AppText>
+                      <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: c.primaryTint }}>
+                        <AppText size={12} weight={800} color={c.primary}>× {g.items.length}</AppText>
+                      </View>
+                    </View>
+                    <AppText size={12} color={c.muted}>
+                      {firstCode} … {lastCode} · {tickedInGroup > 0 ? breakdown : `0 / ${g.items.length} ticked`}
+                    </AppText>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: c.bg, borderWidth: 1, borderColor: c.cardBorder }}>
+                    <AppText size={12} weight={800} color={c.primary}>{isOpen ? 'Hide' : 'Expand'}</AppText>
+                    <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={14} color={c.primary} />
+                  </View>
+                </Pressable>
+
+                {/* 1-Tap Bulk Set All Pills */}
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {OUTCOMES.map((o) => {
+                    const allThis = g.items.every((item) => marks[item.id]?.outcome === o.id);
+                    return (
+                      <Pressable
+                        key={o.id}
+                        accessibilityRole="button"
+                        onPress={() => toggleGroup(g.items, o.id)}
+                        style={({ pressed }) => ({
+                          flex: 1, minHeight: 38, borderRadius: 10, borderWidth: allThis ? 1.5 : 1,
+                          borderColor: allThis ? o.color : c.cardBorder, backgroundColor: allThis ? o.bg : c.bg,
+                          alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2,
+                          opacity: pressed ? 0.75 : 1,
+                        })}
+                      >
+                        <AppText size={11.5} weight={800} color={allThis ? o.color : c.textSecondary} numberOfLines={1}>
+                          All {o.label}
+                        </AppText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Expanded Individual Items (override any specific item as Damaged / Missing / etc.) */}
+              {isOpen ? (
+                <View style={{ borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.bg, padding: 10, gap: 8 }}>
+                  {g.items.map((r) => {
+                    const mark = marks[r.id];
+                    return (
+                      <View key={r.id} style={{ padding: 10, borderRadius: 12, backgroundColor: c.card, borderWidth: 1, borderColor: mark ? c.primary : c.cardBorder, gap: 6 }}>
+                        <Pressable accessibilityRole="button" onPress={() => nav.navigate('I-08', { id: r.id, remote: true })} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <AppText size={13} weight={800} color={c.primary}>{r.assetCode}</AppText>
+                          <AppText size={11} weight={700} color={mark?.source === 'qr_scan' ? c.successText : c.muted}>
+                            {mark?.source === 'qr_scan' ? 'QR Verified ✓' : r.custodianName ? r.custodianName : r.lastVerifiedAt ? fmtShortDate(r.lastVerifiedAt) : 'Not verified'}
+                          </AppText>
+                        </Pressable>
+                        <View style={{ flexDirection: 'row', gap: 5 }}>
+                          {OUTCOMES.map((o) => {
+                            const active = mark?.outcome === o.id;
+                            return (
+                              <Pressable
+                                key={o.id}
+                                accessibilityRole="button"
+                                onPress={() => toggleSingle(r.id, o.id)}
+                                style={({ pressed }) => ({
+                                  flex: 1, minHeight: 32, borderRadius: 8, borderWidth: active ? 1.5 : 1,
+                                  borderColor: active ? o.color : c.cardBorder, backgroundColor: active ? o.bg : c.bg,
+                                  alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1,
+                                })}
+                              >
+                                <AppText size={11.5} weight={800} color={active ? o.color : c.textSecondary}>{o.label}</AppText>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
             </View>
           );
         }}

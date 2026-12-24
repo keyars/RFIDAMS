@@ -442,7 +442,7 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     const q = parse(z.object({
       locationId: z.string().uuid('Choose a location to audit.'),
       q: z.string().trim().max(80).optional(),
-      limit: z.coerce.number().int().min(1).max(200).optional().default(150),
+      limit: z.coerce.number().int().min(1).max(500).optional().default(500),
     }), request.query);
     return withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
@@ -505,7 +505,7 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
         outcome: z.enum(['present', 'in_use', 'missing', 'damaged']),
         source: z.enum(['checklist', 'qr_scan']).optional().default('checklist'),
         note: z.string().trim().max(500).optional(),
-      })).min(1).max(100),
+      })).min(1).max(500),
     }), request.body);
     return withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
