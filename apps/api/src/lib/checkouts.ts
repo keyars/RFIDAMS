@@ -501,8 +501,8 @@ export async function logAssetUsage(client: PoolClient, actor: ActorContext, inp
       WHERE id = $1`,
     [asset.id, input.durationMinutes, now, input.conditionAfter ?? null, actor.userId],
   );
-  await history(client, actor, [asset.id], 'usage_logged', {
-    employee: empCode ?? undefined, employeeName: empName ?? undefined,
+  await history(client, actor, [asset.id], 'updated', {
+    action: 'usage_logged', employee: empCode ?? undefined, employeeName: empName ?? undefined,
     durationMinutes: input.durationMinutes, meterReading: input.meterReading ?? undefined,
     meterUnit: input.meterUnit ?? undefined, purpose: input.purpose ?? undefined,
   }, { at: now });

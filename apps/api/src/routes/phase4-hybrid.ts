@@ -337,8 +337,8 @@ export async function registerPhase4HybridRoutes(app: FastifyInstance) {
       }
 
       const actor = { companyId: found.company_id, userId: reqRow.requested_by, ip: request.ip };
-      await history(client, actor, [asset.id], 'self_verified', {
-        recipientName: reqRow.recipient_name, outcome, condition, note: body.note ?? undefined,
+      await history(client, actor, [asset.id], 'verified', {
+        action: 'self_verified', recipientName: reqRow.recipient_name, outcome, condition, note: body.note ?? undefined,
       }, { at: now });
       return { ok: true, status: nextStatus, outcome, respondedAt: now };
     });
