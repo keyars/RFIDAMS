@@ -138,12 +138,24 @@ export function I08Asset() {
     { id: 'issue', label: 'Report issue', icon: 'warn', bg: '#FDEEEE', fg: '#A61B1B', why: needs('asset.read', 'report an issue'), go: () => nav.navigate('I-09', { id: asset.id }) },
   ];
   const mny = (v: unknown) => { const n = toNumber(v); return n === null ? '—' : fmtMoney(n, asset.currency ?? s?.company.currency ?? null, false) ?? '—'; };
+  const daysToCal = (() => {
+    if (!asset.next_calibration_due) return null;
+    const baseIso = (today || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const dueIso = asset.next_calibration_due.slice(0, 10);
+    const diff = Date.parse(`${dueIso}T00:00:00Z`) - Date.parse(`${baseIso}T00:00:00Z`);
+    return Number.isFinite(diff) ? Math.round(diff / 86_400_000) : null;
+  })();
+  const riskTierLabel = asset.risk_tier === 'life_support' ? 'Life-Support (Class III)' : asset.risk_tier === 'critical' ? 'Critical (Class II)' : asset.risk_tier === 'general' ? 'General (Class I)' : null;
   const rows: Array<[string, string]> = [
     ['Make / model', [asset.manufacturer_name, asset.model_name].filter(Boolean).join(' · ') || '—'],
     ['Serial', asset.serial_number ?? '—'],
+    ...(asset.udi_code ? ([['UDI', asset.udi_code]] as Array<[string, string]>) : []),
     ['Category', [L?.category, L?.sub].filter(Boolean).join(' › ') || '—'],
     ['Status', L?.statusLabel ?? (asset.status ? eventLabel(asset.status) : '—')],
     ['Condition', L?.conditionLabel ?? (asset.condition ? eventLabel(asset.condition) : '—')],
+    ...(riskTierLabel && asset.risk_tier !== 'general' ? ([['Risk tier', riskTierLabel]] as Array<[string, string]>) : []),
+    ...(asset.next_calibration_due ? ([['Calibration due', d(asset.next_calibration_due)]] as Array<[string, string]>) : []),
+    ...(asset.sanitization_status && asset.sanitization_status !== 'ready' ? ([['Sanitization', eventLabel(asset.sanitization_status)]] as Array<[string, string]>) : []),
     ['Bought', asset.purchase_date ? `${d(asset.purchase_date)}${asset.warranty_end ? ` · warranty to ${d(asset.warranty_end)}` : ''}` : (asset.warranty_end ? `Warranty to ${d(asset.warranty_end)}` : '—')],
     ['Cost centre', [asset.cost_centre_code, asset.cost_centre_name].filter(Boolean).join(' · ') || '—'],
     ['Vendor', asset.vendor_name ?? '—'],
@@ -179,6 +191,50 @@ export function I08Asset() {
             <AppText size={13} color={c.muted}>{[L?.custodian ? `Custodian ${L.custodian.name}` : 'Pool', L?.statusLabel, L?.conditionLabel].filter(Boolean).join(' · ')}</AppText>
           </View>
         </View>
+
+        {daysToCal !== null && daysToCal < 0 && (
+          <View
+            accessibilityRole="alert"
+            style={{
+              padding: 13,
+              borderRadius: 14,
+              backgroundColor: '#FEF2F2',
+              borderWidth: 1.5,
+              borderColor: '#DC2626',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <Icon name="warn" size={22} color="#DC2626" />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText size={13} weight={800} color="#DC2626">DO NOT USE — CALIBRATION OVERDUE</AppText>
+              <AppText size={12} color="#991B1B">{`Due ${d(asset.next_calibration_due)} · ${Math.abs(daysToCal)}d overdue`}</AppText>
+            </View>
+          </View>
+        )}
+
+        {daysToCal !== null && daysToCal >= 0 && daysToCal <= 30 && (
+          <View
+            accessibilityRole="alert"
+            style={{
+              padding: 12,
+              borderRadius: 14,
+              backgroundColor: '#FFFBEB',
+              borderWidth: 1.5,
+              borderColor: '#D97706',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+            }}
+          >
+            <Icon name="warn" size={20} color="#D97706" />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText size={13} weight={800} color="#92400E">{`Calibration due in ${daysToCal} days`}</AppText>
+              <AppText size={12} color="#92400E">{`Due ${d(asset.next_calibration_due)}`}</AppText>
+            </View>
+          </View>
+        )}
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {actions.map((a) => {

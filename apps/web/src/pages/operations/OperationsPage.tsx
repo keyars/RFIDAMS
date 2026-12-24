@@ -12,6 +12,7 @@ import { ClearanceModal } from './ClearanceModal';
 import { DisposalModal } from './DisposalModal';
 import { disposalParams, DisposalsView, type DisposalFilters } from './DisposalsView';
 import { maintenanceParams, MaintenanceView, type MaintenanceFilters } from './MaintenanceView';
+import { ComplianceView } from './ComplianceView';
 import { NewDisposalModal } from './NewDisposalModal';
 import { NewTransferModal } from './NewTransferModal';
 import { api, download, num, type OpsOptions, type OpsSummary } from './operationsApi';
@@ -21,8 +22,8 @@ import { ScheduleModal } from './ScheduleModal';
 import { TransferDetailView } from './TransferDetailView';
 import { transferParams, TransfersView, type TransferFilters } from './TransfersView';
 
-type Tab = 'transfers' | 'check-outs' | 'maintenance' | 'disposals';
-const TITLES: Record<Tab, string> = { transfers: 'Transfers', 'check-outs': 'Check-outs', maintenance: 'Maintenance', disposals: 'Disposals' };
+type Tab = 'transfers' | 'check-outs' | 'maintenance' | 'compliance' | 'disposals';
+const TITLES: Record<Tab, string> = { transfers: 'Transfers', 'check-outs': 'Check-outs', maintenance: 'Maintenance', compliance: 'Coverage & Calibration', disposals: 'Disposals' };
 
 export function OperationsPage() {
   const params = useParams<{ tab?: string; id?: string }>();
@@ -30,7 +31,7 @@ export function OperationsPage() {
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const transferId = location.pathname.startsWith('/operations/transfers/') ? params.id : undefined;
-  const tab: Tab = (['check-outs', 'maintenance', 'disposals'] as const).find((t) => t === params.tab) ?? 'transfers';
+  const tab: Tab = (['check-outs', 'maintenance', 'compliance', 'disposals'] as const).find((t) => t === params.tab) ?? 'transfers';
 
   const [tick, setTick] = useState(0);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
@@ -93,6 +94,7 @@ export function OperationsPage() {
     { key: 'transfers', n: counts?.transfers },
     { key: 'check-outs', n: counts?.checkouts },
     { key: 'maintenance', n: counts?.maintenance },
+    { key: 'compliance', n: undefined },
     { key: 'disposals', n: counts?.disposals },
   ];
   const error = summary.error ?? options.error;
@@ -108,7 +110,7 @@ export function OperationsPage() {
         actions={
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             {hasPermission('settings.manage') && <button type="button" style={secondaryBtn} onClick={() => setModal({ kind: 'rules' })}>Operations rules</button>}
-            <button type="button" style={secondaryBtn} onClick={exportCsv}>Export</button>
+            {tab !== 'compliance' && <button type="button" style={secondaryBtn} onClick={exportCsv}>Export</button>}
             {tab === 'transfers' && hasPermission('transfer.request') && options.data && (
               <button type="button" style={primaryBtn} onClick={() => setModal({ kind: 'transfer' })}>+ New transfer</button>
             )}
@@ -172,6 +174,8 @@ export function OperationsPage() {
           canEditContracts={hasPermission('maintenance.manage') && companyWide}
           onChanged={changed}
         />
+      ) : tab === 'compliance' ? (
+        <ComplianceView key={branchId} branchId={branchId} tick={tick} />
       ) : (
         <DisposalsView key={branchId} options={options.data} filters={disposalFilters} onFilters={setDisposalFilters} tick={tick} onOpen={(id) => setModal({ kind: 'disposal', id })} />
       )}

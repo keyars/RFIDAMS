@@ -103,6 +103,7 @@ export const assetColumns = (money: boolean) => `x.id, x.asset_code, right(x.ass
                    x.condition, x.last_seen_at, x.last_seen_location_id, x.description, x.po_number, x.invoice_number,
                    x.purchase_date::text AS purchase_date, x.in_service_date::text AS in_service_date, x.warranty_end::text AS warranty_end, x.amc_end::text AS amc_end, x.insurance_end::text AS insurance_end,
                    x.parent_asset_id, x.custom,
+                   x.risk_tier, x.ownership_mode, x.udi_code, x.next_calibration_due::text AS next_calibration_due, x.last_calibrated_at, x.sanitization_status,
                    (SELECT m.name FROM app.manufacturers m WHERE m.id = x.manufacturer_id) AS manufacturer_name,
                    (SELECT m.name FROM app.models m WHERE m.id = x.model_id) AS model_name,
                    (SELECT v.name FROM app.vendors v WHERE v.id = x.vendor_id) AS vendor_name,

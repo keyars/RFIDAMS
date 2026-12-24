@@ -22,6 +22,7 @@ import {
 import { AssetLabelCard } from './AssetLabelCard';
 import { AssetMaintenanceTab } from './AssetMaintenanceTab';
 import { AssetCustodyTab } from './AssetCustodyTab';
+import { AssetComplianceTab, downloadHistoryCardPdf } from './AssetComplianceTab';
 import { MoreMenu } from './MoreMenu';
 import { AddCopiesModal } from './AddCopiesModal';
 import { NewDisposalModal } from '../operations/NewDisposalModal';
@@ -215,7 +216,7 @@ function AssetTimelineList({ events }: { events: AssetTimelineEvent[] }) {
   );
 }
 
-type DetailTab = 'overview' | 'financial' | 'tags' | 'custody' | 'timeline' | 'maintenance';
+type DetailTab = 'overview' | 'financial' | 'tags' | 'custody' | 'compliance' | 'timeline' | 'maintenance';
 
 export function AssetDetailPage() {
   const { id, tab } = useParams<{ id: string; tab?: string }>();
@@ -227,7 +228,7 @@ export function AssetDetailPage() {
   const canPrintTags = hasPermission('tag.print');
   const canReadOps = hasPermission('operation.read');
   const requestedTab: DetailTab =
-    tab === 'financial' || tab === 'tags' || tab === 'custody' || tab === 'timeline' || tab === 'maintenance' ? tab : 'overview';
+    tab === 'financial' || tab === 'tags' || tab === 'custody' || tab === 'compliance' || tab === 'timeline' || tab === 'maintenance' ? tab : 'overview';
 
   const [asset, setAsset] = useState<AssetDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -355,6 +356,14 @@ export function AssetDetailPage() {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Button to={`/assets/${asset.id}/tags`} variant="secondary">
                 Tag &amp; print label
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  downloadHistoryCardPdf(asset.id, asset.assetCode).catch((err: Error) => setError(err.message));
+                }}
+              >
+                History Card PDF
               </Button>
               {canCreate && asset.isActive && (
                 <Button variant="secondary" onClick={() => setDuplicateOpen(true)}>
@@ -492,6 +501,7 @@ export function AssetDetailPage() {
               ...(asset.canViewFinancial ? [{ id: 'financial', label: 'Financial' }] : []),
               { id: 'tags', label: 'RFID Tag', count: String(asset.tags.length) },
               ...(hasPermission('operation.read') ? [{ id: 'custody', label: 'Custody & Usage' }] : []),
+              { id: 'compliance', label: 'Coverage & Calibration' },
               { id: 'timeline', label: 'Timeline', count: String(asset.timeline.length) },
               ...(hasPermission('operation.read') ? [{ id: 'maintenance', label: 'Maintenance' }] : []),
             ]}
@@ -719,6 +729,16 @@ export function AssetDetailPage() {
               assetName={asset.name}
               canManage={hasPermission('checkout.manage')}
               onChanged={() => setServiceTick((t) => t + 1)}
+            />
+          )}
+
+          {activeTab === 'compliance' && (
+            <AssetComplianceTab
+              key={asset.id}
+              assetId={asset.id}
+              assetCode={asset.assetCode}
+              canManage={hasPermission('asset.update') || hasPermission('maintenance.manage')}
+              onChanged={() => void loadAsset()}
             />
           )}
 

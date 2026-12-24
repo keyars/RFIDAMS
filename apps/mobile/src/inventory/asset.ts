@@ -7,6 +7,7 @@ export type AssetData = {
   custodian_employee_id?: string | null; last_audited_at?: string | null; last_seen_at?: string | null; last_seen_location_id?: string | null; missing_since?: string | null;
   manufacturer_name?: string | null; model_name?: string | null; vendor_name?: string | null; cost_centre_name?: string | null; cost_centre_code?: string | null;
   po_number?: string | null; invoice_number?: string | null; purchase_date?: string | null; in_service_date?: string | null; warranty_end?: string | null; amc_end?: string | null; insurance_end?: string | null;
+  risk_tier?: string | null; ownership_mode?: string | null; udi_code?: string | null; next_calibration_due?: string | null; last_calibrated_at?: string | null; sanitization_status?: string | null;
   custom?: Record<string, unknown> | null; cost?: string | number | null; book_value?: string | number | null; currency?: string | null; location_name?: string | null;
 };
 
