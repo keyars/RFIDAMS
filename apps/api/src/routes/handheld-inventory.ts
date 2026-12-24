@@ -360,7 +360,7 @@ export async function registerHandheldInventoryRoutes(app: FastifyInstance) {
         await client.query(
           `INSERT INTO app.asset_history (company_id, asset_id, event_type, payload, actor_user_id, device_id, occurred_at)
            VALUES ($1, $2, 'issue_reported', $3::jsonb, $4, $5, now())`,
-          [auth.companyId, asset.id, JSON.stringify({ issueCode: code, type: b.type, photos: b.photoFileIds.length }), auth.userId, device.id],
+          [auth.companyId, asset.id, JSON.stringify({ issueCode: code, type: b.type, note: b.note ?? undefined, photos: b.photoFileIds.length }), auth.userId, device.id],
         );
         return { status: 201, body: { id: row.id, code, duplicate: false } };
       });

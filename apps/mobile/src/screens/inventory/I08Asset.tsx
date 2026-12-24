@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
@@ -64,6 +64,7 @@ export function I08Asset() {
   const clock = useClock();
   const [tab, setTab] = useState<TabId>('overview');
   const [selectedHistory, setSelectedHistory] = useState<Detail['history'][number] | null>(null);
+  const [pulling, setPulling] = useState(false);
   const { detail, asOf, state, error, refresh } = useDetail(id);
   const perms = s?.permissions ?? [];
   const readerStatus = useReaderStatus();
@@ -88,9 +89,21 @@ export function I08Asset() {
     return { asset: a, places, category: cat?.name ?? null, sub: sub?.name ?? null, custodian: emp ? { name: emp.full_name ?? '—', code: emp.employee_code } : null, tags, statusLabel: lab('asset_status', a.status), conditionLabel: lab('condition', a.condition), checkedOut: a.status === 'checked_out' };
   }, [id]);
 
-  // Coming back from Move, Check out, Check in or Replace tag: show what they changed
+  // Coming back from Report Issue, Move, Check out, Check in or Replace tag: pull fresh local + live cloud data immediately
   const reloadLocal = local.reload;
-  useFocusEffect(useCallback(() => { void reloadLocal(); }, [reloadLocal]));
+  useFocusEffect(useCallback(() => {
+    void reloadLocal();
+    void refresh();
+  }, [reloadLocal, refresh]));
+
+  const onPullRefresh = useCallback(async () => {
+    setPulling(true);
+    try {
+      await Promise.all([reloadLocal(), refresh()]);
+    } finally {
+      setPulling(false);
+    }
+  }, [reloadLocal, refresh]);
 
   const asset: AssetData | null = local.data?.asset ?? detail?.asset ?? null;
   const fmt = s?.company.dateFormat ?? 'DD MMM YYYY';
@@ -154,7 +167,10 @@ export function I08Asset() {
 
   return (
     <ScreenFrame routeId="I-08" frame="inner" title={asset.name || 'Asset'} sub={[asset.asset_code, [L?.category, L?.sub].filter(Boolean).join(' › ')].filter(Boolean).join(' · ')}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ScrollView
+        contentContainerStyle={{ padding: 16, gap: 12 }}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void onPullRefresh()} tintColor={c.primary} />}
+      >
         <View style={{ flexDirection: 'row', gap: 12, padding: 14, borderRadius: 18, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth }}>
           <View style={{ width: 68, height: 68, borderRadius: 16, backgroundColor: '#E3F1FA', alignItems: 'center', justifyContent: 'center' }}><Icon name="box" size={32} color="#0284C7" /></View>
           <View style={{ flex: 1, gap: 3 }}>

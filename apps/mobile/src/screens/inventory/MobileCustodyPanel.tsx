@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { handheldCall } from '../../api/client';
 import { useDevice } from '../../device/deviceStore';
@@ -98,6 +99,7 @@ export function MobileCustodyPanel({ assetId, assetCode, canManage, onChanged }:
   }, [assetId, online]);
 
   useEffect(() => { void load(); }, [load]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   useEffect(() => {
     if (empQ.trim().length < 2) { setEmps([]); return; }

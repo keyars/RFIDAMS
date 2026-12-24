@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { ApiError, handheldCall } from '../api/client';
 import { openDb } from '../data/db/open';
 import { useDevice } from '../device/deviceStore';
+import { useShell } from '../state/shellStore';
 import { saveSnapshot } from '../sync/engine';
 import { readSnapshot } from './data';
 
 /**
- * A server answer kept for offline: shows the saved copy at once, asks the server for a fresh one, saves it.
- * `asOf` is when the shown copy was taken, so a screen can say "as of 09:14" when it is not live.
+ * A server answer kept for offline: shows the saved copy at once, asks the server for a fresh one
+ * on mount, on screen focus, and whenever internet reconnects, then saves it locally.
  */
 export function useCached<T>(key: string, path: string, enabled = true) {
   const branch = useDevice((s) => s.workingBranch?.id ?? null);
+  const online = useShell((s) => s.online);
   const [data, setData] = useState<T | null>(null);
   const [asOf, setAsOf] = useState<number | null>(null);
   const [live, setLive] = useState(false);
@@ -25,7 +28,7 @@ export function useCached<T>(key: string, path: string, enabled = true) {
     const saved = await readSnapshot<T>(db, key, branch);
     if (saved && alive.current) { setData(saved.json); setAsOf(saved.fetchedAt); }
     const d = useDevice.getState();
-    if (!d.server || !d.deviceId || !d.token) { if (alive.current) setLoading(false); return; }
+    if (!online || !d.server || !d.deviceId || !d.token) { if (alive.current) { setLive(false); setLoading(false); } return; }
     try {
       const sep = path.includes('?') ? '&' : '?';
       const json = await handheldCall<T>('GET', `${path}${sep}branch=${branch}`, { server: d.server, deviceId: d.deviceId, token: d.token });
@@ -34,8 +37,9 @@ export function useCached<T>(key: string, path: string, enabled = true) {
     } catch (e) {
       if (alive.current) { setLive(false); if (!saved) setError(e instanceof ApiError && e.network ? 'You are offline and nothing was saved for this yet.' : e instanceof Error ? e.message : 'Could not load.'); }
     } finally { if (alive.current) setLoading(false); }
-  }, [branch, key, path, enabled]);
+  }, [branch, key, path, enabled, online]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
   return { data, asOf, live, error, loading, refresh };
 }
