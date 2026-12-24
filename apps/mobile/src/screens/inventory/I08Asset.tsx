@@ -65,6 +65,7 @@ export function I08Asset() {
   const [tab, setTab] = useState<TabId>('overview');
   const [selectedHistory, setSelectedHistory] = useState<Detail['history'][number] | null>(null);
   const [pulling, setPulling] = useState(false);
+  const [readinessBusy, setReadinessBusy] = useState(false);
   const { detail, asOf, state, error, refresh } = useDetail(id);
   const perms = s?.permissions ?? [];
   const readerStatus = useReaderStatus();
@@ -104,6 +105,21 @@ export function I08Asset() {
       setPulling(false);
     }
   }, [reloadLocal, refresh]);
+
+  const updateReadiness = useCallback(async (next: 'ready' | 'in_use' | 'needs_sanitization' | 'in_sterilization' | 'quarantined') => {
+    if (!id || readinessBusy) return;
+    const d = useDevice.getState();
+    if (!d.server || !d.deviceId || !d.token) return;
+    setReadinessBusy(true);
+    try {
+      await handheldCall('PATCH', `assets/${id}/readiness`, { server: d.server, deviceId: d.deviceId, token: d.token, body: { sanitizationStatus: next } });
+      await refresh();
+    } catch (e) {
+      Alert.alert('Readiness update failed', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setReadinessBusy(false);
+    }
+  }, [id, readinessBusy, refresh]);
 
   const asset: AssetData | null = local.data?.asset ?? detail?.asset ?? null;
   const fmt = s?.company.dateFormat ?? 'DD MMM YYYY';
@@ -260,6 +276,41 @@ export function I08Asset() {
             );
           })}
         </View>
+
+        {(perms.includes('asset.update') || perms.includes('maintenance.manage') || perms.includes('checkout.manage')) && (
+          <View style={{ gap: 6 }}>
+            <AppText size={11} weight={700} color={c.muted}>READINESS STATUS (1-TAP)</AppText>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {([
+                { id: 'ready', label: 'Ready', bg: '#DCFCE7', fg: '#166534' },
+                { id: 'in_use', label: 'In Use', bg: '#DBEAFE', fg: '#1E40AF' },
+                { id: 'needs_sanitization', label: 'Needs Clean/Check', bg: '#FEF3C7', fg: '#92400E' },
+                { id: 'in_sterilization', label: 'In Service', bg: '#E0E7FF', fg: '#3730A3' },
+                { id: 'quarantined', label: 'Quarantined', bg: '#FEE2E2', fg: '#991B1B' },
+              ] as const).map((opt) => {
+                const active = (asset.sanitization_status ?? 'ready') === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    disabled={readinessBusy || active}
+                    onPress={() => void updateReadiness(opt.id)}
+                    style={{
+                      paddingHorizontal: 11,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      backgroundColor: active ? opt.bg : c.card,
+                      borderWidth: active ? 1.5 : 1,
+                      borderColor: active ? opt.fg : c.cardBorder,
+                      opacity: readinessBusy ? 0.6 : 1,
+                    }}
+                  >
+                    <AppText size={12} weight={active ? 800 : 600} color={active ? opt.fg : c.textSecondary}>{opt.label}</AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: c.cardBorder }}>
           {TABS.filter((t) => (t.id === 'audits' ? perms.includes('audit.execute_handheld') || perms.includes('audit.read') : true)).map((t) => (

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { withTenantContext } from '../db.js';
 import { AuditHttpError } from '../lib/audit-engine.js';
 import { checkIn, checkOut, clearanceItems, findEmployee, getAssetCustodyAndUsage, logAssetUsage, updateAssetTrackingMode, webCheckOut, webReturnCheckout } from '../lib/checkouts.js';
-import { assertNoAuditFreeze, assertNotLocked, logOps, moveAsset, requireLookup } from '../lib/operations-engine.js';
+import { assertNoAuditFreeze, assertNotLocked, history as writeAssetHistory, logOps, moveAsset, requireLookup } from '../lib/operations-engine.js';
 import { actorOf, idParam, parse, tenant } from '../lib/operations-http.js';
 import { elevated, recordSightings } from '../lib/missing-engine.js';
 import { onceOp } from '../lib/tagging.js';
@@ -399,6 +399,29 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     return withTenantContext(tenant(auth), async (client) => {
       await requireDevice(client, auth, request);
       return updateAssetTrackingMode(client, actorOf(auth, request.ip), assetId, body.trackingMode);
+    });
+  });
+
+  app.patch('/api/handheld/assets/:assetId/readiness', { preHandler: custody }, async (request) => {
+    const auth = request.auth!;
+    const assetId = idParam(request.params, 'assetId');
+    const body = parse(z.object({
+      sanitizationStatus: z.enum(['ready', 'in_use', 'needs_sanitization', 'in_sterilization', 'quarantined']),
+    }), request.body);
+    return withTenantContext(tenant(auth), async (client) => {
+      await requireDevice(client, auth, request);
+      const r = (
+        await client.query<{ id: string; sanitization_status: string }>(
+          `UPDATE app.assets SET sanitization_status = $2, updated_by = $3 WHERE id = $1 RETURNING id, sanitization_status`,
+          [assetId, body.sanitizationStatus, auth.userId],
+        )
+      ).rows[0];
+      if (!r) throw new AuditHttpError(404, 'Asset not found.');
+      await writeAssetHistory(client, actorOf(auth, request.ip), [assetId], 'updated', {
+        source: 'mobile_readiness_changed',
+        sanitizationStatus: body.sanitizationStatus,
+      });
+      return { id: r.id, sanitizationStatus: r.sanitization_status };
     });
   });
 

@@ -397,6 +397,26 @@ export function AssetComplianceTab({
     }
   }
 
+  async function setReadiness(next: typeof sanitStatus) {
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/assets/${assetId}/readiness`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sanitizationStatus: next }),
+      });
+      if (!res.ok) {
+        const b = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(b.error || 'Failed to update readiness.');
+      }
+      setNotice(`${term.readinessLabel} set to ${term.readinessLabels[next]}.`);
+      await load();
+      onChanged?.();
+    } catch (err) {
+      if (!(err instanceof SessionExpiredError)) setError((err as Error).message);
+    }
+  }
+
   async function handlePdf() {
     setPdfBusy(true);
     setError(null);
@@ -527,6 +547,34 @@ export function AssetComplianceTab({
             <div style={{ fontWeight: 600, marginTop: 4 }}>{data.counts.maintenanceLogs} maint · {data.counts.issuesOpen} open / {data.counts.issuesTotal} issues</div>
           </div>
         </div>
+        {canManage && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingTop: 10, borderTop: '1px solid var(--c-row-divider)' }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text-muted)', marginRight: 4 }}>1-Tap {term.readinessLabel}:</span>
+            {(['ready', 'in_use', 'needs_sanitization', 'in_sterilization', 'quarantined'] as const).map((st) => {
+              const active = a.sanitizationStatus === st;
+              const col = sanitColors[st] ?? sanitColors.ready;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => void setReadiness(st)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 999,
+                    border: active ? `1.5px solid ${col.fg}` : '1px solid var(--c-border)',
+                    background: active ? col.bg : 'var(--c-card)',
+                    color: active ? col.fg : 'var(--c-text-2)',
+                    fontSize: 12,
+                    fontWeight: active ? 700 : 500,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {term.readinessLabels[st]}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Coverage Contracts Ledger */}
