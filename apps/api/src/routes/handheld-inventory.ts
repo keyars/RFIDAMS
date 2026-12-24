@@ -197,6 +197,36 @@ export async function registerHandheldInventoryRoutes(app: FastifyInstance) {
     }
   });
 
+  // ---- Online Location Assets fallback (view location assets online before downloading offline) ---------------------
+  app.get('/api/handheld/inventory/locations/:id/assets', { preHandler: read }, async (request, reply) => {
+    try {
+      const id = UUID.parse((request.params as { id?: string }).id);
+      return await withCtx(request, async ({ client, branchId }) => {
+        const loc = (await client.query<{ path: string }>(`SELECT path::text AS path FROM app.locations WHERE id = $1 AND branch_id = $2`, [id, branchId])).rows[0];
+        if (!loc) return { serverTime: new Date().toISOString(), rows: [] };
+        const rows = (
+          await client.query(
+            `SELECT a.id, a.asset_code, a.name, a.status::text AS status, a.tag_state::text AS tag_state, a.current_epc,
+                    a.last_audited_at, a.last_seen_at, a.missing_since, a.location_id, a.last_seen_location_id,
+                    l.name AS location_name, e.full_name AS custodian_name, c.name AS category_name
+               FROM app.assets a
+               JOIN app.locations l ON l.id = a.location_id
+               LEFT JOIN app.employees e ON e.id = a.custodian_employee_id
+               LEFT JOIN app.categories c ON c.id = a.category_id
+              WHERE a.branch_id = $1 AND a.is_active AND a.status <> 'disposed'
+                AND (a.location_id = $2 OR l.path <@ $3::ltree)
+              ORDER BY a.last_seen_at DESC NULLS LAST, a.asset_code ASC
+              LIMIT 50`,
+            [branchId, id, loc.path],
+          )
+        ).rows;
+        return { serverTime: new Date().toISOString(), rows };
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
   // ---- I-08 what the handheld does not keep: history, audits, files, custody, tags ----------------------------------
   app.get('/api/handheld/assets/:id/detail', { preHandler: read }, async (request, reply) => {
     try {

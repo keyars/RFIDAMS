@@ -42,7 +42,7 @@ export async function buildWhere(db: Db, scope: Scope, f: Filters, clock: Clock)
   switch (scope.kind) {
     case 'location': {
       const path = await locationPath(db, scope.id);
-      if (path) { w.push(`(a.location_path = ? OR a.location_path LIKE ? ESCAPE '\\')`); p.push(path, `${escapeLike(path)}.%`); } else { w.push('a.location_id = ?'); p.push(scope.id); }
+      if (path) { w.push(`(a.location_id = ? OR a.location_path = ? OR a.location_path LIKE ? ESCAPE '\\')`); p.push(scope.id, path, `${escapeLike(path)}.%`); } else { w.push('a.location_id = ?'); p.push(scope.id); }
       break;
     }
     case 'category': w.push('a.category_id = ?'); p.push(scope.id); break;

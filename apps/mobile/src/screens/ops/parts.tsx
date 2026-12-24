@@ -9,6 +9,8 @@ import { openDb } from '../../data/db/open';
 import { findAssets, readEmployees, type Employee } from '../../ops/store';
 import type { AssetLite, Verdict } from '../../ops/rules';
 import { hasInk, type Stroke } from '../../ops/signature';
+import { reader } from '../../reader';
+import { useReaderStatus } from '../../reader/useReaderStatus';
 
 /** The numbered title of a step; the number becomes a green tick when the step is done. */
 export function Step({ n, done, color, children }: { n: number; done: boolean; color: string; children: string }) {
@@ -371,11 +373,32 @@ export function ActionButton({ label, color, disabled, busy, onPress }: { label:
   );
 }
 
-/** The big yellow scan button. Without a scanner it explains instead of pretending. */
+/** The RFID scan button: completely inactive/disabled when no scanner is connected, fully active when connected. */
 export function ScanButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const status = useReaderStatus();
+  const ready = reader.integrated && status.connected;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={{ minHeight: 56, borderRadius: 16, backgroundColor: '#FACC15', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-      <Icon name="reader" size={20} color="#0B1B3F" /><AppText head weight={800} size={17} color="#0B1B3F">{label}</AppText>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !ready }}
+      disabled={!ready}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 56,
+        borderRadius: 16,
+        backgroundColor: ready ? '#FACC15' : '#E2E8F0',
+        opacity: ready ? (pressed ? 0.8 : 1) : 0.55,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        paddingHorizontal: 14,
+      })}
+    >
+      <Icon name="reader" size={20} color={ready ? '#0B1B3F' : '#64748B'} />
+      <AppText head weight={800} size={16} color={ready ? '#0B1B3F' : '#64748B'}>
+        {ready ? label : `${label} (Scanner off)`}
+      </AppText>
     </Pressable>
   );
 }

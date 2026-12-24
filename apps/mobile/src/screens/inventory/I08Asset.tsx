@@ -6,7 +6,8 @@ import { AppText } from '../../ui/AppText';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { Icon, type IconName } from '../../ui/Icon';
-import { requireScanner } from '../../reader';
+import { reader, requireScanner } from '../../reader';
+import { useReaderStatus } from '../../reader/useReaderStatus';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ApiError, handheldCall, handheldFile } from '../../api/client';
 import { openDb } from '../../data/db/open';
@@ -65,6 +66,8 @@ export function I08Asset() {
   const [selectedHistory, setSelectedHistory] = useState<Detail['history'][number] | null>(null);
   const { detail, asOf, state, error, refresh } = useDetail(id);
   const perms = s?.permissions ?? [];
+  const readerStatus = useReaderStatus();
+  const scannerOn = reader.integrated && readerStatus.connected;
 
   const local = useLocal(async (db) => {
     if (!id) return null;
@@ -114,9 +117,9 @@ export function I08Asset() {
   const checkedOut = (L?.checkedOut ?? asset.status === 'checked_out');
   const hasTag = !!asset.current_epc;
   const needs = (perm: string, label: string) => (perms.includes(perm) ? null : `You do not have permission to ${label}.`);
-  const actions: Array<{ id: string; label: string; icon: IconName; bg: string; fg: string; why: string | null; go: () => void }> = [
-    { id: 'locate', label: 'Locate', icon: 'pin', bg: '#E3F4F1', fg: '#0F766E', why: hasTag ? null : 'This asset has no tag to look for.', go: () => { if (requireScanner()) nav.navigate('SC-08', { assetId: asset.id }); } },
-    { id: 'replace', label: 'Replace tag', icon: 'tag', bg: '#EFE7FB', fg: '#6D28D9', why: needs('tag.bind_handheld', 'replace a tag') ?? (hasTag ? null : 'This asset has no tag to replace.'), go: () => { if (requireScanner()) nav.navigate('TA-06', { assetId: asset.id }); } },
+  const actions: Array<{ id: string; label: string; icon: IconName; bg: string; fg: string; why: string | null; needsScanner?: boolean; go: () => void }> = [
+    { id: 'locate', label: 'Locate', icon: 'pin', bg: '#E3F4F1', fg: '#0F766E', needsScanner: true, why: !scannerOn ? 'Scanner not connected.' : (hasTag ? null : 'This asset has no tag to look for.'), go: () => { if (requireScanner()) nav.navigate('SC-08', { assetId: asset.id }); } },
+    { id: 'replace', label: 'Replace tag', icon: 'tag', bg: '#EFE7FB', fg: '#6D28D9', needsScanner: true, why: !scannerOn ? 'Scanner not connected.' : (needs('tag.bind_handheld', 'replace a tag') ?? (hasTag ? null : 'This asset has no tag to replace.')), go: () => { if (requireScanner()) nav.navigate('TA-06', { assetId: asset.id }); } },
     { id: 'move', label: 'Move', icon: 'swap', bg: '#FDEBDD', fg: '#B45309', why: needs('transfer.scan_handheld', 'move assets'), go: () => nav.navigate('MV-01', { assetId: asset.id }) },
     { id: 'checkout', label: checkedOut ? 'Check in' : 'Check out', icon: 'checkSquare', bg: '#FBF1D8', fg: '#8A6100', why: needs('checkout.manage', 'check assets out or in'), go: () => nav.navigate(checkedOut ? 'CO-02' : 'CO-01', { assetId: asset.id }) },
     { id: 'issue', label: 'Report issue', icon: 'warn', bg: '#FDEEEE', fg: '#A61B1B', why: needs('asset.read', 'report an issue'), go: () => nav.navigate('I-09', { id: asset.id }) },
@@ -162,11 +165,28 @@ export function I08Asset() {
         </View>
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {actions.map((a) => (
-            <Pressable key={a.id} accessibilityRole="button" accessibilityState={{ disabled: !!a.why }} accessibilityLabel={a.why ? `${a.label}. ${a.why}` : a.label} onPress={() => (a.why ? Alert.alert(a.label, a.why) : a.go())} style={{ flex: 1, minHeight: 78, borderRadius: 16, backgroundColor: a.bg, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 2, opacity: a.why ? 0.45 : 1 }}>
-              <Icon name={a.icon} size={22} color={a.fg} /><AppText size={12} weight={800} color={a.fg} style={{ textAlign: 'center' }} numberOfLines={2}>{a.label}</AppText>
-            </Pressable>
-          ))}
+          {actions.map((a) => {
+            const inactive = !!a.why || (a.needsScanner && !scannerOn);
+            return (
+              <Pressable
+                key={a.id}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: inactive }}
+                accessibilityLabel={a.why ? `${a.label}. ${a.why}` : a.label}
+                disabled={inactive}
+                onPress={() => a.go()}
+                style={({ pressed }) => ({
+                  flex: 1, minHeight: 78, borderRadius: 16, backgroundColor: inactive ? '#EEF2F6' : a.bg,
+                  alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 2,
+                  opacity: inactive ? 0.45 : (pressed ? 0.8 : 1),
+                  transform: [{ scale: !inactive && pressed ? 0.96 : 1 }],
+                })}
+              >
+                <Icon name={a.icon} size={22} color={inactive ? '#64748B' : a.fg} />
+                <AppText size={12} weight={800} color={inactive ? '#64748B' : a.fg} style={{ textAlign: 'center' }} numberOfLines={2}>{a.label}</AppText>
+              </Pressable>
+            );
+          })}
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: c.cardBorder }}>

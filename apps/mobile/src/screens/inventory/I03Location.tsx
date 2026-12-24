@@ -1,18 +1,21 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { ScreenFrame } from '../../shell/ScreenFrame';
 import { AppText } from '../../ui/AppText';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
-import { requireScanner } from '../../reader';
+import { reader, requireScanner } from '../../reader';
+import { useReaderStatus } from '../../reader/useReaderStatus';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useSync, serverNow } from '../../sync/syncStore';
+import { useShell } from '../../state/shellStore';
 import { dateInZone, formatDate, relativeDate, timeInZone } from '../../dashboard/dates';
 import { int, pct } from '../../dashboard/format';
 import { useCached } from '../../dashboard/useCached';
 import { useClock, useLocal } from '../../inventory/hooks';
-import { NO_FILTERS, countAssets, pageAssets } from '../../inventory/queries';
+import { setLocationOffline, useOfflineBusy } from '../../inventory/offline';
+import { NO_FILTERS, countAssets, pageAssets, type ListRow } from '../../inventory/queries';
 import { ancestors, buildTree, findNode, readLocations, type ServerStat } from '../../inventory/tree';
 import { AssetRowView, Tabs, Tile } from './parts';
 import { coverageText } from './I02Locations';
@@ -26,6 +29,12 @@ export function I03Location() {
   const nav = useNavigation<any>();
   const { id } = (useRoute().params ?? {}) as { id?: string };
   const s = useSync((x) => x.settings);
+  const online = useShell((x) => x.online);
+  const perms = s?.permissions ?? [];
+  const canAudit = perms.includes('audit.execute_handheld') || perms.includes('audit.read');
+  const readerStatus = useReaderStatus();
+  const scannerOn = reader.integrated && readerStatus.connected;
+  const offlineBusy = useOfflineBusy((x) => (id ? !!x.busy[id] : false));
   const clock = useClock();
   const [tab, setTab] = useState<TabId>('assets');
   const locs = useLocal(readLocations, []);
@@ -34,6 +43,7 @@ export function I03Location() {
   const node = id ? findNode(tree, id) : null;
   const trail = id ? ancestors(tree, id) : [];
   const audits = useCached<{ rows: Audit[] }>(`location-audits:${id}`, `inventory/locations/${id}/audits`, !!id && tab === 'audits');
+  const remoteAssets = useCached<{ rows: ListRow[] }>(`location-assets:${id}`, `inventory/locations/${id}/assets`, !!id && online && tab === 'assets');
 
   const local = useLocal(async (db) => {
     if (!id || !clock) return null;
@@ -93,8 +103,8 @@ export function I03Location() {
           <Tile value={d?.task ? pct(d.task.progress) : '—'} label="today’s audit" color="#126B34" />
           <Tile value={int(d?.missing ?? 0)} label="missing" color={d && d.missing > 0 ? '#A61B1B' : undefined} />
         </View>
-        {d?.task ? <Button label={d.task.status === 'in_progress' ? `Continue audit here · ${pct(d.task.progress)}` : 'Start audit here'} color="#16A34A" onPress={() => { if (requireScanner()) nav.navigate('SC-01', { taskId: d.task!.id }); }} /> : null}
-        {d && d.untagged > 0 ? (
+        {canAudit && d?.task ? <Button label={d.task.status === 'in_progress' ? `Continue audit here · ${pct(d.task.progress)}` : 'Start audit here'} color="#16A34A" disabled={!scannerOn} onPress={() => { if (requireScanner()) nav.navigate('SC-01', { taskId: d.task!.id }); }} /> : null}
+        {d && d.untagged > 0 && scannerOn ? (
           <Button
             label={`Tag the untagged (${int(d.untagged)})`}
             color="#7C3AED"
@@ -107,17 +117,61 @@ export function I03Location() {
           />
         ) : null}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}><Button label={`Find missing${d?.missing ? ` (${d.missing})` : ''}`} kind="dangerSoft" tall={false} disabled={!d?.missing} onPress={() => { if (requireScanner()) nav.navigate('SC-08', { locationId: id }); }} /></View>
-          <View style={{ flex: 1 }}><Button label="Scan location tag" kind="tealSoft" tall={false} onPress={() => { if (requireScanner()) nav.navigate('SC-02', { locationId: id }); }} /></View>
+          <View style={{ flex: 1 }}><Button label={`Find missing${d?.missing ? ` (${d.missing})` : ''}`} kind="dangerSoft" tall={false} disabled={!scannerOn || !d?.missing} onPress={() => { if (requireScanner()) nav.navigate('SC-08', { locationId: id }); }} /></View>
+          <View style={{ flex: 1 }}><Button label="Scan location tag" kind="tealSoft" tall={false} disabled={!scannerOn} onPress={() => { if (requireScanner()) nav.navigate('SC-02', { locationId: id }); }} /></View>
         </View>
-        <Tabs<TabId> tabs={[{ id: 'assets', label: 'Assets' }, { id: 'inside', label: 'Inside' }, { id: 'audits', label: 'Audits' }, { id: 'info', label: 'Info' }]} value={tab} onChange={setTab} />
+        <Tabs<TabId> tabs={[{ id: 'assets', label: 'Assets' }, { id: 'inside', label: 'Inside' }, ...(canAudit ? [{ id: 'audits' as const, label: 'Audits' }] : []), { id: 'info', label: 'Info' }]} value={tab} onChange={setTab} />
 
         {tab === 'assets' ? (
-          <View>
+          <View style={{ gap: 8 }}>
             {local.error ? <EmptyState title="Could not read the assets" hint={local.error} /> : null}
-            {!local.error && d && d.rows.length === 0 ? <EmptyState title={total > 0 ? 'Not downloaded yet' : 'No assets here'} hint={total > 0 ? 'Download this location to see its assets offline.' : undefined} /> : null}
-            {ctx && d?.rows.map((r) => <AssetRowView key={r.id} row={r} ctx={ctx} onPress={() => nav.navigate('I-08', { id: r.id })} />)}
-            {total > 0 ? <Pressable accessibilityRole="button" onPress={() => nav.navigate('I-05', { scope: { kind: 'location', id }, title: node?.name ?? 'Assets', subtitle: trail.map((t) => t.name).concat(node?.name ?? '').join(' › ') })} style={{ alignItems: 'center', padding: 12 }}><AppText size={16} weight={700} color={c.primary}>See all {int(total)} assets</AppText></Pressable> : null}
+            {(() => {
+              const localRows = d?.rows ?? [];
+              const liveRows = localRows.length === 0 ? (remoteAssets.data?.rows ?? []) : [];
+              const usingOnline = localRows.length === 0 && liveRows.length > 0;
+              const downloadHere = async () => {
+                if (!id || offlineBusy) return;
+                const r = await setLocationOffline(id, 'add');
+                if (!r.ok) Alert.alert('Could not download location', r.error);
+                else { void stats.refresh(); void local.reload(); }
+              };
+              if (!local.error && d && localRows.length === 0 && liveRows.length === 0) {
+                if (remoteAssets.loading && online && total > 0) {
+                  return <View style={{ padding: 24, alignItems: 'center' }}><ActivityIndicator color={c.primary} /><AppText size={13} color={c.muted} style={{ marginTop: 8 }}>Loading assets online…</AppText></View>;
+                }
+                return (
+                  <View style={{ gap: 10 }}>
+                    <EmptyState
+                      title={total > 0 ? 'Not downloaded yet' : 'No assets here'}
+                      hint={total > 0 ? (online ? 'Tap Download below to save this location on your device.' : 'Connect to the internet to view online or download this location.') : undefined}
+                    />
+                    {total > 0 && online ? (
+                      <Button label={offlineBusy ? 'Downloading…' : `Download ${int(total)} assets for offline`} busy={offlineBusy} tall={false} onPress={() => void downloadHere()} />
+                    ) : null}
+                  </View>
+                );
+              }
+              return (
+                <>
+                  {usingOnline ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12, borderRadius: 12, backgroundColor: c.primaryTint }}>
+                      <AppText size={13} weight={700} color={c.primary} style={{ flex: 1 }}>Showing online assets · not saved offline yet</AppText>
+                      <Pressable accessibilityRole="button" disabled={offlineBusy} onPress={() => void downloadHere()} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: c.primary }}>
+                        <AppText size={12} weight={800} color="#FFFFFF">{offlineBusy ? 'Saving…' : 'Download'}</AppText>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  {ctx && (usingOnline ? liveRows : localRows).map((r) => (
+                    <AssetRowView key={r.id} row={r} ctx={ctx} onPress={() => nav.navigate('I-08', { id: r.id, remote: usingOnline })} />
+                  ))}
+                  {localRows.length > 0 && total > 0 ? (
+                    <Pressable accessibilityRole="button" onPress={() => nav.navigate('I-05', { scope: { kind: 'location', id }, title: node?.name ?? 'Assets', subtitle: trail.map((t) => t.name).concat(node?.name ?? '').join(' › ') })} style={{ alignItems: 'center', padding: 12 }}>
+                      <AppText size={16} weight={700} color={c.primary}>See all {int(total)} assets</AppText>
+                    </Pressable>
+                  ) : null}
+                </>
+              );
+            })()}
           </View>
         ) : null}
 
