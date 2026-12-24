@@ -11,7 +11,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { handheldFile } from '../../api/client';
 import { useDevice } from '../../device/deviceStore';
 import { useShell } from '../../state/shellStore';
-import { requireScanner } from '../../reader';
+import { reader, requireScanner } from '../../reader';
 import { dateInZone, formatDate, timeInZone } from '../../dashboard/dates';
 import { int } from '../../dashboard/format';
 import { useLocal } from '../../inventory/hooks';
@@ -82,6 +82,12 @@ export function T02Task() {
 
   const go = () => {
     if (!action || 'blocked' in action || going.current) return;
+    if (!reader.integrated && t.kind === 'audit') {
+      going.current = true;
+      nav.navigate('MA-01', { locationId: t.locationId ?? undefined, locationName: t.place ?? undefined });
+      setTimeout(() => { going.current = false; }, 800);
+      return;
+    }
     if (action.scanner && !requireScanner()) return;
     going.current = true;
     nav.navigate(action.route, action.params);

@@ -28,7 +28,7 @@ export function BottomNav({ activeId, scannerReady, onPick, onQrScan }: Props) {
         const on = activeId === t.id;
         const scan = t.id === 'SC-01';
         const isCameraQr = scan && !reader.integrated;
-        const disabledTab = t.id === 'T-01' && !canAudit;
+        const disabledTab = false;
         const label = isCameraQr ? 'QR Scan' : t.label;
         const scanActive = isCameraQr || scannerReady;
         const bg = disabledTab ? 'transparent' : scan ? (scanActive ? c.primary : '#B5BFD0') : on ? c.primaryTint : 'transparent';

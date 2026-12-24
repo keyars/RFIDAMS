@@ -48,6 +48,7 @@ export const routes: RouteDef[] = [
 
   r('T-01', 'Tasks', 'M6 Tasks', 'T01-Tasks', 'tab', 'Calendar toggle: T01-Tasks-Calendar'),
   r('T-02', 'Task', 'M6 Tasks', 'T02-TaskDetail'),
+  r('MA-01', 'Manual & QR Audit', 'M6 Tasks', 'MA01-ManualAudit'),
   r('A-01', 'Start audit', 'M6 Audit', 'SC01-Scan', 'inner', 'Opens SC-01 / SC-02 with the task location'),
   r('A-02', 'Audit', 'M6 Audit', 'SC03-AuditScan-Live', 'inner', 'Opens SC-03 Live'),
   r('A-03', 'Audit item', 'M6 Audit', 'A03-AuditItem'),

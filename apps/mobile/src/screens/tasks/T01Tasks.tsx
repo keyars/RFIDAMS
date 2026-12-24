@@ -10,6 +10,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { openDb } from '../../data/db/open';
 import { useDevice } from '../../device/deviceStore';
 import { useShell } from '../../state/shellStore';
+import { reader } from '../../reader';
 import { useSync } from '../../sync/syncStore';
 import { syncBranch } from '../../sync/engine';
 import { ago, formatDate } from '../../dashboard/dates';
@@ -76,6 +77,31 @@ export function T01Tasks() {
 
   const header = (
     <View style={{ gap: 12, paddingBottom: 4 }}>
+      {!reader.integrated ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => nav.navigate('MA-01')}
+          style={({ pressed }) => ({
+            padding: 16,
+            borderRadius: 18,
+            backgroundColor: '#0F766E',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            opacity: pressed ? 0.85 : 1,
+            transform: [{ scale: pressed ? 0.98 : 1 }],
+          })}
+        >
+          <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="checkSquare" size={24} color="#FFFFFF" />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText head weight={800} size={17} color="#FFFFFF">Manual &amp; QR Checklist Audit</AppText>
+            <AppText size={13} color="#CCFBF1">Tick assets manually or verify with Camera QR / Barcode</AppText>
+          </View>
+          <Icon name="chevronRight" size={18} color="#FFFFFF" />
+        </Pressable>
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <Segmented items={[{ id: 'list', label: 'List', icon: 'list' }, { id: 'calendar', label: 'Calendar', icon: 'calendar' }]} value={p.mode} onChange={(m) => change({ mode: m })} />
         <Pressable accessibilityRole="button" accessibilityLabel={`My audits${rejected.data ? `, ${rejected.data} sent back` : ''}`} onPress={() => nav.navigate('A-07')}

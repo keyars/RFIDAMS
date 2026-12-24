@@ -401,4 +401,124 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
       return updateAssetTrackingMode(client, actorOf(auth, request.ip), assetId, body.trackingMode);
     });
   });
+
+  // ---- Non-Scanner Manual & Camera-QR Checklist Audit ----
+  app.get('/api/handheld/checklist', { preHandler: readOps }, async (request) => {
+    const auth = request.auth!;
+    const q = parse(z.object({
+      locationId: z.string().uuid().optional(),
+      q: z.string().trim().max(80).optional(),
+      limit: z.coerce.number().int().min(1).max(200).optional().default(100),
+    }), request.query);
+    return withTenantContext(tenant(auth), async (client) => {
+      const device = await requireDevice(client, auth, request);
+      const branchId = pickBranch(auth, device.branch_id, request.query);
+      const params: unknown[] = [branchId];
+      const where = [`a.branch_id = $1`, `a.is_active = true`, `a.status <> 'disposed'`];
+      if (q.locationId) {
+        const loc = (await client.query<{ path: string }>(`SELECT path::text AS path FROM app.locations WHERE id = $1 AND branch_id = $2`, [q.locationId, branchId])).rows[0];
+        if (loc) {
+          where.push(`(a.location_id = $${params.push(q.locationId)} OR l.path <@ $${params.push(loc.path)}::ltree)`);
+        } else {
+          where.push(`a.location_id = $${params.push(q.locationId)}`);
+        }
+      }
+      if (q.q) {
+        const p = `$${params.push(`%${q.q.replace(/[\\%_]/g, '\\$&')}%`)}`;
+        where.push(`(a.asset_code ILIKE ${p} OR a.name ILIKE ${p} OR a.barcode_value ILIKE ${p} OR a.qr_value ILIKE ${p})`);
+      }
+      const rows = (
+        await client.query<{
+          id: string; asset_code: string; name: string; status: string; tracking_mode: string;
+          barcode_value: string | null; qr_value: string | null; location_name: string;
+          custodian_name: string | null; last_verified_at: Date | null; last_outcome: string | null; last_source: string | null;
+        }>(
+          `SELECT a.id, a.asset_code, a.name, a.status::text AS status, a.tracking_mode,
+                  a.barcode_value, a.qr_value, l.name AS location_name, e.full_name AS custodian_name,
+                  v.verified_at AS last_verified_at, v.outcome AS last_outcome, v.source AS last_source
+             FROM app.assets a
+             JOIN app.locations l ON l.id = a.location_id
+             LEFT JOIN app.employees e ON e.id = a.custodian_employee_id
+             LEFT JOIN LATERAL (
+               SELECT tv.verified_at, tv.outcome, tv.source
+                 FROM app.tagless_verifications tv
+                WHERE tv.asset_id = a.id
+                ORDER BY tv.verified_at DESC
+                LIMIT 1
+             ) v ON true
+            WHERE ${where.join(' AND ')}
+            ORDER BY v.verified_at ASC NULLS FIRST, a.asset_code ASC
+            LIMIT $${params.push(q.limit)}`,
+          params,
+        )
+      ).rows;
+      return {
+        rows: rows.map((r) => ({
+          id: r.id,
+          assetCode: r.asset_code,
+          name: r.name,
+          status: r.status,
+          trackingMode: r.tracking_mode,
+          barcodeValue: r.barcode_value,
+          qrValue: r.qr_value,
+          locationName: r.location_name,
+          custodianName: r.custodian_name,
+          lastVerifiedAt: r.last_verified_at,
+          lastOutcome: r.last_outcome,
+          lastSource: r.last_source,
+        })),
+      };
+    });
+  });
+
+  app.post('/api/handheld/checklist/verify', { preHandler: readOps }, async (request) => {
+    const auth = request.auth!;
+    const body = parse(z.object({
+      items: z.array(z.object({
+        assetId: z.string().uuid(),
+        outcome: z.enum(['present', 'in_use', 'missing', 'damaged']),
+        source: z.enum(['checklist', 'qr_scan']).optional().default('checklist'),
+        note: z.string().trim().max(500).optional(),
+      })).min(1).max(100),
+    }), request.body);
+    return withTenantContext(tenant(auth), async (client) => {
+      const device = await requireDevice(client, auth, request);
+      const actor = actorOf(auth, request.ip);
+      const ids = body.items.map((i) => i.assetId);
+      const assets = (
+        await client.query<{ id: string; asset_code: string; branch_id: string; location_id: string }>(
+          `SELECT id, asset_code, branch_id, location_id FROM app.assets WHERE id = ANY($1::uuid[]) AND is_active = true`,
+          [ids],
+        )
+      ).rows;
+      const byId = new Map(assets.map((a) => [a.id, a]));
+      const now = new Date();
+      let verified = 0;
+      for (const item of body.items) {
+        const a = byId.get(item.assetId);
+        if (!a) continue;
+        await client.query(
+          `INSERT INTO app.tagless_verifications (company_id, branch_id, location_id, asset_id, verified_by, source, outcome, note, verified_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [auth.companyId, a.branch_id, a.location_id, a.id, auth.userId, item.source, item.outcome, item.note ?? null, now],
+        );
+        if (item.outcome !== 'missing') {
+          await client.query(`UPDATE app.assets SET last_seen_at = $2, updated_by = $3 WHERE id = $1`, [a.id, now, auth.userId]);
+        }
+        await client.query(
+          `INSERT INTO app.asset_history (company_id, asset_id, event_type, payload, actor_user_id, device_id, occurred_at)
+           VALUES ($1, $2, 'verified', $3::jsonb, $4, $5, $6)`,
+          [auth.companyId, a.id, JSON.stringify({ method: item.source === 'qr_scan' ? 'Camera QR Verify' : 'Manual Checklist', outcome: item.outcome, note: item.note ?? undefined }), auth.userId, device.id, now],
+        );
+        verified += 1;
+      }
+      if (verified > 0) {
+        await logOps(client, actor, 'hybrid.mobile_checklist_verified',
+          `Verified ${verified} asset(s) via Mobile Manual/QR Audit`,
+          { type: 'branch', id: assets[0]?.branch_id ?? device.branch_id, branchId: assets[0]?.branch_id ?? device.branch_id, deviceId: device.id },
+        );
+      }
+      return { ok: true, verified };
+    });
+  });
 }
