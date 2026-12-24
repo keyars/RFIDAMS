@@ -8,6 +8,8 @@ export interface AuthSessionContext {
   sessionId: string;
   companyId: string;
   companyName: string;
+  industryType: string;
+  industryConfig: Record<string, unknown>;
   userId: string;
   fullName: string;
   email: string;
@@ -82,6 +84,8 @@ export async function loadUserContext(companyId: string, userId: string, session
         id: string;
         company_id: string;
         company_name: string;
+        industry_type: string | null;
+        industry_config: Record<string, unknown> | null;
         full_name: string;
         email: string;
         role_id: string;
@@ -89,7 +93,8 @@ export async function loadUserContext(companyId: string, userId: string, session
         data_scope: 'all_branches' | 'own_branches' | 'own_locations';
         status: string;
       }>(
-        `SELECT u.id, u.company_id, c.name AS company_name, u.full_name, u.email,
+        `SELECT u.id, u.company_id, c.name AS company_name, c.industry_type, c.industry_config,
+                u.full_name, u.email,
                 u.role_id, r.name AS role_name, r.data_scope, u.status
            FROM app.users u
            JOIN app.companies c ON c.id = u.company_id
@@ -133,6 +138,8 @@ export async function loadUserContext(companyId: string, userId: string, session
         sessionId,
         companyId: u.company_id,
         companyName: u.company_name,
+        industryType: u.industry_type ?? 'general',
+        industryConfig: u.industry_config ?? {},
         userId: u.id,
         fullName: u.full_name,
         email: u.email,

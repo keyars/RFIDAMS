@@ -184,6 +184,40 @@ async function issueSessionAndCookies(
 }
 
 export async function registerAuthRoutes(app: FastifyInstance) {
+  // ---- 0. GET /api/auth/demo-orgs (Public list of multi-industry organizations for Login selector) ----
+  app.get('/api/auth/demo-orgs', async (_request, reply) => {
+    const rows = await withAppApi(async (client) => {
+      const res = await client.query<{
+        id: string;
+        code: string;
+        name: string;
+        industry_type: string;
+        industry_config: Record<string, unknown> | null;
+        admin_email: string;
+        asset_count: number;
+      }>(`SELECT * FROM app.public_list_demo_orgs()`);
+      return res.rows;
+    });
+
+    return reply.send({
+      organizations: rows.map((r) => {
+        const cfg = r.industry_config ?? {};
+        return {
+          id: r.id,
+          code: r.code,
+          name: r.name,
+          industryType: r.industry_type,
+          industryLabel: String(cfg.industryLabel ?? r.industry_type),
+          shortLabel: String(cfg.shortLabel ?? cfg.industryLabel ?? r.industry_type),
+          colour: String(cfg.colour ?? '#006A71'),
+          tagline: String(cfg.tagline ?? ''),
+          adminEmail: r.admin_email,
+          assetCount: Number(r.asset_count ?? 0),
+        };
+      }),
+    });
+  });
+
   // ---- 1. POST /api/auth/login (Step 1: email + Argon2id password) ----
   app.post('/api/auth/login', async (request, reply) => {
     const parsed = loginSchema.safeParse(request.body);

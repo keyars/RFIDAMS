@@ -8,6 +8,19 @@ import { CodeInput } from '../../components/auth/TwoFactorParts';
 
 type LoginStep = 'login' | '2fa' | 'forgot';
 
+interface DemoOrg {
+  id: string;
+  code: string;
+  name: string;
+  industryType: string;
+  industryLabel: string;
+  shortLabel: string;
+  colour: string;
+  tagline: string;
+  adminEmail: string;
+  assetCount: number;
+}
+
 function sanitizeNextPath(raw: string | null): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/login')) {
     return '/';
@@ -28,6 +41,8 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [demoOrgs, setDemoOrgs] = useState<DemoOrg[]>([]);
+  const [selectedOrgCode, setSelectedOrgCode] = useState<string>('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [showError, setShowError] = useState(searchParams.get('error') === '1');
@@ -45,6 +60,34 @@ export function LoginPage() {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
   const [forgotError, setForgotError] = useState<string | null>(null);
+
+  // Load multi-industry organizations for the Login organization selector
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/auth/demo-orgs', { method: 'GET' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { organizations?: DemoOrg[] } | null) => {
+        if (alive && d?.organizations?.length) {
+          setDemoOrgs(d.organizations);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const selectedOrg = demoOrgs.find((o) => o.code === selectedOrgCode) ?? null;
+
+  function handleSelectOrg(code: string) {
+    setSelectedOrgCode(code);
+    const found = demoOrgs.find((o) => o.code === code);
+    if (found?.adminEmail) {
+      setEmail(found.adminEmail);
+      setShowError(false);
+      setErrorMessage(null);
+    }
+  }
 
   // If already authenticated with a live session and no explicit preview param, redirect straight into app
   useEffect(() => {
@@ -247,6 +290,66 @@ export function LoginPage() {
                 : lockedOut
                   ? 'Account is locked for 15 minutes after 5 wrong attempts.'
                   : `Email or password is incorrect. ${attemptsLeft} attempts left before the account is locked for 15 minutes.`}
+            </div>
+          )}
+
+          {demoOrgs.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label htmlFor="org-select" style={{ fontSize: 13, fontWeight: 600 }}>
+                  Organization
+                </label>
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--c-primary)' }}>
+                  {demoOrgs.length} Industries Ready
+                </span>
+              </div>
+              <select
+                id="org-select"
+                value={selectedOrgCode}
+                onChange={(e) => handleSelectOrg(e.target.value)}
+                style={{
+                  height: 46,
+                  padding: '0 14px',
+                  border: `1.5px solid ${selectedOrg ? selectedOrg.colour : 'var(--c-border-input)'}`,
+                  borderRadius: 'var(--r-md)',
+                  font: '500 14px var(--font-body)',
+                  color: 'var(--c-text)',
+                  background: 'var(--c-card)',
+                  cursor: 'pointer',
+                }}
+              >
+                <option value="">Choose an industry organization (or type any email)…</option>
+                {demoOrgs.map((org, idx) => (
+                  <option key={org.id} value={org.code}>
+                    {idx + 1}. {org.name} — {org.industryLabel}
+                  </option>
+                ))}
+              </select>
+              {selectedOrg && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    padding: '8px 12px',
+                    borderRadius: 'var(--r-md)',
+                    background: `${selectedOrg.colour}12`,
+                    border: `1px solid ${selectedOrg.colour}40`,
+                    fontSize: 12,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, color: selectedOrg.colour }}>
+                      {selectedOrg.industryLabel} · {selectedOrg.assetCount} sample assets
+                    </div>
+                    <div style={{ color: 'var(--c-text-2)', marginTop: 2 }}>
+                      {selectedOrg.tagline}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

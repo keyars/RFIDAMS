@@ -15,6 +15,13 @@ export interface AuthUser {
   id: string;
   companyId: string;
   companyName: string;
+  industryType?: string;
+  industryConfig?: {
+    industryLabel?: string;
+    shortLabel?: string;
+    colour?: string;
+    tagline?: string;
+  };
   name: string;
   email: string;
   initials: string;
@@ -66,6 +73,13 @@ interface ApiUserPayload {
   userId: string;
   companyId: string;
   companyName: string;
+  industryType?: string;
+  industryConfig?: {
+    industryLabel?: string;
+    shortLabel?: string;
+    colour?: string;
+    tagline?: string;
+  };
   fullName: string;
   email: string;
   roleName: string;
@@ -152,6 +166,8 @@ function mapApiUser(payload: ApiUserPayload): AuthUser {
     id: payload.userId,
     companyId: payload.companyId,
     companyName: payload.companyName,
+    industryType: payload.industryType,
+    industryConfig: payload.industryConfig,
     name: payload.fullName,
     email: payload.email,
     initials: getInitials(payload.fullName),

@@ -44,6 +44,54 @@ export function TopBar() {
     <header className={styles.topbar}>
       <SearchBox />
 
+      {user?.companyName && (
+        <div
+          title={user.industryConfig?.tagline || user.companyName}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            padding: '5px 11px',
+            borderRadius: 999,
+            background: 'var(--c-subtle)',
+            border: '1px solid var(--c-border)',
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: 'var(--c-text)',
+            whiteSpace: 'nowrap',
+            maxWidth: 320,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              background: user.industryConfig?.colour || 'var(--c-primary)',
+              flexShrink: 0,
+            }}
+          />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.companyName}</span>
+          {user.industryConfig?.shortLabel && (
+            <span
+              style={{
+                padding: '2px 7px',
+                borderRadius: 999,
+                background: `${user.industryConfig.colour || '#006A71'}18`,
+                color: user.industryConfig.colour || 'var(--c-primary)',
+                fontSize: 11,
+                fontWeight: 700,
+                flexShrink: 0,
+              }}
+            >
+              {user.industryConfig.shortLabel}
+            </span>
+          )}
+        </div>
+      )}
+
       <DropdownMenu
         trigger={({ toggle, ...aria }) => (
           <button
