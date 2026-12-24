@@ -750,4 +750,201 @@ export async function registerPhase4HybridRoutes(app: FastifyInstance) {
       return { ok: true, outcome, verifiedAt: now };
     });
   });
+
+  // 8. Manual & QR Audit Dashboard Summary + Location Audit Certificate PDF
+  app.get('/api/hybrid/manual-audits', readGuard, async (request) => {
+    const auth = request.auth!;
+    const q = parse(z.object({ branchId: z.string().uuid().optional() }), request.query);
+    return withTenantContext(tenant(auth), async (client) => {
+      const params: unknown[] = [];
+      const branchFilter = q.branchId ? `AND l.branch_id = $${params.push(q.branchId)}` : '';
+      const locations = (
+        await client.query<{
+          location_id: string; location_code: string; location_name: string; branch_name: string;
+          total_assets: number; verified_count: number; present_count: number; in_use_count: number;
+          damaged_count: number; missing_count: number; last_verified_at: Date | null; last_auditor: string | null;
+        }>(
+          `WITH latest AS (
+             SELECT DISTINCT ON (tv.asset_id)
+                    tv.asset_id, tv.outcome, tv.verified_at, u.full_name AS auditor
+               FROM app.tagless_verifications tv
+               LEFT JOIN app.users u ON u.id = tv.verified_by
+              ORDER BY tv.asset_id, tv.verified_at DESC
+           )
+           SELECT l.id AS location_id, l.code AS location_code, l.name AS location_name, b.name AS branch_name,
+                  count(a.id)::int AS total_assets,
+                  count(lt.asset_id)::int AS verified_count,
+                  count(*) FILTER (WHERE lt.outcome = 'present')::int AS present_count,
+                  count(*) FILTER (WHERE lt.outcome = 'in_use')::int AS in_use_count,
+                  count(*) FILTER (WHERE lt.outcome = 'damaged')::int AS damaged_count,
+                  count(*) FILTER (WHERE lt.outcome = 'missing')::int AS missing_count,
+                  max(lt.verified_at) AS last_verified_at,
+                  (array_agg(lt.auditor ORDER BY lt.verified_at DESC NULLS LAST))[1] AS last_auditor
+             FROM app.locations l
+             JOIN app.branches b ON b.id = l.branch_id
+             JOIN app.assets a ON a.location_id = l.id AND a.is_active = true AND a.status <> 'disposed'
+             LEFT JOIN latest lt ON lt.asset_id = a.id
+            WHERE l.is_active = true ${branchFilter}
+            GROUP BY l.id, l.code, l.name, b.name
+           HAVING count(a.id) > 0
+            ORDER BY max(lt.verified_at) DESC NULLS LAST, count(a.id) DESC
+            LIMIT 100`,
+          params,
+        )
+      ).rows;
+
+      const recentParams: unknown[] = [];
+      const recentWhere = q.branchId ? `WHERE tv.branch_id = $${recentParams.push(q.branchId)}` : '';
+      const recent = (
+        await client.query<{
+          id: string; asset_id: string; asset_code: string; asset_name: string; location_name: string;
+          source: string; outcome: string; note: string | null; verified_at: Date; auditor: string | null;
+        }>(
+          `SELECT tv.id, a.id AS asset_id, a.asset_code, a.name AS asset_name, l.name AS location_name,
+                  tv.source, tv.outcome, tv.note, tv.verified_at, u.full_name AS auditor
+             FROM app.tagless_verifications tv
+             JOIN app.assets a ON a.id = tv.asset_id
+             LEFT JOIN app.locations l ON l.id = tv.location_id
+             LEFT JOIN app.users u ON u.id = tv.verified_by
+            ${recentWhere}
+            ORDER BY tv.verified_at DESC
+            LIMIT 40`,
+          recentParams,
+        )
+      ).rows;
+
+      return {
+        locations: locations.map((l) => ({
+          locationId: l.location_id,
+          locationCode: l.location_code,
+          locationName: l.location_name,
+          branchName: l.branch_name,
+          totalAssets: l.total_assets,
+          verifiedCount: l.verified_count,
+          presentCount: l.present_count,
+          inUseCount: l.in_use_count,
+          damagedCount: l.damaged_count,
+          missingCount: l.missing_count,
+          lastVerifiedAt: l.last_verified_at,
+          lastAuditor: l.last_auditor,
+        })),
+        recent: recent.map((r) => ({
+          id: r.id,
+          assetId: r.asset_id,
+          assetCode: r.asset_code,
+          assetName: r.asset_name,
+          locationName: r.location_name,
+          source: r.source,
+          outcome: r.outcome,
+          note: r.note,
+          verifiedAt: r.verified_at,
+          auditor: r.auditor ?? 'Self-Verify',
+        })),
+      };
+    });
+  });
+
+  app.get('/api/hybrid/locations/:id/audit-report.pdf', readGuard, async (request, reply) => {
+    const auth = request.auth!;
+    const locationId = idParam(request.params);
+    const data = await withTenantContext(tenant(auth), async (client) => {
+      const loc = (
+        await client.query<{ id: string; code: string; name: string; branch_name: string }>(
+          `SELECT l.id, l.code, l.name, b.name AS branch_name FROM app.locations l JOIN app.branches b ON b.id = l.branch_id WHERE l.id = $1`,
+          [locationId],
+        )
+      ).rows[0];
+      if (!loc) throw new AuditHttpError(404, 'Location not found.');
+      const assets = (
+        await client.query<{
+          asset_code: string; name: string; custodian_name: string | null;
+          outcome: string | null; source: string | null; note: string | null; verified_at: Date | null; auditor: string | null;
+        }>(
+          `SELECT a.asset_code, a.name, e.full_name AS custodian_name,
+                  v.outcome, v.source, v.note, v.verified_at, v.auditor
+             FROM app.assets a
+             LEFT JOIN app.employees e ON e.id = a.custodian_employee_id
+             LEFT JOIN LATERAL (
+               SELECT tv.outcome, tv.source, tv.note, tv.verified_at, u.full_name AS auditor
+                 FROM app.tagless_verifications tv
+                 LEFT JOIN app.users u ON u.id = tv.verified_by
+                WHERE tv.asset_id = a.id
+                ORDER BY tv.verified_at DESC
+                LIMIT 1
+             ) v ON true
+            WHERE a.location_id = $1 AND a.is_active = true AND a.status <> 'disposed'
+            ORDER BY a.asset_code ASC`,
+          [locationId],
+        )
+      ).rows;
+      return { loc, assets };
+    });
+
+    const doc = new PDFDocument({ size: 'A4', margin: 40, info: { Title: `ASSET LITE — Location Audit ${data.loc.code}` } });
+    doc.rect(0, 0, 595.28, 78).fillColor('#0F172A').fill();
+    doc.fillColor('#2DD4BF').font('Helvetica-Bold').fontSize(10).text('ASSET LITE · MANUAL & QR AUDIT CERTIFICATE', 40, 20);
+    doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(18).text(`${data.loc.name} (${data.loc.code})`, 40, 36);
+    doc.fillColor('#94A3B8').font('Helvetica').fontSize(9).text(`Branch: ${data.loc.branch_name}   |   Generated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, 40, 58);
+
+    const total = data.assets.length;
+    const present = data.assets.filter((a) => a.outcome === 'present').length;
+    const inUse = data.assets.filter((a) => a.outcome === 'in_use').length;
+    const damaged = data.assets.filter((a) => a.outcome === 'damaged').length;
+    const missing = data.assets.filter((a) => a.outcome === 'missing').length;
+    const verified = present + inUse + damaged + missing;
+    const pct = total > 0 ? Math.round((verified / total) * 100) : 0;
+
+    const kpiY = 96;
+    const kpis = [
+      { label: 'VERIFIED', value: `${verified}/${total} (${pct}%)`, col: '#0F766E' },
+      { label: 'PRESENT / IN USE', value: String(present + inUse), col: '#065F46' },
+      { label: 'DAMAGED', value: String(damaged), col: '#B45309' },
+      { label: 'MISSING', value: String(missing), col: '#B91C1C' },
+    ];
+    const boxW = (515.28 - 24) / 4;
+    kpis.forEach((k, idx) => {
+      const bx = 40 + idx * (boxW + 8);
+      doc.roundedRect(bx, kpiY, boxW, 50, 6).fillColor('#F8FAFC').fill().strokeColor('#CBD5E1').lineWidth(0.75).stroke();
+      doc.fillColor('#64748B').font('Helvetica-Bold').fontSize(7.5).text(k.label, bx + 10, kpiY + 10, { width: boxW - 20 });
+      doc.fillColor(k.col).font('Helvetica-Bold').fontSize(14).text(k.value, bx + 10, kpiY + 25, { width: boxW - 20 });
+    });
+
+    let y = kpiY + 68;
+    const drawHeader = () => {
+      doc.rect(40, y, 515.28, 20).fillColor('#0F766E').fill();
+      doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8);
+      doc.text('CODE', 46, y + 6, { width: 78 });
+      doc.text('ASSET NAME', 126, y + 6, { width: 148 });
+      doc.text('OUTCOME', 278, y + 6, { width: 64 });
+      doc.text('METHOD / AUDITOR', 346, y + 6, { width: 112 });
+      doc.text('VERIFIED AT', 462, y + 6, { width: 88 });
+      y += 22;
+    };
+    drawHeader();
+
+    for (let i = 0; i < data.assets.length; i++) {
+      const a = data.assets[i];
+      if (y > 760) { doc.addPage(); y = 44; drawHeader(); }
+      if (i % 2 === 1) doc.rect(40, y - 2, 515.28, 20).fillColor('#F8FAFC').fill();
+      doc.fillColor('#0F172A').font('Helvetica').fontSize(8);
+      doc.text(a.asset_code, 46, y + 4, { width: 78, ellipsis: true, lineBreak: false });
+      doc.text(a.name, 126, y + 4, { width: 148, ellipsis: true, lineBreak: false });
+      doc.fillColor(a.outcome === 'missing' ? '#B91C1C' : a.outcome === 'damaged' ? '#B45309' : a.outcome ? '#065F46' : '#94A3B8')
+        .font('Helvetica-Bold')
+        .text(a.outcome ? a.outcome.replace('_', ' ').toUpperCase() : 'UNVERIFIED', 278, y + 4, { width: 64, lineBreak: false });
+      doc.fillColor('#475569').font('Helvetica').text(
+        a.source ? `${a.source === 'qr_scan' ? 'QR' : a.source === 'self_verify' ? 'Self' : 'Manual'} · ${a.auditor ?? '—'}` : '—',
+        346, y + 4, { width: 112, ellipsis: true, lineBreak: false },
+      );
+      doc.text(a.verified_at ? new Date(a.verified_at).toISOString().slice(0, 10) : '—', 462, y + 4, { width: 88, lineBreak: false });
+      y += 20;
+    }
+
+    const buf = await pdfToBuffer(doc);
+    return reply
+      .header('Content-Type', 'application/pdf')
+      .header('Content-Disposition', `attachment; filename="Location-Audit-${data.loc.code}.pdf"`)
+      .header('Cache-Control', 'no-store')
+      .send(buf);
+  });
 }

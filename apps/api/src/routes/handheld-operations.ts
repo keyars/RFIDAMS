@@ -512,14 +512,17 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
       const actor = actorOf(auth, request.ip);
       const ids = body.items.map((i) => i.assetId);
       const assets = (
-        await client.query<{ id: string; asset_code: string; branch_id: string; location_id: string }>(
-          `SELECT id, asset_code, branch_id, location_id FROM app.assets WHERE id = ANY($1::uuid[]) AND is_active = true`,
+        await client.query<{ id: string; asset_code: string; branch_id: string; location_id: string; status: string }>(
+          `SELECT id, asset_code, branch_id, location_id, status::text AS status FROM app.assets WHERE id = ANY($1::uuid[]) AND is_active = true`,
           [ids],
         )
       ).rows;
       const byId = new Map(assets.map((a) => [a.id, a]));
       const now = new Date();
+      const today = now.toISOString().slice(0, 10);
       let verified = 0;
+      let maintenanceOpened = 0;
+      let missingFlagged = 0;
       for (const item of body.items) {
         const a = byId.get(item.assetId);
         if (!a) continue;
@@ -528,7 +531,30 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
           [auth.companyId, a.branch_id, a.location_id, a.id, auth.userId, item.source, item.outcome, item.note ?? null, now],
         );
-        if (item.outcome !== 'missing') {
+        if (item.outcome === 'damaged') {
+          await client.query(`UPDATE app.assets SET last_seen_at = $2, condition = 'damaged', updated_by = $3 WHERE id = $1`, [a.id, now, auth.userId]);
+          const hasOpen = await client.query(`SELECT 1 FROM app.maintenance_logs WHERE asset_id = $1 AND state = 'open'`, [a.id]);
+          if (!hasOpen.rowCount) {
+            await client.query(
+              `INSERT INTO app.maintenance_logs (company_id, asset_id, schedule_id, kind, vendor_id, state, sent_on, previous_status, what_was_done, created_by, updated_by)
+               VALUES ($1, $2, NULL, 'corrective'::app.maintenance_kind, NULL, 'open', $3, $4, $5, $6, $6)`,
+              [auth.companyId, a.id, today, a.status, `Marked damaged during Mobile Manual/QR Audit${item.note ? `: ${item.note}` : '.'}`, auth.userId],
+            );
+            maintenanceOpened += 1;
+          }
+        } else if (item.outcome === 'missing') {
+          const ins = await client.query<{ asset_id: string }>(
+            `INSERT INTO app.missing_cases (company_id, asset_id, opened_by_session_id, last_seen_at, last_seen_location_id, missing_since, book_value, status, previous_status, created_by, updated_by)
+             SELECT $1, x.id, NULL, x.last_seen_at, x.location_id, $2, x.book_value, 'missing', NULLIF(x.status, 'missing'), $3, $3
+               FROM app.assets x
+              WHERE x.id = $4 AND x.status <> 'disposed'
+                AND NOT EXISTS (SELECT 1 FROM app.missing_cases mc WHERE mc.asset_id = x.id AND mc.status IN ('missing', 'watching', 'write_off_requested'))
+             RETURNING asset_id`,
+            [auth.companyId, now, auth.userId, a.id],
+          );
+          await client.query(`UPDATE app.assets SET status = 'missing', missing_since = COALESCE(missing_since, $2), updated_by = $3 WHERE id = $1 AND status <> 'disposed'`, [a.id, now, auth.userId]);
+          if (ins.rowCount) missingFlagged += 1;
+        } else {
           await client.query(`UPDATE app.assets SET last_seen_at = $2, updated_by = $3 WHERE id = $1`, [a.id, now, auth.userId]);
         }
         await client.query(
@@ -540,11 +566,11 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
       }
       if (verified > 0) {
         await logOps(client, actor, 'hybrid.mobile_checklist_verified',
-          `Verified ${verified} asset(s) via Mobile Manual/QR Audit`,
+          `Verified ${verified} asset(s) via Mobile Manual/QR Audit${maintenanceOpened ? ` (${maintenanceOpened} maintenance opened)` : ''}${missingFlagged ? ` (${missingFlagged} flagged missing)` : ''}`,
           { type: 'branch', id: assets[0]?.branch_id ?? device.branch_id, branchId: assets[0]?.branch_id ?? device.branch_id, deviceId: device.id },
         );
       }
-      return { ok: true, verified };
+      return { ok: true, verified, maintenanceOpened, missingFlagged };
     });
   });
 }

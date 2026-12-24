@@ -8,11 +8,12 @@ import { SessionExpiredError } from '../../lib/apiClient';
 import { auditsJson, type AuditsLookups } from './auditsApi';
 import { Notice, primaryBtn, secondaryBtn } from './auditsUi';
 import { BoardView, CalendarView, PlansView, SessionsView, TodayView } from './AuditsViews';
+import { ManualAuditsView } from './ManualAuditsView';
 import { PlanModal } from './PlanModal';
 import { AssignTasksModal } from './AssignTasksModal';
 import { TaskDetailModal } from './TaskDetailModal';
 
-type AuditTab = 'sessions' | 'today' | 'plans' | 'calendar' | 'board';
+type AuditTab = 'sessions' | 'manual' | 'today' | 'plans' | 'calendar' | 'board';
 
 export function AuditsPage() {
   const { tab } = useParams<{ tab?: string }>();
@@ -22,7 +23,7 @@ export function AuditsPage() {
   const branchId = selectedBranch.id !== 'all' ? selectedBranch.id : null;
 
   const active: AuditTab = useMemo(
-    () => (tab === 'today' || tab === 'plans' || tab === 'calendar' || tab === 'board' ? tab : 'sessions'),
+    () => (tab === 'manual' || tab === 'today' || tab === 'plans' || tab === 'calendar' || tab === 'board' ? tab : 'sessions'),
     [tab],
   );
 
@@ -65,6 +66,7 @@ export function AuditsPage() {
 
   const tabs: Array<{ key: AuditTab; label: string }> = [
     { key: 'sessions', label: 'All Audits' },
+    { key: 'manual', label: 'Manual & QR Audits' },
     { key: 'today', label: "Today's Tasks" },
     { key: 'plans', label: 'Plans' },
     { key: 'calendar', label: 'Calendar' },
@@ -141,6 +143,7 @@ export function AuditsPage() {
       {notice && <Notice onDismiss={() => setNotice(null)}>{notice}</Notice>}
 
       {active === 'sessions' && <SessionsView {...viewProps} />}
+      {active === 'manual' && <ManualAuditsView branchId={branchId} refreshKey={refreshKey} />}
       {active === 'today' && (
         <TodayView
           {...viewProps}
