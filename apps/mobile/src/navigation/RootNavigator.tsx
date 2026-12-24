@@ -144,7 +144,7 @@ const Tab = createBottomTabNavigator();
 /** Tabs draw their own bottom bar inside ScreenFrame, so the navigator's bar is hidden. */
 function Main() {
   return (
-    <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' }, animation: 'none' }} detachInactiveScreens>
+    <Tab.Navigator screenOptions={{ headerShown: false, tabBarStyle: { display: 'none' }, animation: 'fade' }}>
       {tabs.map((t) => (
         <Tab.Screen key={t.id} name={t.id} component={screenFor(t.id)} />
       ))}
@@ -204,10 +204,23 @@ export function RootNavigator() {
   return (
     <View style={{ flex: 1 }} onStartShouldSetResponderCapture={() => { touched(); return false; }}>
     <NavigationContainer ref={navRef} onReady={syncRoute} onStateChange={syncRoute}>
-      <Stack.Navigator initialRouteName="S-01" screenOptions={{ headerShown: false, animation: 'none' }}>
-        <Stack.Screen name="Main" component={Main} options={{ gestureEnabled: false }} />
+      <Stack.Navigator
+        initialRouteName="S-01"
+        screenOptions={{
+          headerShown: false,
+          animation: 'slide_from_right',
+          gestureEnabled: true,
+          fullScreenGestureEnabled: true,
+        }}
+      >
+        <Stack.Screen name="Main" component={Main} options={{ gestureEnabled: false, animation: 'fade' }} />
         {routes.filter((r) => r.frame !== 'tab').map((r) => (
-          <Stack.Screen key={r.id} name={r.id} component={screenFor(r.id)} />
+          <Stack.Screen
+            key={r.id}
+            name={r.id}
+            component={screenFor(r.id)}
+            options={r.frame === 'start' ? { animation: 'fade', gestureEnabled: false } : undefined}
+          />
         ))}
         <Stack.Screen name="SV-01" component={SV01Hub} />
         <Stack.Screen name="SV-02" component={SV02Location} />

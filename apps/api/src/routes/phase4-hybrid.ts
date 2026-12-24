@@ -9,6 +9,7 @@ import { AuditHttpError, todayIso } from '../lib/audit-engine.js';
 import { getAssetCustodyAndUsage } from '../lib/checkouts.js';
 import { actorOf, idParam, likeTerm, parse, tenant } from '../lib/operations-http.js';
 import { history, logOps } from '../lib/operations-engine.js';
+import { emailConfigured, sendMail } from '../lib/mailer.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 
 /**
@@ -165,11 +166,32 @@ export async function registerPhase4HybridRoutes(app: FastifyInstance) {
 
       const base = config.webOrigin.replace(/\/+$/, '');
       const url = `${base}/verify/${token}`;
+      let emailSent = false;
+      if (recipientEmail && emailConfigured()) {
+        try {
+          const text = [
+            `Hello ${recipientName},`,
+            '',
+            `Please confirm that the following asset is still in your custody using the 1-click verification link below:`,
+            '',
+            `Asset: ${asset.asset_code} — ${asset.name}`,
+            `Verify now: ${url}`,
+            '',
+            `This link expires on ${expiresAt.toISOString().slice(0, 10)}.`,
+            '',
+            `— ASSET LITE · Asset Management System`,
+          ].join('\n');
+          await sendMail(recipientEmail, `ASSET LITE: Please confirm custody of ${asset.asset_code}`, text);
+          emailSent = true;
+        } catch {
+          // Best-effort SMTP delivery: link is still returned to the officer for manual sharing
+        }
+      }
       await logOps(client, actorOf(auth, request.ip), 'hybrid.self_verify_created',
-        `Created 1-click self-verification link for ${asset.asset_code} (${recipientName})`,
+        `Created 1-click self-verification link for ${asset.asset_code} (${recipientName})${emailSent ? ' [emailed]' : ''}`,
         { type: 'asset', id: asset.id, branchId: asset.branch_id },
       );
-      return { id: created.id, token, url, recipientName, recipientEmail, expiresAt, createdAt: created.created_at };
+      return { id: created.id, token, url, recipientName, recipientEmail, emailSent, expiresAt, createdAt: created.created_at };
     });
     return reply.status(201).send(out);
   });
@@ -618,5 +640,114 @@ export async function registerPhase4HybridRoutes(app: FastifyInstance) {
       .header('Content-Disposition', `attachment; filename="Custody-Report-${s.assetCode}.pdf"`)
       .header('Cache-Control', 'no-store')
       .send(buf);
+  });
+
+  // 7. Phase 6: Employee Self-Service ("My Held Assets" + 1-Tap Confirm / Report Issue)
+  app.get('/api/hybrid/my-assets', { preHandler: [requireAuth] }, async (request) => {
+    const auth = request.auth!;
+    return withTenantContext(tenant(auth), async (client) => {
+      const emp = (
+        await client.query<{ id: string; employee_code: string; full_name: string }>(
+          `SELECT id, employee_code, full_name FROM app.employees WHERE lower(email) = lower($1) AND is_active = true LIMIT 1`,
+          [auth.email],
+        )
+      ).rows[0];
+      if (!emp) return { employee: null, assets: [] };
+
+      const rows = (
+        await client.query<{
+          id: string; asset_code: string; name: string; status: string; condition: string | null;
+          tracking_mode: string; branch_name: string; location_name: string;
+          checked_out_at: Date | null; due_at: Date | null; last_verified_at: Date | null;
+        }>(
+          `SELECT a.id, a.asset_code, a.name, a.status, a.condition, a.tracking_mode,
+                  b.name AS branch_name, l.name AS location_name,
+                  c.checked_out_at, c.due_at,
+                  (SELECT max(tv.verified_at) FROM app.tagless_verifications tv WHERE tv.asset_id = a.id) AS last_verified_at
+             FROM app.assets a
+             JOIN app.branches b ON b.id = a.branch_id
+             JOIN app.locations l ON l.id = a.location_id
+             LEFT JOIN LATERAL (
+               SELECT checked_out_at, due_at FROM app.checkouts
+                WHERE asset_id = a.id AND employee_id = $1 AND checked_in_at IS NULL
+                ORDER BY checked_out_at DESC LIMIT 1
+             ) c ON true
+            WHERE a.is_active = true AND a.status <> 'disposed' AND a.custodian_employee_id = $1
+            ORDER BY a.asset_code ASC`,
+          [emp.id],
+        )
+      ).rows;
+      return {
+        employee: { id: emp.id, code: emp.employee_code, name: emp.full_name },
+        assets: rows.map((r) => ({
+          id: r.id,
+          assetCode: r.asset_code,
+          name: r.name,
+          status: r.status,
+          condition: r.condition,
+          trackingMode: r.tracking_mode,
+          branchName: r.branch_name,
+          locationName: r.location_name,
+          checkedOutAt: r.checked_out_at,
+          dueAt: r.due_at,
+          lastVerifiedAt: r.last_verified_at,
+        })),
+      };
+    });
+  });
+
+  app.post('/api/hybrid/my-assets/:id/confirm', { preHandler: [requireAuth] }, async (request) => {
+    const auth = request.auth!;
+    const assetId = idParam(request.params);
+    const body = parse(submitSelfVerifySchema, request.body);
+    return withTenantContext(tenant(auth), async (client) => {
+      const emp = (
+        await client.query<{ id: string; full_name: string }>(
+          `SELECT id, full_name FROM app.employees WHERE lower(email) = lower($1) AND is_active = true LIMIT 1`,
+          [auth.email],
+        )
+      ).rows[0];
+      if (!emp) throw new AuditHttpError(404, 'No employee record is linked to your account.');
+
+      const asset = (
+        await client.query<{ id: string; asset_code: string; branch_id: string; location_id: string; status: string }>(
+          `SELECT id, asset_code, branch_id, location_id, status
+             FROM app.assets
+            WHERE id = $1 AND custodian_employee_id = $2 AND is_active = true`,
+          [assetId, emp.id],
+        )
+      ).rows[0];
+      if (!asset) throw new AuditHttpError(404, 'This asset is not currently assigned to you.');
+
+      const condition = body.condition ?? (body.action === 'confirm' ? 'good' : 'damaged');
+      const outcome = body.action === 'confirm' ? 'in_use' : (condition === 'missing' ? 'missing' : 'damaged');
+      const now = new Date();
+
+      await client.query(
+        `INSERT INTO app.tagless_verifications (company_id, branch_id, location_id, asset_id, verified_by, source, outcome, condition, note, verified_at)
+         VALUES ($1, $2, $3, $4, $5, 'self_verify', $6, $7, $8, $9)`,
+        [auth.companyId, asset.branch_id, asset.location_id, asset.id, auth.userId, outcome, condition, body.note ?? `Confirmed by ${emp.full_name}`, now],
+      );
+      if (outcome !== 'missing') {
+        await client.query(`UPDATE app.assets SET last_seen_at = $2, condition = COALESCE($3, condition), updated_by = $4 WHERE id = $1`, [
+          asset.id, now, condition, auth.userId,
+        ]);
+      }
+      if (outcome === 'damaged') {
+        const hasOpen = await client.query(`SELECT 1 FROM app.maintenance_logs WHERE asset_id = $1 AND state = 'open'`, [asset.id]);
+        if (!hasOpen.rowCount) {
+          const today = await todayIso(client);
+          await client.query(
+            `INSERT INTO app.maintenance_logs (company_id, asset_id, schedule_id, kind, vendor_id, state, sent_on, previous_status, what_was_done, created_by, updated_by)
+             VALUES ($1, $2, NULL, 'corrective'::app.maintenance_kind, NULL, 'open', $3, $4, $5, $6, $6)`,
+            [auth.companyId, asset.id, today, asset.status, `Reported damaged by ${emp.full_name} via My Assets: ${body.note ?? 'No details.'}`, auth.userId],
+          );
+        }
+      }
+      await history(client, actorOf(auth, request.ip), [asset.id], 'verified', {
+        action: 'employee_self_confirm', outcome, condition, note: body.note ?? undefined,
+      }, { at: now });
+      return { ok: true, outcome, verifiedAt: now };
+    });
   });
 }

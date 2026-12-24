@@ -121,10 +121,14 @@ export function AssetCustodyTab({
     setCreatingVerify(true);
     setErr(null);
     try {
-      const res = await api<{ url: string }>('/api/hybrid/self-verify', 'POST', { assetId });
+      const res = await api<{ url: string; emailSent?: boolean; recipientEmail?: string | null }>('/api/hybrid/self-verify', 'POST', { assetId });
       setLatestLink(res.url);
       if (navigator.clipboard) void navigator.clipboard.writeText(res.url).catch(() => {});
-      setMsg('1-Click Self-Verification link generated and copied to clipboard.');
+      setMsg(
+        res.emailSent && res.recipientEmail
+          ? `1-Click Self-Verification email sent to ${res.recipientEmail} and link copied to clipboard.`
+          : '1-Click Self-Verification link generated and copied to clipboard.',
+      );
       setTick((t) => t + 1);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not create verification link.');

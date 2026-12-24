@@ -26,5 +26,5 @@ function get(): Transporter {
 
 /** Plain text only, with a link. No attachments. */
 export async function sendMail(to: string, subject: string, text: string) {
-  await get().sendMail({ from: config.mail.from || 'RFIDAMS <no-reply@localhost>', to, subject, text });
+  await get().sendMail({ from: config.mail.from || 'ASSET LITE <no-reply@localhost>', to, subject, text });
 }

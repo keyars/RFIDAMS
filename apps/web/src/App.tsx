@@ -19,6 +19,7 @@ import { AuditsPage } from './pages/audits/AuditsPage';
 import { AuditResultPage } from './pages/audits/AuditResultPage';
 import { MissingPage } from './pages/missing/MissingPage';
 import { OperationsPage } from './pages/operations/OperationsPage';
+import { MyAssetsPage } from './pages/operations/MyAssetsPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { PrintView } from './pages/reports/PrintView';
 import { DevicesPage } from './pages/devices/DevicesPage';
@@ -85,6 +86,7 @@ export function App() {
                   <Route path="/operations" element={<Navigate to="/operations/transfers" replace />} />
                   <Route path="/operations/transfers/:id" element={<OperationsPage />} />
                   <Route path="/operations/:tab" element={<OperationsPage />} />
+                  <Route path="/my-assets" element={<MyAssetsPage />} />
 
                   <Route path="/reports" element={<ReportsPage />} />
                   <Route path="/reports/saved" element={<ReportsPage />} />

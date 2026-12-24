@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { addDays, AuditHttpError, nextNumber, todayIso, type ActorContext } from './audit-engine.js';
+import { emailConfigured, sendMail } from './mailer.js';
 import { saveFile } from './files.js';
 import { elevated, recordSightings } from './missing-engine.js';
 import { getOperationsSettings, history, logOps, moveAsset, notify, assertNoAuditFreeze, requireAvailable, roleUsers } from './operations-engine.js';
@@ -382,7 +383,32 @@ export async function webCheckOut(client: PoolClient, actor: ActorContext, input
     type: 'employee', id: employee.id, branchId: assets[0]?.branch_id ?? employee.branch_id,
   });
   const triggered = await maybeTriggerUsageMaintenance(client, actor, ids);
-  return { codes, dueDate, count: assets.length, maintenanceTriggered: triggered };
+  let emailSent = false;
+  if (emailConfigured()) {
+    const empEmail = (await client.query<{ email: string | null }>(`SELECT email FROM app.employees WHERE id = $1`, [employee.id])).rows[0]?.email;
+    if (empEmail) {
+      try {
+        const list = assets.map((a) => `• ${a.asset_code}`).join('\n');
+        const text = [
+          `Hello ${employee.full_name},`,
+          '',
+          `The following asset(s) have been issued to your custody:`,
+          list,
+          '',
+          `Due Date: ${dueDate}`,
+          input.purpose ? `Purpose: ${input.purpose}` : null,
+          input.condition ? `Condition at Handover: ${input.condition}` : null,
+          '',
+          `— ASSET LITE · Asset Management System`,
+        ].filter((l) => l !== null).join('\n');
+        await sendMail(empEmail, `ASSET LITE: Asset Handover Receipt (${codes[0] ?? 'Check-Out'})`, text);
+        emailSent = true;
+      } catch {
+        // Best-effort SMTP receipt
+      }
+    }
+  }
+  return { codes, dueDate, count: assets.length, maintenanceTriggered: triggered, emailSent };
 }
 
 /**

@@ -37,7 +37,7 @@ export function BottomNav({ activeId, scannerReady, onPick, onQrScan }: Props) {
         return (
           <Pressable key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}
             onPress={() => (isCameraQr && onQrScan ? onQrScan() : onPick(t.id))}
-            style={({ pressed }) => ({ flex: 1, height: 66, alignItems: 'center', justifyContent: 'center', gap: 3, opacity: pressed ? 0.65 : 1 })}>
+            style={({ pressed }) => ({ flex: 1, height: 66, alignItems: 'center', justifyContent: 'center', gap: 3, opacity: pressed ? 0.72 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}>
             <View style={{ width: scan ? 52 : 34, height: scan ? 52 : 34, marginTop: scan ? -22 : 0, borderRadius: 16, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={t.icon} size={22} color={stroke} />
               {t.id === 'T-01' && newTasks > 0 ? (
