@@ -27,6 +27,7 @@ export interface IndustryConfigShape {
   shortLabel?: string;
   colour?: string;
   tagline?: string;
+  brandKey?: string;
   modules?: Partial<IndustryModules>;
   terminology?: Partial<IndustryTerminology>;
 }

@@ -62,7 +62,9 @@ export function AppShell({
         </main>
         <footer className={styles.appFooter}>
           <span className={styles.appFooterCopy}>
-            © {new Date().getFullYear()} {user?.companyName || 'ASSET LITE'}.
+            {user?.industryConfig?.brandKey === 'adeeb'
+              ? `© ${new Date().getFullYear()} Adeeb Group (Member of Sultan Bin Rashed Group). All rights reserved.`
+              : `© ${new Date().getFullYear()} ${user?.companyName || 'ASSET LITE'}.`}
           </span>
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-text-muted)' }}>
             ASSET LITE · A Product of O Clock Software Pvt Ltd

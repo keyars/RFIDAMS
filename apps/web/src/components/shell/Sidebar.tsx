@@ -5,6 +5,7 @@ import { MODULES, SIDEBAR_GROUPS, type ModuleKey } from '../../config/modules';
 import { useBranch } from '../../context/BranchContext';
 import { useAuth } from '../../context/AuthContext';
 import { getOrgMonogram } from '../../config/industryPresets';
+import { AdeebBrandLockup } from '../brand/AdeebBrand';
 import { ModuleIcon } from '../icons/Icons';
 import styles from './AppShell.module.css';
 
@@ -46,6 +47,7 @@ export function Sidebar({
   const { hasPermission, user } = useAuth();
   const { selectedBranch } = useBranch();
   const orgName = user?.companyName || 'ASSET LITE';
+  const isAdeeb = user?.industryConfig?.brandKey === 'adeeb';
   const orgAccent = user?.industryConfig?.colour || '#00A3AD';
   const orgMonogram = getOrgMonogram(orgName);
   const orgSubtitle = user?.industryConfig?.shortLabel ? `ASSET LITE · ${user.industryConfig.shortLabel}` : 'ASSET LITE';
@@ -91,59 +93,65 @@ export function Sidebar({
         <Link
           to="/"
           className={styles.brand}
-          title={`${orgName} · ASSET LITE`}
+          title={isAdeeb ? 'Adeeb Group · RFID Asset Management' : `${orgName} · ASSET LITE`}
           style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', minWidth: 0 }}
         >
-          <span
-            aria-hidden="true"
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: 10,
-              background: orgAccent,
-              color: '#FFFFFF',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontFamily: 'var(--font-heading)',
-              fontWeight: 800,
-              fontSize: 13,
-              letterSpacing: '0.02em',
-              flexShrink: 0,
-            }}
-          >
-            {orgMonogram}
-          </span>
-          {!collapsed && (
-            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.2 }}>
+          {isAdeeb ? (
+            <AdeebBrandLockup variant="dark" compact={collapsed} />
+          ) : (
+            <>
               <span
+                aria-hidden="true"
                 style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  background: orgAccent,
                   color: '#FFFFFF',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                   fontFamily: 'var(--font-heading)',
-                  fontWeight: 700,
-                  fontSize: 13.5,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
+                  fontWeight: 800,
+                  fontSize: 13,
+                  letterSpacing: '0.02em',
+                  flexShrink: 0,
                 }}
               >
-                {orgName}
+                {orgMonogram}
               </span>
-              <span
-                style={{
-                  color: 'var(--c-sidebar-label)',
-                  fontSize: 10.5,
-                  fontWeight: 600,
-                  letterSpacing: '0.04em',
-                  textTransform: 'uppercase',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {orgSubtitle}
-              </span>
-            </span>
+              {!collapsed && (
+                <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.2 }}>
+                  <span
+                    style={{
+                      color: '#FFFFFF',
+                      fontFamily: 'var(--font-heading)',
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {orgName}
+                  </span>
+                  <span
+                    style={{
+                      color: 'var(--c-sidebar-label)',
+                      fontSize: 10.5,
+                      fontWeight: 600,
+                      letterSpacing: '0.04em',
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {orgSubtitle}
+                  </span>
+                </span>
+              )}
+            </>
           )}
         </Link>
         {onToggleCollapse && (
