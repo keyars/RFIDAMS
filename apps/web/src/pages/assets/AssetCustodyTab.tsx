@@ -35,10 +35,23 @@ interface CustodyPayload {
     uniqueUsers: number;
     lastUsedAt: string | null;
     idleDays: number | null;
+    serviceEveryNUses: number | null;
+    lastServicedUsageCount: number;
     currentCustodian: { name: string; code: string } | null;
     openCheckoutId: string | null;
   };
   events: CustodyEvent[];
+}
+
+interface SelfVerifyReq {
+  id: string;
+  url: string;
+  recipientName: string;
+  status: string;
+  conditionReported: string | null;
+  note: string | null;
+  respondedAt: string | null;
+  createdAt: string;
 }
 
 interface EmpOption {
@@ -80,15 +93,89 @@ export function AssetCustodyTab({
   const [tick, setTick] = useState(0);
   const [modal, setModal] = useState<'issue' | 'return' | 'usage' | null>(null);
   const [savingMode, setSavingMode] = useState(false);
+  const [verifyReqs, setVerifyReqs] = useState<SelfVerifyReq[]>([]);
+  const [creatingVerify, setCreatingVerify] = useState(false);
+  const [latestLink, setLatestLink] = useState<string | null>(null);
+  const [ruleInput, setRuleInput] = useState('');
+  const [savingRule, setSavingRule] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   useEffect(() => {
     let alive = true;
     setErr(null);
     api<CustodyPayload>(`/api/operations/assets/${assetId}/custody`)
-      .then((res) => { if (alive) setData(res); })
+      .then((res) => {
+        if (alive) {
+          setData(res);
+          setRuleInput(res.summary.serviceEveryNUses ? String(res.summary.serviceEveryNUses) : '');
+        }
+      })
       .catch((e: Error) => { if (alive) setErr(e.message); });
+    api<{ requests: SelfVerifyReq[] }>(`/api/hybrid/self-verify?assetId=${assetId}`)
+      .then((r) => { if (alive) setVerifyReqs(r.requests); })
+      .catch(() => {});
     return () => { alive = false; };
   }, [assetId, tick]);
+
+  const createVerifyLink = async () => {
+    setCreatingVerify(true);
+    setErr(null);
+    try {
+      const res = await api<{ url: string }>('/api/hybrid/self-verify', 'POST', { assetId });
+      setLatestLink(res.url);
+      if (navigator.clipboard) void navigator.clipboard.writeText(res.url).catch(() => {});
+      setMsg('1-Click Self-Verification link generated and copied to clipboard.');
+      setTick((t) => t + 1);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not create verification link.');
+    } finally {
+      setCreatingVerify(false);
+    }
+  };
+
+  const saveMaintenanceRule = async (resetCounter = false) => {
+    setSavingRule(true);
+    setErr(null);
+    try {
+      const parsed = ruleInput.trim() === '' ? null : Math.max(1, Number(ruleInput));
+      await api(`/api/hybrid/assets/${assetId}/maintenance-rule`, 'PATCH', {
+        serviceEveryNUses: Number.isFinite(parsed) ? parsed : null,
+        resetCounter,
+      });
+      reload(parsed ? `Usage maintenance rule saved: auto-service every ${parsed} uses.` : 'Usage maintenance rule disabled.');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not save maintenance rule.');
+    } finally {
+      setSavingRule(false);
+    }
+  };
+
+  const downloadPdf = async (kind: 'custody' | 'qr') => {
+    setDownloadingPdf(true);
+    setErr(null);
+    try {
+      const res = kind === 'custody'
+        ? await fetch(`/api/hybrid/assets/${assetId}/custody-report.pdf`, { credentials: 'include' })
+        : await fetch('/api/hybrid/qr-sheet.pdf', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ assetIds: [assetId] }),
+        });
+      if (!res.ok) throw new Error('Could not generate PDF.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = kind === 'custody' ? `Custody-Report-${assetCode}.pdf` : `QR-Label-${assetCode}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not download PDF.');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const reload = (notice: string) => {
     setMsg(notice);
@@ -156,17 +243,110 @@ export function AssetCustodyTab({
           <div style={{ fontSize: 12, color: 'var(--c-text-muted)', marginTop: 6 }}>{modeInfo.hint}</div>
         </div>
 
-        {canManage && s.status !== 'disposed' && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {s.openCheckoutId ? (
-              <button type="button" style={primaryBtn} onClick={() => setModal('return')}>Return Asset</button>
-            ) : (
-              <button type="button" style={primaryBtn} onClick={() => setModal('issue')}>Issue / Check-Out (No RFID)</button>
-            )}
-            <button type="button" style={secondaryBtn} onClick={() => setModal('usage')}>+ Log Use</button>
-          </div>
-        )}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {canManage && s.status !== 'disposed' && (
+            <>
+              {s.openCheckoutId ? (
+                <button type="button" style={primaryBtn} onClick={() => setModal('return')}>Return Asset</button>
+              ) : (
+                <button type="button" style={primaryBtn} onClick={() => setModal('issue')}>Issue / Check-Out (No RFID)</button>
+              )}
+              <button type="button" style={secondaryBtn} onClick={() => setModal('usage')}>+ Log Use</button>
+              <button type="button" style={secondaryBtn} disabled={creatingVerify} onClick={() => void createVerifyLink()}>
+                {creatingVerify ? 'Creating…' : '1-Click Verify Link'}
+              </button>
+            </>
+          )}
+          <button type="button" style={secondaryBtn} disabled={downloadingPdf} onClick={() => void downloadPdf('custody')}>
+            Custody PDF
+          </button>
+          <button type="button" style={secondaryBtn} disabled={downloadingPdf} onClick={() => void downloadPdf('qr')}>
+            QR Label PDF
+          </button>
+        </div>
       </section>
+
+      {latestLink && (
+        <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: 12, padding: '12px 14px', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ fontSize: 12.5, color: '#065F46', wordBreak: 'break-all' }}>
+            <strong>1-Click Self-Verification Link (copied):</strong>{' '}
+            <a href={latestLink} target="_blank" rel="noreferrer" style={{ color: '#0F766E', fontWeight: 700 }}>{latestLink}</a>
+          </div>
+          <button type="button" style={smallBtn} onClick={() => { if (navigator.clipboard) void navigator.clipboard.writeText(latestLink); setMsg('Link copied.'); }}>
+            Copy Link
+          </button>
+        </div>
+      )}
+
+      {/* Usage-Triggered Preventive Maintenance + Self-Verification Status */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 12 }}>
+        <section style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            Usage-Triggered Preventive Maintenance
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13 }}>Service every</span>
+            <input
+              type="number"
+              min={1}
+              max={10000}
+              placeholder="Off"
+              disabled={!canManage || savingRule}
+              value={ruleInput}
+              onChange={(e) => setRuleInput(e.target.value)}
+              style={{ ...inputStyle, width: 82 }}
+            />
+            <span style={{ fontSize: 13 }}>uses</span>
+            {canManage && (
+              <button type="button" style={smallBtn} disabled={savingRule} onClick={() => void saveMaintenanceRule(false)}>
+                {savingRule ? 'Saving…' : 'Save Rule'}
+              </button>
+            )}
+          </div>
+          {s.serviceEveryNUses ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ fontSize: 12, color: '#475569' }}>
+                Progress since last service: <strong>{Math.max(0, s.usageCount - s.lastServicedUsageCount)} / {s.serviceEveryNUses} uses</strong>
+              </div>
+              <div style={{ height: 7, borderRadius: 999, background: '#E2E8F0', overflow: 'hidden' }}>
+                <div style={{
+                  height: '100%',
+                  width: `${Math.min(100, Math.round((Math.max(0, s.usageCount - s.lastServicedUsageCount) / s.serviceEveryNUses) * 100))}%`,
+                  background: '#0F766E',
+                }} />
+              </div>
+            </div>
+          ) : (
+            <div style={{ fontSize: 12, color: 'var(--c-text-muted)' }}>Enter a number (e.g. 25) to auto-create preventive maintenance tickets by usage count.</div>
+          )}
+        </section>
+
+        <section style={{ background: 'var(--c-card)', border: '1px solid var(--c-border)', borderRadius: 'var(--r-card)', padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            Employee Self-Verification ({verifyReqs.length})
+          </div>
+          {verifyReqs.length === 0 ? (
+            <div style={{ fontSize: 12.5, color: 'var(--c-text-muted)' }}>
+              No self-verification links sent yet. Click <strong>1-Click Verify Link</strong> above to verify remote custody without an RFID scan.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {verifyReqs.slice(0, 3).map((r) => (
+                <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, gap: 8, borderBottom: '1px solid #F1F5F9', paddingBottom: 4 }}>
+                  <span><strong>{r.recipientName}</strong> · {shortDate(r.createdAt)}</span>
+                  <span style={{
+                    padding: '2px 8px', borderRadius: 999, fontWeight: 700, fontSize: 11,
+                    background: r.status === 'confirmed' ? '#ECFDF5' : r.status === 'reported_issue' ? '#FEF2F2' : '#FEF3C7',
+                    color: r.status === 'confirmed' ? '#065F46' : r.status === 'reported_issue' ? '#991B1B' : '#92400E',
+                  }}>
+                    {r.status === 'confirmed' ? 'Confirmed' : r.status === 'reported_issue' ? `Issue (${r.conditionReported ?? 'reported'})` : r.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* 4 Usage & Custody KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>

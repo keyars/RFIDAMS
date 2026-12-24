@@ -381,7 +381,49 @@ export async function webCheckOut(client: PoolClient, actor: ActorContext, input
   await logOps(client, actor, 'checkout.web_created', `Issued ${assets.length} asset(s) to ${employee.full_name} (${employee.employee_code}) via ${channel} until ${dueDate}`, {
     type: 'employee', id: employee.id, branchId: assets[0]?.branch_id ?? employee.branch_id,
   });
-  return { codes, dueDate, count: assets.length };
+  const triggered = await maybeTriggerUsageMaintenance(client, actor, ids);
+  return { codes, dueDate, count: assets.length, maintenanceTriggered: triggered };
+}
+
+/**
+ * Checks whether any asset has reached its usage-triggered preventive maintenance interval
+ * (`usage_count - last_serviced_usage_count >= service_every_n_uses`) and opens a preventive
+ * maintenance visit if one is not already open.
+ */
+export async function maybeTriggerUsageMaintenance(client: PoolClient, actor: ActorContext, assetIds: string[]) {
+  if (assetIds.length === 0) return [];
+  const due = (
+    await client.query<{ id: string; asset_code: string; branch_id: string; status: string; usage_count: number; service_every_n_uses: number; last_serviced_usage_count: number }>(
+      `SELECT a.id, a.asset_code, a.branch_id, a.status, a.usage_count, a.service_every_n_uses, a.last_serviced_usage_count
+         FROM app.assets a
+        WHERE a.id = ANY($1::uuid[])
+          AND a.is_active = true
+          AND a.service_every_n_uses IS NOT NULL
+          AND (a.usage_count - a.last_serviced_usage_count) >= a.service_every_n_uses
+          AND NOT EXISTS (SELECT 1 FROM app.maintenance_logs m WHERE m.asset_id = a.id AND m.state = 'open')`,
+      [assetIds],
+    )
+  ).rows;
+  const today = await todayIso(client);
+  const triggered: Array<{ assetId: string; assetCode: string; maintenanceId: string }> = [];
+  for (const a of due) {
+    const usesSince = a.usage_count - a.last_serviced_usage_count;
+    const note = `Auto-triggered preventive service: ${usesSince} uses since last service (rule: every ${a.service_every_n_uses} uses).`;
+    const m = (
+      await client.query<{ id: string }>(
+        `INSERT INTO app.maintenance_logs (company_id, asset_id, schedule_id, kind, vendor_id, state, sent_on, previous_status, what_was_done, created_by, updated_by)
+         VALUES ($1, $2, NULL, 'preventive'::app.maintenance_kind, NULL, 'open', $3, $4, $5, $6, $6) RETURNING id`,
+        [actor.companyId, a.id, today, a.status, note, actor.userId],
+      )
+    ).rows[0];
+    await client.query(`UPDATE app.assets SET last_serviced_usage_count = usage_count, updated_by = $2 WHERE id = $1`, [a.id, actor.userId]);
+    await history(client, actor, [a.id], 'maintenance', { action: 'usage_triggered', usesSince, interval: a.service_every_n_uses });
+    await logOps(client, actor, 'maintenance.usage_triggered', `Auto-created preventive maintenance for ${a.asset_code} (${usesSince}/${a.service_every_n_uses} uses)`, {
+      type: 'asset', id: a.id, branchId: a.branch_id,
+    });
+    triggered.push({ assetId: a.id, assetCode: a.asset_code, maintenanceId: m.id });
+  }
+  return triggered;
 }
 
 export async function webReturnCheckout(
@@ -467,7 +509,8 @@ export async function logAssetUsage(client: PoolClient, actor: ActorContext, inp
   await logOps(client, actor, 'asset.usage_logged', `Logged usage of ${asset.asset_code} (${input.durationMinutes} min${empName ? ` by ${empName}` : ''})`, {
     type: 'asset', id: asset.id, branchId: asset.branch_id,
   });
-  return { id: row.id, ok: true };
+  const triggered = await maybeTriggerUsageMaintenance(client, actor, [asset.id]);
+  return { id: row.id, ok: true, maintenanceTriggered: triggered };
 }
 
 export async function updateAssetTrackingMode(
@@ -495,9 +538,11 @@ export async function getAssetCustodyAndUsage(client: PoolClient, assetId: strin
     await client.query<{
       id: string; asset_code: string; name: string; status: string; tracking_mode: string;
       usage_count: number; total_usage_minutes: number; last_used_at: Date | null;
+      service_every_n_uses: number | null; last_serviced_usage_count: number;
       custodian_name: string | null; custodian_code: string | null;
     }>(
       `SELECT a.id, a.asset_code, a.name, a.status, a.tracking_mode, a.usage_count, a.total_usage_minutes, a.last_used_at,
+              a.service_every_n_uses, a.last_serviced_usage_count,
               e.full_name AS custodian_name, e.employee_code AS custodian_code
          FROM app.assets a
          LEFT JOIN app.employees e ON e.id = a.custodian_employee_id
@@ -609,6 +654,8 @@ export async function getAssetCustodyAndUsage(client: PoolClient, assetId: strin
       uniqueUsers: uniqueSet.size,
       lastUsedAt: asset.last_used_at,
       idleDays,
+      serviceEveryNUses: asset.service_every_n_uses,
+      lastServicedUsageCount: asset.last_serviced_usage_count,
       currentCustodian: asset.custodian_name ? { name: asset.custodian_name, code: asset.custodian_code } : null,
       openCheckoutId: openCheckout?.id ?? null,
     },

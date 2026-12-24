@@ -27,6 +27,7 @@ import { registerShellRoutes } from './routes/shell.js';
 import { registerOperationsRoutes } from './routes/operations.js';
 import { registerTransferRoutes } from './routes/transfers.js';
 import { registerCheckoutRoutes } from './routes/checkouts.js';
+import { registerPhase4HybridRoutes } from './routes/phase4-hybrid.js';
 import { registerMaintenanceRoutes } from './routes/maintenance.js';
 import { registerDisposalRoutes } from './routes/disposals.js';
 import { registerOperationsExportRoutes } from './routes/operations-export.js';
@@ -116,6 +117,7 @@ export async function buildApp() {
   await registerOperationsRoutes(app);
   await registerTransferRoutes(app);
   await registerCheckoutRoutes(app);
+  await registerPhase4HybridRoutes(app);
   await registerMaintenanceRoutes(app);
   await registerDisposalRoutes(app);
   await registerOperationsExportRoutes(app);

@@ -7,6 +7,7 @@ import { CardSkeleton, TableSkeleton } from '../../components/feedback/Skeleton'
 import { ModalWindow } from '../../components/overlay/ModalWindow';
 import { disabledStyle, inputStyle, KpiTile, labelStyle, linkBtn, Notice, Pager, primaryBtn, secondaryBtn, smallBtn, tdStyle, thStyle } from '../audits/auditsUi';
 import { AssetPicker } from './AssetPicker';
+import { TaglessChecklistModal } from './TaglessChecklistModal';
 import { api, num, plural, shortDate, type CheckoutList, type CheckoutRow, type OpsOptions } from './operationsApi';
 import { Chip, kpiGrid, linkStyle, SideNote, SideTitle, Split, subStyle, TableCard, useLoad, useSubmit } from './opsUi';
 
@@ -33,6 +34,32 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<CheckoutRow | null>(null);
   const [issueOpen, setIssueOpen] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(false);
+  const [printingQr, setPrintingQr] = useState(false);
+
+  const downloadQrSheet = async () => {
+    setPrintingQr(true);
+    try {
+      const res = await fetch('/api/hybrid/qr-sheet.pdf', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ branchId: filters.branchId || undefined, onlyNonRfid: false }),
+      });
+      if (!res.ok) throw new Error('Could not generate A4 QR label sheet.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ASSETLite-QR-Labels-${new Date().toISOString().slice(0, 10)}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // handled silently
+    } finally {
+      setPrintingQr(false);
+    }
+  };
   const query = new URLSearchParams({ ...checkoutParams(filters), page: String(page) }).toString();
   const { data, error, reload } = useLoad(() => api<CheckoutList>(`/api/operations/checkouts?${query}`), query, tick);
   const analyticsQuery = filters.branchId ? `?branchId=${encodeURIComponent(filters.branchId)}` : '';
@@ -124,8 +151,14 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
             {options.branches.filter((b) => b.inScope).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
           {canManage && (
-            <button type="button" style={primaryBtn} onClick={() => setIssueOpen(true)}>+ Issue Asset (No RFID)</button>
+            <>
+              <button type="button" style={primaryBtn} onClick={() => setIssueOpen(true)}>+ Issue Asset (No RFID)</button>
+              <button type="button" style={secondaryBtn} onClick={() => setChecklistOpen(true)}>Tagless Checklist</button>
+            </>
           )}
+          <button type="button" style={secondaryBtn} disabled={printingQr} onClick={() => void downloadQrSheet()}>
+            {printingQr ? 'Generating…' : 'Print A4 QR Sheet'}
+          </button>
         </div>
 
         {!data ? (
@@ -174,6 +207,13 @@ export function CheckoutsView({ options, filters, onFilters, tick, canManage, on
           branchId={filters.branchId || options.branches.find((b) => b.inScope)?.id || ''}
           onClose={() => setIssueOpen(false)}
           onDone={(message) => { setIssueOpen(false); onChanged(message); }}
+        />
+      )}
+      {checklistOpen && (
+        <TaglessChecklistModal
+          branchId={filters.branchId || undefined}
+          onClose={() => setChecklistOpen(false)}
+          onDone={(message) => { setChecklistOpen(false); onChanged(message); }}
         />
       )}
     </>

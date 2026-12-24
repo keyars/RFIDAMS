@@ -27,6 +27,7 @@ import { InvitePage, ResetPage } from './pages/auth/LinkPages';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { PublicProfilePage } from './pages/public/PublicProfilePage';
+import { SelfVerifyPage } from './pages/public/SelfVerifyPage';
 import { ActivityPage } from './pages/activity/ActivityPage';
 import { SearchPage } from './pages/search/SearchPage';
 import { MySecurityPage } from './pages/security/MySecurityPage';
@@ -46,6 +47,8 @@ export function App() {
                 <Route path="/reset/:token" element={<ResetPage />} />
                 {/* Read-only profile pages opened from a QR or link on a label; no sign-in */}
                 <Route path="/q/:company/:kind/:code" element={<PublicProfilePage />} />
+                {/* 1-Click Employee Self-Verification link; no sign-in */}
+                <Route path="/verify/:token" element={<SelfVerifyPage />} />
 
                 {/* All application pages require a verified authenticated session */}
                 <Route element={<RequireAuth />}>
