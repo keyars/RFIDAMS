@@ -8,7 +8,8 @@ import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { PinnedFooter } from '../../ui/PinnedFooter';
 import { RadioOption } from '../../ui/RadioOption';
-import { requireScanner } from '../../reader';
+import { reader, requireScanner } from '../../reader';
+import { useReaderStatus } from '../../reader/useReaderStatus';
 import { useTheme } from '../../theme/ThemeProvider';
 import { openDb } from '../../data/db/open';
 import { useSync } from '../../sync/syncStore';
@@ -19,8 +20,8 @@ import { overdueTasks, type TaskItem } from '../../dashboard/model';
 import { periodDates } from '../../dashboard/dates';
 import { useCached } from '../../dashboard/useCached';
 
-type Row = { id: string; code?: string; title: string; meta: string; right?: string; sub?: string; pill?: { text: string; tone: 0 | 1 | 2 | 3 } };
-type Missing = { id: string; asset_code: string; asset_name: string; category_id: string | null; home_location_id: string | null; missing_since: string; book_value: number | null; loc: string | null; cat: string | null; last_seen_at: string | null };
+type Row = { id: string; locationId?: string | null; code?: string; title: string; meta: string; right?: string; sub?: string; pill?: { text: string; tone: 0 | 1 | 2 | 3 } };
+type Missing = { id: string; asset_id?: string | null; asset_code: string; asset_name: string; category_id: string | null; home_location_id: string | null; missing_since: string; book_value: number | null; loc: string | null; cat: string | null; last_seen_at: string | null };
 type Server = { ageBandsDays: number[]; misplaced: Array<{ id: string; asset_code: string; asset_name: string; home_location_name: string | null; seen_location_name: string; seen_at: string }>; unknown: Array<{ id: string; epc: string; seen_location_name: string; seen_at: string }> };
 
 const TITLES: Record<string, string> = { tasks: 'My tasks', overdue: 'Overdue', offline: 'Total assets', missing: 'Missing', misplaced: 'Misplaced', unknown: 'Unknown tags', toAssign: 'Tags to assign' };
@@ -31,6 +32,8 @@ export function D02CardDetail() {
   const nav = useNavigation<any>();
   const { card = 'missing', period = 'today' } = (useRoute().params ?? {}) as { card?: string; period?: Period };
   const s = useSync((x) => x.settings);
+  const readerStatus = useReaderStatus();
+  const scannerOn = reader.integrated && readerStatus.connected;
   const today = s ? dateInZone(Date.now() + useSync.getState().clockOffsetMs, s.company.timeZone) : '';
   const [rows, setRows] = useState<Row[] | null>(null);
   const [tiles, setTiles] = useState<Array<{ big: string; small: string; tone?: string }>>([]);
@@ -47,12 +50,12 @@ export function D02CardDetail() {
       const db = await openDb();
       const fmt = s.company.dateFormat;
       if (card === 'missing') {
-        const r = await db.all<{ data: string; loc: string | null; cat: string | null }>(
-          `SELECT m.data, l.name AS loc, c.name AS cat FROM missing_cases m LEFT JOIN locations l ON l.id = m.home_location_id LEFT JOIN categories c ON c.id = m.category_id WHERE m.status IN ('missing', 'watching', 'write_off_requested')`);
-        setMissing(r.map((x) => { const m = JSON.parse(x.data) as Missing; return { ...m, book_value: m.book_value === null || m.book_value === undefined ? null : Number(m.book_value), loc: x.loc, cat: x.cat }; }));
+        const r = await db.all<{ asset_id: string | null; data: string; loc: string | null; cat: string | null }>(
+          `SELECT m.asset_id, m.data, l.name AS loc, c.name AS cat FROM missing_cases m LEFT JOIN locations l ON l.id = m.home_location_id LEFT JOIN categories c ON c.id = m.category_id WHERE m.status IN ('missing', 'watching', 'write_off_requested')`);
+        setMissing(r.map((x) => { const m = JSON.parse(x.data) as Missing; return { ...m, asset_id: x.asset_id ?? m.asset_id ?? null, book_value: m.book_value === null || m.book_value === undefined ? null : Number(m.book_value), loc: x.loc, cat: x.cat }; }));
       } else if (card === 'offline') {
-        const r = await db.all<{ name: string | null; n: number }>(`SELECT l.name AS name, count(*) AS n FROM assets a LEFT JOIN locations l ON l.id = a.location_id GROUP BY a.location_id ORDER BY n DESC`);
-        setRows(r.map((x, i) => ({ id: String(i), title: x.name ?? 'No location', meta: 'Assets in this location', right: int(x.n) })));
+        const r = await db.all<{ location_id: string | null; name: string | null; n: number }>(`SELECT a.location_id, l.name AS name, count(*) AS n FROM assets a LEFT JOIN locations l ON l.id = a.location_id GROUP BY a.location_id ORDER BY n DESC`);
+        setRows(r.map((x, i) => ({ id: x.location_id ?? `loc-${i}`, locationId: x.location_id, title: x.name ?? 'No location', meta: 'Tap to open location assets', right: int(x.n) })));
         setTiles([{ big: int(r.reduce((a, b) => a + b.n, 0)), small: 'assets' }, { big: int(r.length), small: 'locations' }]);
       } else if (card === 'tasks' || card === 'overdue' || card === 'toAssign') {
         const { facts } = await loadLocal(db);
@@ -134,24 +137,34 @@ export function D02CardDetail() {
           renderItem={({ item: m }) => {
             const age = ageOf(m); const b = bandOf(age);
             return (
-              <View style={{ padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, flexDirection: 'row', gap: 10 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => nav.navigate('I-08', { id: m.asset_id ?? m.id })}
+                style={({ pressed }) => ({
+                  padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, flexDirection: 'row', gap: 10,
+                  opacity: pressed ? 0.78 : 1, transform: [{ scale: pressed ? 0.99 : 1 }],
+                })}
+              >
                 <View style={{ flex: 1, gap: 2 }}>
                   <AppText size={13} weight={700} color={c.primary}>{m.asset_code}</AppText>
                   <AppText size={16} weight={700}>{m.asset_name}</AppText>
                   <AppText size={13} color={c.muted}>{[m.loc, m.cat].filter(Boolean).join(' · ')}</AppText>
                 </View>
-                <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                <View style={{ alignItems: 'flex-end', justifyContent: 'space-between', gap: 6 }}>
                   <View style={{ paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: PILL[b]![0] }}><AppText size={12} weight={700} color={PILL[b]![1]}>{dayWord(age)}</AppText></View>
-                  {s.canSeeMoney && m.book_value !== null ? <AppText size={13} color={c.muted}>{money(m.book_value, cur, false)}</AppText> : null}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    {s.canSeeMoney && m.book_value !== null ? <AppText size={13} color={c.muted}>{money(m.book_value, cur, false)}</AppText> : null}
+                    <AppText size={16} color={c.faint}>›</AppText>
+                  </View>
                 </View>
-              </View>
+              </Pressable>
             );
           }}
         />
         <PinnedFooter>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}><Button label="By location" kind="secondary" onPress={() => nav.navigate('D-04')} /></View>
-            <View style={{ flex: 1.3 }}><Button label="Find with signal" kind="danger" onPress={() => { if (requireScanner()) nav.navigate('SC-08'); }} /></View>
+            <View style={{ flex: 1.3 }}><Button label="Find with signal" kind="danger" disabled={!scannerOn} onPress={() => { if (requireScanner()) nav.navigate('SC-08'); }} /></View>
           </View>
         </PinnedFooter>
         <BottomSheet visible={sheet !== null} onClose={() => setSheet(null)} label="Filter">
@@ -162,6 +175,19 @@ export function D02CardDetail() {
       </ScreenFrame>
     );
   }
+
+  const openRow = (r: Row) => {
+    if (card === 'offline') {
+      if (r.locationId) nav.navigate('I-03', { id: r.locationId });
+      else nav.navigate('I-05', { scope: { kind: 'all' }, title: 'All assets' });
+    } else if (card === 'tasks' || card === 'overdue' || card === 'toAssign') {
+      nav.navigate('T-02', { id: r.id });
+    } else if (card === 'misplaced') {
+      nav.navigate('I-08', { id: r.id, remote: true });
+    } else if (card === 'unknown' && r.code) {
+      nav.navigate('I-06', { initialQuery: r.code });
+    }
+  };
 
   const title = `${TITLES[card] ?? 'Details'}${rows ? ` · ${int(rows.length)}` : ''}`;
   return (
@@ -175,19 +201,34 @@ export function D02CardDetail() {
         ) : null}
         ListEmptyComponent={<EmptyState title={rows === null ? (server.error ?? 'Loading…') : 'Nothing here'} />}
         renderItem={({ item: r }) => (
-          <View style={{ padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, flexDirection: 'row', gap: 10 }}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => openRow(r)}
+            style={({ pressed }) => ({
+              padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, flexDirection: 'row', gap: 10,
+              opacity: pressed ? 0.78 : 1, transform: [{ scale: pressed ? 0.99 : 1 }],
+            })}
+          >
             <View style={{ flex: 1, gap: 2 }}>
               {r.code ? <AppText size={13} weight={700} color={c.primary}>{r.code}</AppText> : null}
               <AppText size={16} weight={700}>{r.title}</AppText>
               <AppText size={13} color={c.muted}>{r.meta}</AppText>
             </View>
-            <View style={{ alignItems: 'flex-end', gap: 6 }}>
+            <View style={{ alignItems: 'flex-end', justifyContent: 'space-between', gap: 6 }}>
               {r.pill ? <View style={{ paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: PILL[r.pill.tone]![0] }}><AppText size={12} weight={700} color={PILL[r.pill.tone]![1]}>{r.pill.text}</AppText></View> : null}
-              {r.right ? <AppText size={13} color={c.muted}>{r.right}</AppText> : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                {r.right ? <AppText size={13} color={c.muted}>{r.right}</AppText> : null}
+                <AppText size={16} color={c.faint}>›</AppText>
+              </View>
             </View>
-          </View>
+          </Pressable>
         )}
       />
+      {card === 'offline' ? (
+        <PinnedFooter>
+          <Button label="Browse all assets" onPress={() => nav.navigate('I-05', { scope: { kind: 'all' }, title: 'All assets' })} />
+        </PinnedFooter>
+      ) : null}
     </ScreenFrame>
   );
 }

@@ -21,26 +21,40 @@ export function BottomNav({ activeId, scannerReady, onPick, onQrScan }: Props) {
   const moreAlert = outboxAlert || unread > 0;
   const perms = useDevice((s) => s.user?.permissions ?? []);
   const canAudit = perms.includes('audit.execute_handheld') || perms.includes('audit.read');
-  const visibleTabs = tabs.filter((t) => (t.id === 'T-01' ? canAudit : true));
 
   return (
     <View accessibilityRole="tablist" style={{ minHeight: 76 + insets.bottom, paddingBottom: insets.bottom, backgroundColor: c.card, borderTopWidth: 1, borderTopColor: c.cardBorder, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 }}>
-      {visibleTabs.map((t) => {
+      {tabs.map((t) => {
         const on = activeId === t.id;
         const scan = t.id === 'SC-01';
         const isCameraQr = scan && !reader.integrated;
+        const disabledTab = t.id === 'T-01' && !canAudit;
         const label = isCameraQr ? 'QR Scan' : t.label;
         const scanActive = isCameraQr || scannerReady;
-        const bg = scan ? (scanActive ? c.primary : '#B5BFD0') : on ? c.primaryTint : 'transparent';
-        const stroke = scan ? '#FFFFFF' : on ? c.primary : c.muted;
-        const fg = scan ? (scanActive ? c.primary : '#6B7A95') : on ? c.primary : c.muted;
+        const bg = disabledTab ? 'transparent' : scan ? (scanActive ? c.primary : '#B5BFD0') : on ? c.primaryTint : 'transparent';
+        const stroke = disabledTab ? '#CBD5E1' : scan ? '#FFFFFF' : on ? c.primary : c.muted;
+        const fg = disabledTab ? '#94A3B8' : scan ? (scanActive ? c.primary : '#6B7A95') : on ? c.primary : c.muted;
         return (
-          <Pressable key={t.id} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label}
+          <Pressable
+            key={t.id}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on, disabled: disabledTab }}
+            accessibilityLabel={label}
+            disabled={disabledTab}
             onPress={() => (isCameraQr && onQrScan ? onQrScan() : onPick(t.id))}
-            style={({ pressed }) => ({ flex: 1, height: 66, alignItems: 'center', justifyContent: 'center', gap: 3, opacity: pressed ? 0.72 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}>
+            style={({ pressed }) => ({
+              flex: 1,
+              height: 66,
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              opacity: disabledTab ? 0.4 : pressed ? 0.72 : 1,
+              transform: [{ scale: !disabledTab && pressed ? 0.92 : 1 }],
+            })}
+          >
             <View style={{ width: scan ? 52 : 34, height: scan ? 52 : 34, marginTop: scan ? -22 : 0, borderRadius: 16, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={t.icon} size={22} color={stroke} />
-              {t.id === 'T-01' && newTasks > 0 ? (
+              {!disabledTab && t.id === 'T-01' && newTasks > 0 ? (
                 <View style={{ position: 'absolute', top: -4, right: -6, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: c.danger, alignItems: 'center', justifyContent: 'center' }}>
                   <AppText size={11} weight={700} color="#FFFFFF">{newTasks}</AppText>
                 </View>
