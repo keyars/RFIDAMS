@@ -63,7 +63,6 @@ export async function checkOut(client: PoolClient, actor: ActorContext, input: C
   const settings = await getOperationsSettings(client);
   const dueDate = input.dueDate ?? addDays(today, settings.defaultCheckoutDays);
   if (dueDate < today) throw new AuditHttpError(400, 'The due date cannot be in the past.');
-  if (!input.signature) throw new AuditHttpError(400, 'The employee must sign for the assets.');
 
   const found = await resolveTargets(client, input.epcs, input.assetIds);
   if (found.unknown.length > 0) throw new AuditHttpError(409, `${found.unknown.length} item(s) are not in the register.`);
@@ -71,7 +70,9 @@ export async function checkOut(client: PoolClient, actor: ActorContext, input: C
   const elsewhere = assets.filter((a) => a.branch_id !== input.device.branch_id);
   if (elsewhere.length > 0) throw new AuditHttpError(409, `${elsewhere.slice(0, 5).map((a) => a.asset_code).join(', ')} registered in another branch.`);
 
-  const signature = await saveFile(client, actor, { data: input.signature, name: `signature-${employee.employee_code}.png`, deviceId: input.device.id });
+  const signature = input.signature && input.signature.length > 0
+    ? await saveFile(client, actor, { data: input.signature, name: `signature-${employee.employee_code}.png`, deviceId: input.device.id })
+    : null;
   const codes: string[] = [];
   for (const a of assets) {
     const code = await nextNumber(client, 'checkout', 'CHK-');
@@ -80,7 +81,7 @@ export async function checkOut(client: PoolClient, actor: ActorContext, input: C
       `INSERT INTO app.checkouts (company_id, checkout_code, asset_id, employee_id, checked_out_at, checked_out_by, checked_out_device_id, due_at,
                                   signature_file_id, previous_status, previous_custodian_id, client_ref, notes, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, ($8::date + time '23:59:59'), $9, $10, $11, $12, $13, $6)`,
-      [actor.companyId, code, a.id, employee.id, input.at, actor.userId, input.device.id, dueDate, signature.id, a.status, a.custodian_employee_id, input.clientRef, input.note ?? null],
+      [actor.companyId, code, a.id, employee.id, input.at, actor.userId, input.device.id, dueDate, signature?.id ?? null, a.status, a.custodian_employee_id, input.clientRef, input.note ?? null],
     );
   }
   const ids = assets.map((a) => a.id);
@@ -88,7 +89,9 @@ export async function checkOut(client: PoolClient, actor: ActorContext, input: C
     `UPDATE app.assets SET status = 'checked_out', custodian_employee_id = $2, usage_count = usage_count + 1, last_used_at = $4, updated_by = $3 WHERE id = ANY($1::uuid[])`,
     [ids, employee.id, actor.userId, input.at],
   );
-  await history(client, actor, ids, 'checked_out', { employee: employee.employee_code, due: dueDate }, { deviceId: input.device.id, at: input.at });
+  await history(client, actor, ids, 'checked_out', {
+    checkoutCode: codes[0], employee: employee.employee_code, employeeName: employee.full_name, due: dueDate, signed: Boolean(signature), note: input.note ?? undefined,
+  }, { deviceId: input.device.id, at: input.at });
   await recordSightings(client, actor, { device: input.device, locationId: null, source: 'move', reads: input.epcs.map((epc) => ({ epc, seenAt: input.at.toISOString() })), recover: false });
   await logOps(client, actor, 'checkout.created', `Checked out ${assets.length} asset(s) to ${employee.employee_code} until ${dueDate}`, {
     type: 'employee', id: employee.id, branchId: input.device.branch_id, deviceId: input.device.id,

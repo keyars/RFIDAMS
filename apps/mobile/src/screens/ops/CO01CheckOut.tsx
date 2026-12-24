@@ -57,19 +57,25 @@ export function CO01CheckOut() {
   const badge = useTagReads('checkout-badge', () => setMsg('Badge reading needs the scanner’s badge mode. Pick the person instead.'), { once: true, trigger: false });
 
   const signed = hasInk(strokes);
-  const ready = !!person && assets.length > 0 && signed;
+  const ready = !!person && assets.length > 0;
   const first = person?.name.split(' ')[0] ?? 'The person';
 
   const submit = async () => {
     if (busy) return;
     if (!person) { setMsg('Choose who is taking it.'); return; }
     if (assets.length === 0) { setMsg('Add at least one asset.'); return; }
-    if (!signed) { setMsg(`${first} must sign for the assets.`); return; }
     const bad = assets.map((a) => checkOutVerdict(a, held)).find((v) => !v.ok);
     if (bad && !bad.ok) { setMsg(bad.why); return; }
     setBusy(true); setMsg(null);
     try {
-      await submitCheckOut(await openDb(), { assetIds: assets.map((a) => a.id), employeeId: person.id, employeeCode: person.code, employeeName: person.name, dueDate, signature: signatureBase64(strokes, pad.w, pad.h) });
+      await submitCheckOut(await openDb(), {
+        assetIds: assets.map((a) => a.id),
+        employeeId: person.id,
+        employeeCode: person.code,
+        employeeName: person.name,
+        dueDate,
+        signature: signed ? signatureBase64(strokes, pad.w, pad.h) : undefined,
+      });
       setDone(`${assets.length} asset${assets.length === 1 ? '' : 's'} checked out to ${person.name}, due back ${formatDate(dueDate, fmt)}. Saved here; syncs at the next upload.`);
     } catch (e) { setMsg(e instanceof Error ? e.message : 'Could not save the check-out.'); } finally { setBusy(false); }
   };
@@ -108,10 +114,8 @@ export function CO01CheckOut() {
             </View>
             <AppText size={13} color={c.muted}>Due back {formatDate(dueDate, fmt)}</AppText>
 
-            <Step n={4} done={signed} color={AMBER}>Signature</Step>
-            <View onLayout={(e) => setPad({ w: e.nativeEvent.layout.width, h: 140 })}>
-              <SignaturePad strokes={strokes} onChange={setStrokes} hint={`${first} signs here`} accent="#0B1B3F" />
-            </View>
+            <Step n={4} done={signed} color={AMBER}>Signature (Optional)</Step>
+            <SignaturePad strokes={strokes} onChange={setStrokes} onCanvasSize={setPad} hint={`${first} signs here (optional)`} accent="#0B1B3F" />
             {msg ? <AppText accessibilityRole="alert" weight={800} color={c.dangerText}>{msg}</AppText> : null}
           </>
         )}

@@ -68,6 +68,7 @@ export function MobileCustodyPanel({ assetId, assetCode, canManage, onChanged }:
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [modal, setModal] = useState<'issue' | 'return' | 'usage' | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<CustodyEvent | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Modal fields
@@ -225,20 +226,71 @@ export function MobileCustodyPanel({ assetId, assetCode, canManage, onChanged }:
         <EmptyState title="No custody or usage logs yet" hint="Tap Issue (No RFID) or + Log Use above." />
       ) : (
         data.events.map((ev) => (
-          <View key={`${ev.kind}-${ev.id}`} style={{ backgroundColor: c.card, borderRadius: 14, borderWidth: 1, borderColor: c.cardBorder, padding: 12, gap: 4 }}>
+          <Pressable
+            key={`${ev.kind}-${ev.id}`}
+            accessibilityRole="button"
+            onPress={() => setSelectedEvent(ev)}
+            style={({ pressed }) => ({
+              backgroundColor: c.card, borderRadius: 14, borderWidth: 1, borderColor: c.cardBorder, padding: 12, gap: 4,
+              opacity: pressed ? 0.78 : 1, transform: [{ scale: pressed ? 0.99 : 1 }],
+            })}
+          >
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <AppText size={14} weight={800}>{ev.recipientName}</AppText>
               <AppText size={12} weight={700} color={ev.endedAt ? c.muted : c.successText}>
                 {ev.kind === 'usage_log' ? `Quick Use · ${fmtDur(ev.durationMinutes)}` : ev.endedAt ? `Returned · ${fmtDur(ev.durationMinutes)}` : 'Currently Out'}
               </AppText>
             </View>
-            <AppText size={12} color={c.muted}>
-              {ev.code} · {fmtDate(ev.startedAt)}{ev.endedAt ? ` → ${fmtDate(ev.endedAt)}` : ''} · by {ev.actorName}
-            </AppText>
-            {ev.purpose ? <AppText size={12} color={c.textSecondary}>{ev.purpose}</AppText> : null}
-          </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <AppText size={12} color={c.muted} style={{ flex: 1 }}>
+                {ev.code} · {fmtDate(ev.startedAt)}{ev.endedAt ? ` → ${fmtDate(ev.endedAt)}` : ''} · by {ev.actorName}
+              </AppText>
+              <AppText size={12} weight={700} color={c.primary}>Details ›</AppText>
+            </View>
+            {ev.purpose ? <AppText size={12} color={c.textSecondary} numberOfLines={2}>{ev.purpose}</AppText> : null}
+          </Pressable>
         ))
       )}
+
+      {/* Custody / Checkout / Usage Event Detail Modal */}
+      <Modal visible={!!selectedEvent} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSelectedEvent(null)}>
+        {selectedEvent ? (
+          <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 16, gap: 16 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <AppText head size={20} weight={800}>
+                  {selectedEvent.kind === 'checkout' ? `Check-Out ${selectedEvent.code}` : 'Quick Usage Log'}
+                </AppText>
+                <AppText size={13} color={c.muted}>{assetCode}</AppText>
+              </View>
+              <Pressable onPress={() => setSelectedEvent(null)} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
+                <AppText size={14} weight={800} color={c.primary}>Close</AppText>
+              </Pressable>
+            </View>
+            <View style={{ borderRadius: 16, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, overflow: 'hidden' }}>
+              {([
+                ['Code / Type', selectedEvent.kind === 'checkout' ? `${selectedEvent.code} (Check-Out)` : 'Quick Use'],
+                ['Status', selectedEvent.endedAt ? selectedEvent.status : 'Currently Checked Out'],
+                ['Given To / Used By', `${selectedEvent.recipientName} (${selectedEvent.recipientCode})`],
+                ['Recorded By', selectedEvent.actorName],
+                ['Issued / Started', fmtDate(selectedEvent.startedAt)],
+                ['Returned / Ended', selectedEvent.endedAt ? fmtDate(selectedEvent.endedAt) : 'Still out'],
+                ['Duration', fmtDur(selectedEvent.durationMinutes)],
+                ...(selectedEvent.conditionOut ? [['Condition Out', selectedEvent.conditionOut]] : []),
+                ...(selectedEvent.conditionIn ? [['Condition In', selectedEvent.conditionIn]] : []),
+                ...(selectedEvent.meterReading ? [['Meter Reading', `${selectedEvent.meterReading} ${selectedEvent.meterUnit ?? ''}`.trim()]] : []),
+                ...(selectedEvent.purpose ? [['Purpose / Notes', selectedEvent.purpose]] : []),
+              ] as Array<[string, string]>).map(([k, v], i, arr) => (
+                <View key={`${k}-${i}`} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 14, paddingHorizontal: 14, paddingVertical: 13, borderBottomWidth: i === arr.length - 1 ? 0 : 1, borderBottomColor: c.line }}>
+                  <AppText size={14} color={c.muted}>{k}</AppText>
+                  <AppText size={14} weight={700} style={{ flexShrink: 1, textAlign: 'right' }}>{v}</AppText>
+                </View>
+              ))}
+            </View>
+            <Button label="Done" onPress={() => setSelectedEvent(null)} />
+          </ScrollView>
+        ) : null}
+      </Modal>
 
       {/* Action Modal (Issue / Return / Log Use) */}
       <Modal visible={modal !== null} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setModal(null)}>

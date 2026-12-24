@@ -123,29 +123,228 @@ export function AssetLine({ title, sub, tag, tagColor, onRemove, right }: { titl
   );
 }
 
-/** Sign with a finger. Reports the strokes; the parent turns them into the PNG. */
-export function SignaturePad({ strokes, onChange, hint, accent }: { strokes: Stroke[]; onChange: (s: Stroke[]) => void; hint: string; accent: string }) {
+/** Builds silky-smooth quadratic Bézier SVG path strings from raw touch points. */
+function smoothSvgPath(strokes: Stroke[]): string {
+  return strokes
+    .map((pts) => {
+      if (pts.length === 0) return '';
+      if (pts.length === 1) {
+        const p = pts[0]!;
+        return `M${p.x.toFixed(1)} ${p.y.toFixed(1)} L${(p.x + 0.5).toFixed(1)} ${(p.y + 0.5).toFixed(1)}`;
+      }
+      let d = `M${pts[0]!.x.toFixed(1)} ${pts[0]!.y.toFixed(1)}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const p = pts[i]!;
+        const next = pts[i + 1]!;
+        const mx = (p.x + next.x) / 2;
+        const my = (p.y + next.y) / 2;
+        d += ` Q${p.x.toFixed(1)} ${p.y.toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+      }
+      const last = pts[pts.length - 1]!;
+      d += ` L${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+      return d;
+    })
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * Full-screen smooth Signature Pad.
+ * Shows a compact preview card inline (no scroll conflict), and opens a generous
+ * full-screen drawing canvas with quadratic Bézier smoothing when tapped.
+ */
+export function SignaturePad({
+  strokes,
+  onChange,
+  onCanvasSize,
+  hint,
+  accent,
+}: {
+  strokes: Stroke[];
+  onChange: (s: Stroke[]) => void;
+  onCanvasSize?: (size: { w: number; h: number }) => void;
+  hint: string;
+  accent: string;
+}) {
   const { c } = useTheme();
-  const [size, setSize] = useState({ w: 300, h: 140 });
-  const live = useRef<Stroke[]>(strokes);
-  live.current = strokes;
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Stroke[]>(strokes);
+  const [canvasSize, setCanvasSize] = useState({ w: 360, h: 420 });
+  const live = useRef<Stroke[]>(draft);
+  live.current = draft;
   const cur = useRef<Stroke | null>(null);
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e) => { cur.current = [{ x: e.nativeEvent.locationX, y: e.nativeEvent.locationY }]; onChange([...live.current, cur.current]); },
-    onPanResponderMove: (e) => { if (!cur.current) return; cur.current = [...cur.current, { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY }]; onChange([...live.current.slice(0, -1), cur.current]); },
-    onPanResponderRelease: () => { cur.current = null; }, onPanResponderTerminate: () => { cur.current = null; },
-  }), [onChange]);
+
+  const openModal = () => {
+    setDraft(strokes);
+    setOpen(true);
+  };
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onStartShouldSetPanResponderCapture: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponderCapture: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: (e) => {
+          const p = { x: e.nativeEvent.locationX, y: e.nativeEvent.locationY };
+          cur.current = [p];
+          const next = [...live.current, cur.current];
+          live.current = next;
+          setDraft(next);
+        },
+        onPanResponderMove: (e) => {
+          if (!cur.current) return;
+          const x = e.nativeEvent.locationX;
+          const y = e.nativeEvent.locationY;
+          const prev = cur.current[cur.current.length - 1];
+          if (prev && Math.hypot(x - prev.x, y - prev.y) < 2.2) return;
+          cur.current = [...cur.current, { x, y }];
+          const next = [...live.current.slice(0, -1), cur.current];
+          live.current = next;
+          setDraft(next);
+        },
+        onPanResponderRelease: () => { cur.current = null; },
+        onPanResponderTerminate: () => { cur.current = null; },
+      }),
+    [],
+  );
+
   const signed = hasInk(strokes);
-  const d = strokes.map((s) => s.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') + (s.length === 1 ? ` L${(s[0]!.x + 0.1).toFixed(1)} ${s[0]!.y.toFixed(1)}` : '')).join(' ');
+  const previewPath = useMemo(() => smoothSvgPath(strokes), [strokes]);
+  const draftPath = useMemo(() => smoothSvgPath(draft), [draft]);
+
   return (
-    <View style={{ gap: 6 }}>
-      <View {...pan.panHandlers} accessibilityLabel="Signature area" onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-        style={{ height: 140, borderRadius: 14, borderWidth: 2, borderStyle: signed ? 'solid' : 'dashed', borderColor: signed ? c.success : c.inputBorder, backgroundColor: c.card, overflow: 'hidden', justifyContent: 'center' }}>
-        {!signed ? <AppText color={c.faint} weight={700} style={{ textAlign: 'center' }} pointerEvents="none">{hint}</AppText> : null}
-        <Svg width={size.w} height={size.h} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none"><Path d={d} stroke={accent} strokeWidth={2.5} fill="none" strokeLinecap="round" strokeLinejoin="round" /></Svg>
-      </View>
-      {strokes.length ? <Pressable accessibilityRole="button" onPress={() => onChange([])} style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}><AppText weight={800} color={c.primary}>Clear</AppText></Pressable> : null}
+    <View style={{ gap: 8 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={signed ? 'Edit signature full screen' : 'Tap to sign full screen'}
+        onPress={openModal}
+        style={({ pressed }) => ({
+          height: 120,
+          borderRadius: 16,
+          borderWidth: 2,
+          borderStyle: signed ? 'solid' : 'dashed',
+          borderColor: signed ? c.success : c.inputBorder,
+          backgroundColor: c.card,
+          overflow: 'hidden',
+          justifyContent: 'center',
+          alignItems: 'center',
+          opacity: pressed ? 0.85 : 1,
+        })}
+      >
+        {signed ? (
+          <Svg width="100%" height="100%" viewBox={`0 0 ${canvasSize.w} ${canvasSize.h}`} preserveAspectRatio="xMidYMid meet">
+            <Path d={previewPath} stroke={accent} strokeWidth={3.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
+        ) : (
+          <View style={{ alignItems: 'center', gap: 4, paddingHorizontal: 16 }}>
+            <AppText size={16} weight={800} color={c.primary}>Tap to Sign Full Screen</AppText>
+            <AppText size={13} color={c.muted}>{hint}</AppText>
+          </View>
+        )}
+      </Pressable>
+
+      {signed ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 16 }}>
+          <Pressable accessibilityRole="button" onPress={openModal} style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 6 }}>
+            <AppText weight={800} color={c.primary}>Re-sign</AppText>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => onChange([])} style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 6 }}>
+            <AppText weight={800} color={c.dangerText}>Remove</AppText>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <Modal visible={open} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: '#F8FAFC', paddingTop: 54, paddingBottom: 32, paddingHorizontal: 18, gap: 14 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <View>
+              <AppText head weight={800} size={20} color="#0F172A">Sign Here</AppText>
+              <AppText size={13} color="#64748B">{hint}</AppText>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setOpen(false)}
+              style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: '#E2E8F0' }}
+            >
+              <AppText weight={800} color="#334155">Cancel</AppText>
+            </Pressable>
+          </View>
+
+          <View
+            {...pan.panHandlers}
+            onLayout={(e) => {
+              const s = { w: Math.max(200, Math.round(e.nativeEvent.layout.width)), h: Math.max(240, Math.round(e.nativeEvent.layout.height)) };
+              setCanvasSize(s);
+              onCanvasSize?.(s);
+            }}
+            style={{
+              flex: 1,
+              borderRadius: 20,
+              borderWidth: 2,
+              borderColor: '#CBD5E1',
+              backgroundColor: '#FFFFFF',
+              overflow: 'hidden',
+            }}
+          >
+            {/* Subtle signature guide line */}
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: 24,
+                right: 24,
+                bottom: '28%',
+                borderBottomWidth: 1.5,
+                borderStyle: 'dashed',
+                borderColor: '#CBD5E1',
+                paddingBottom: 6,
+              }}
+            >
+              {draft.length === 0 ? (
+                <AppText size={14} color="#94A3B8" style={{ textAlign: 'center' }}>
+                  Draw your signature smoothly above this line
+                </AppText>
+              ) : null}
+            </View>
+            <Svg width={canvasSize.w} height={canvasSize.h} style={{ position: 'absolute', top: 0, left: 0 }} pointerEvents="none">
+              <Path d={draftPath} stroke={accent} strokeWidth={3.5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={draft.length === 0}
+              onPress={() => setDraft((d) => d.slice(0, -1))}
+              style={{ flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', opacity: draft.length ? 1 : 0.45 }}
+            >
+              <AppText weight={800} color="#334155">Undo</AppText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={draft.length === 0}
+              onPress={() => setDraft([])}
+              style={{ flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', opacity: draft.length ? 1 : 0.45 }}
+            >
+              <AppText weight={800} color="#B91C1C">Clear</AppText>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                onCanvasSize?.(canvasSize);
+                onChange(draft);
+                setOpen(false);
+              }}
+              style={{ flex: 1.6, minHeight: 52, borderRadius: 14, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <AppText weight={800} color="#FFFFFF">{hasInk(draft) ? 'Save Signature' : 'Done'}</AppText>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

@@ -56,7 +56,7 @@ const checkoutSchema = z.object({
   epcs: z.array(epc).max(100).optional().default([]),
   assetIds: z.array(z.string().uuid()).max(100).optional().default([]),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  signature: z.string().min(1, 'The employee must sign for the assets.').max(2_000_000),
+  signature: z.string().max(2_000_000).optional().nullable(),
   note: z.string().trim().max(500).optional(),
   clientRef: z.string().uuid(),
   scannedAt,
@@ -270,7 +270,8 @@ export async function registerHandheldOperationRoutes(app: FastifyInstance) {
     const out = await withTenantContext(tenant(auth), async (client) => {
       const device = await requireDevice(client, auth, request);
       return checkOut(client, actorOf(auth, request.ip), {
-        device, badge: body.badge, epcs: body.epcs, assetIds: body.assetIds, dueDate: body.dueDate, signature: Buffer.from(body.signature.replace(/^data:[^,]+,/, ''), 'base64'),
+        device, badge: body.badge, epcs: body.epcs, assetIds: body.assetIds, dueDate: body.dueDate,
+        signature: body.signature ? Buffer.from(body.signature.replace(/^data:[^,]+,/, ''), 'base64') : null,
         note: body.note, clientRef: body.clientRef, at: scanTime(body.scannedAt),
       });
     });

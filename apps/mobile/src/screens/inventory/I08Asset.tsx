@@ -62,6 +62,7 @@ export function I08Asset() {
   const s = useSync((x) => x.settings);
   const clock = useClock();
   const [tab, setTab] = useState<TabId>('overview');
+  const [selectedHistory, setSelectedHistory] = useState<Detail['history'][number] | null>(null);
   const { detail, asOf, state, error, refresh } = useDetail(id);
   const perms = s?.permissions ?? [];
 
@@ -200,11 +201,41 @@ export function I08Asset() {
 
         {tab === 'history' ? (
           <View style={{ gap: 8 }}>
-            {detail ? (detail.history.length === 0 ? <EmptyState title="No history yet" /> : detail.history.map((h) => card(
-              <>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><AppText size={15} weight={800} style={{ flex: 1 }}>{eventLabel(h.event_type)}</AppText><AppText size={12} color={c.muted}>{when(h.occurred_at)}</AppText></View>
-                <AppText size={13} color={c.muted}>{h.actor ?? 'System'}</AppText>
-              </>, h.id))) : needOnline('History')}
+            {detail ? (detail.history.length === 0 ? <EmptyState title="No history yet" /> : detail.history.map((h) => {
+              const p = h.payload ?? {};
+              const summaryParts = [
+                p.checkoutCode ? String(p.checkoutCode) : null,
+                p.employeeName ? String(p.employeeName) : (p.employee ? String(p.employee) : null),
+                p.due ? `due ${d(String(p.due))}` : null,
+                p.durationMinutes ? `${p.durationMinutes} min` : null,
+                p.purpose ? String(p.purpose) : null,
+                p.condition ? `cond: ${String(p.condition)}` : null,
+                p.note ? String(p.note) : null,
+              ].filter(Boolean);
+              return (
+                <Pressable
+                  key={h.id}
+                  accessibilityRole="button"
+                  onPress={() => setSelectedHistory(h)}
+                  style={({ pressed }) => ({
+                    padding: 14, borderRadius: 14, backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: c.cardBorderWidth, gap: 4,
+                    opacity: pressed ? 0.78 : 1, transform: [{ scale: pressed ? 0.99 : 1 }],
+                  })}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <AppText size={15} weight={800} style={{ flex: 1 }}>{eventLabel(h.event_type)}</AppText>
+                    <AppText size={12} color={c.muted}>{when(h.occurred_at)}</AppText>
+                  </View>
+                  {summaryParts.length > 0 ? (
+                    <AppText size={13} color={c.textSecondary} numberOfLines={2}>{summaryParts.join(' · ')}</AppText>
+                  ) : null}
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <AppText size={12} color={c.muted}>By {h.actor ?? 'System'}</AppText>
+                    <AppText size={12} weight={700} color={c.primary}>View details ›</AppText>
+                  </View>
+                </Pressable>
+              );
+            })) : needOnline('History')}
             {detail?.historyHasMore ? <AppText size={13} color={c.muted} style={{ textAlign: 'center' }}>Showing the latest {detail.history.length} events.</AppText> : null}
             {asOf && state === 'saved' ? <AppText size={12} color={c.muted} style={{ textAlign: 'center' }}>Saved copy from {when(new Date(asOf).toISOString())}</AppText> : null}
           </View>
@@ -223,6 +254,52 @@ export function I08Asset() {
         {tab === 'files' ? <Files detail={detail} assetId={asset.id} fallback={needOnline('Photos and documents')} fmtDate={d} /> : null}
         <View style={{ height: 8 }} />
       </ScrollView>
+
+      {/* Rich History / Checkout Event Detail Modal */}
+      <Modal visible={!!selectedHistory} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSelectedHistory(null)}>
+        {selectedHistory ? (() => {
+          const p = selectedHistory.payload ?? {};
+          const isCheckoutEvent = selectedHistory.event_type === 'checked_out' || selectedHistory.event_type === 'checked_in';
+          const matchedCheckout = isCheckoutEvent && detail?.custody
+            ? detail.custody.find((ch) =>
+                (p.checkoutCode && ch.checkout_code === String(p.checkoutCode)) ||
+                (p.employee && ch.employee_code === String(p.employee)) ||
+                Math.abs(new Date(ch.checked_out_at).getTime() - new Date(selectedHistory.occurred_at).getTime()) < 120_000,
+              ) ?? null
+            : null;
+          const detailRows: Array<[string, string]> = [
+            ['Event', eventLabel(selectedHistory.event_type)],
+            ['Date & Time', when(selectedHistory.occurred_at)],
+            ['Performed By', selectedHistory.actor ?? 'System'],
+            ...(matchedCheckout ? ([
+              ['Checkout Code', matchedCheckout.checkout_code],
+              ['Custodian', matchedCheckout.employee_code ? `${matchedCheckout.employee} (${matchedCheckout.employee_code})` : matchedCheckout.employee],
+              ['Status', eventLabel(matchedCheckout.status)],
+              ['Checked Out', when(matchedCheckout.checked_out_at)],
+              ['Due Back', matchedCheckout.due_at ? d(matchedCheckout.due_at) : '—'],
+              ['Returned', matchedCheckout.checked_in_at ? when(matchedCheckout.checked_in_at) : 'Still checked out'],
+            ] as Array<[string, string]>) : []),
+            ...Object.entries(p)
+              .filter(([, v]) => v !== null && v !== undefined && v !== '')
+              .map(([k, v]) => [prettyKey(k), showValue(v)] as [string, string]),
+          ];
+          return (
+            <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 20, paddingTop: 24, gap: 16 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <View style={{ flex: 1 }}>
+                  <AppText head size={20} weight={800}>{eventLabel(selectedHistory.event_type)}</AppText>
+                  <AppText size={13} color={c.muted}>{asset.asset_code} · {asset.name}</AppText>
+                </View>
+                <Pressable accessibilityRole="button" onPress={() => setSelectedHistory(null)} style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder }}>
+                  <AppText size={14} weight={800} color={c.primary}>Close</AppText>
+                </Pressable>
+              </View>
+              <Table data={detailRows} />
+              <Button label="Done" onPress={() => setSelectedHistory(null)} />
+            </ScrollView>
+          );
+        })() : null}
+      </Modal>
     </ScreenFrame>
   );
 }

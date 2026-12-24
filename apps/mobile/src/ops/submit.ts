@@ -17,13 +17,12 @@ export async function submitMove(db: Db, p: { assetIds: string[]; toLocationId: 
     p.assetIds, () => applyMove(db, p.assetIds, p.toLocationId));
 }
 
-/** Hand assets to a person. The signature travels with the request (a PNG as base64). */
-export async function submitCheckOut(db: Db, p: { assetIds: string[]; employeeId: string; employeeCode: string; employeeName: string; dueDate: string; signature: string; note?: string; at?: Date }) {
+/** Hand assets to a person. Signature is optional (PNG as base64 when provided). */
+export async function submitCheckOut(db: Db, p: { assetIds: string[]; employeeId: string; employeeCode: string; employeeName: string; dueDate: string; signature?: string; note?: string; at?: Date }) {
   if (p.assetIds.length === 0) throw new Error('Choose at least one asset.');
-  if (!p.signature) throw new Error('The person must sign for the assets.');
   const clientRef = newId();
   const at = p.at ?? new Date();
-  await queue(db, 'checkout', `Check out ${p.assetIds.length} to ${p.employeeName}`, 'checkouts', { badge: p.employeeCode, assetIds: p.assetIds, dueDate: p.dueDate, signature: p.signature, note: p.note || undefined, clientRef, scannedAt: at.toISOString() },
+  await queue(db, 'checkout', `Check out ${p.assetIds.length} to ${p.employeeName}`, 'checkouts', { badge: p.employeeCode, assetIds: p.assetIds, dueDate: p.dueDate, signature: p.signature || undefined, note: p.note || undefined, clientRef, scannedAt: at.toISOString() },
     p.assetIds, () => applyCheckOut(db, p.assetIds, p.employeeId, `${p.dueDate}T23:59:59`, clientRef, at.toISOString()), clientRef);
   return clientRef;
 }
